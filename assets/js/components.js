@@ -738,6 +738,7 @@ function renderProductCard(product, index = 0) {
         ${productImage ? `
           <img 
             src="${productImage}" 
+            ${window.aryImgAttrs ? aryImgAttrs(productImage, { sizes: '(max-width: 640px) 45vw, (max-width: 1024px) 30vw, 320px' }) : ''}
             alt="${product.title || 'محصول'}"
             class="w-full h-full object-cover transition-opacity duration-300"
             loading="lazy"
