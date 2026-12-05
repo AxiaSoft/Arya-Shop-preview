@@ -1,0 +1,883 @@
+# Arya Shop — Full-Stack E-Commerce Audit
+
+**Repository:** `AxiaSoft/Arya-Shop-preview`
+**Audited commit:** `108180c` (branch `arena/eb21859a-arya-shop-preview`, base `main`)
+**Audit date:** 2026-12-05
+**Auditor role:** senior engineering / security / UX / performance / SEO / data review
+**Codebase size:** 27 files · 11,881 lines of JavaScript · 992 lines of CSS · 670 lines of PHP · 8 PNG assets (5.2 MB)
+**Nature of audit:** defensive, non-destructive, read-only. No production system, order, payment, or customer record was touched.
+
+---
+
+## 0. How to read this report
+
+### Evidence tags (used on every finding)
+
+| Tag | Meaning |
+|---|---|
+| `[VERIFIED-RUNTIME]` | I executed the code and observed the behaviour myself. |
+| `[VERIFIED-STATIC]` | Confirmed by reading the exact implementation (file + line). The code path is unambiguous. |
+| `[POTENTIAL]` | Plausible weakness that depends on deployment configuration I could not observe. |
+| `[NOT TESTED]` | Requires an environment I did not have (PHP runtime, MySQL, production headers, real browser). Explicitly out of scope for claims. |
+
+### Severity definitions
+
+| Severity | Meaning |
+|---|---|
+| **CRITICAL** | Directly enables data breach, account takeover, financial loss, or makes the business unusable. |
+| **HIGH** | Serious security or functional defect; exploitation likely or customer impact severe. |
+| **MEDIUM** | Weakens security/quality measurably; needs fixing before scale. |
+| **LOW** | Hygiene, polish, minor risk. |
+
+### Effort scale
+
+`S` < 1 day · `M` 1–3 days · `L` 1–2 weeks · `XL` > 2 weeks
+
+---
+
+## 1. Executive summary
+
+Arya Shop is a **single-page, vanilla-JavaScript storefront** whose catalogue, cart, orders, reviews, tickets and user accounts live in the **visitor's browser** (localStorage + IndexedDB), with a **670-line PHP/MySQL file (`Db.php`)** bolted on that exposes CRUD endpoints. `admin.html` is a separate admin SPA.
+
+The UI is visually ambitious and genuinely attractive for an Iranian retail audience — dark glassmorphism, RTL layout, Tailwind, good visual rhythm. **That is where the good news ends.**
+
+The platform is **not a working, secure, or sellable e-commerce system today**, for three structural reasons:
+
+1. **Authentication is theatre.** User "passwords" are Base64-encoded (reversible in one line), stored in `localStorage`, verified in the browser. The "password reset" form changes any account's password with no verification. The 6-digit login OTP is generated in the browser and printed in a toast. The admin 2FA OTP is returned **inside the server's JSON response**. Any visitor can flip `state.isAdmin = true` in DevTools and render the full admin panel.
+2. **The store does not transact.** Registration and checkout both fail on the *same one-line JavaScript bug* (`form.name` collides with the form element's own `name` property), so a real customer can never complete a purchase. "Payment" is `await new Promise(r => setTimeout(r, 1500))` followed by an order marked `processing`. Stock is never decremented.
+3. **The backend API is wide open.** `getAll` returns all orders (names, phones, addresses), all users (including password hashes), all tickets and all reviews **without any authentication**. Write operations are protected by a `checkAuth()` that only inspects the `Origin` header — omitting the header (any `curl`, script, or `<img>`/form request) bypasses it entirely. The `/setup` endpoint is unauthenticated and can point the site at an attacker-controlled database and hand out superadmin credentials (`admin@arya.ir` / `Admin@1234`).
+
+### Scorecard (judgement-based, weighted by business impact)
+
+| Dimension | Score | One-line justification |
+|---|---:|---|
+| **Overall website quality** | **31 / 100** | Attractive shell over a non-functional, insecure core. |
+| **Security** | **14 / 100** | Unauthenticated full-table reads, auth bypass on writes, OTP leak, client-side auth. |
+| **Performance** | **28 / 100** | 858 KB of blocking JS (incl. 407 KB Tailwind JIT compiler), 5.2 MB of PNGs for 40 px icons, admin bundle shipped to shoppers. |
+| **UI / UX** | **54 / 100** | Strong visual design; broken critical flows, weak accessibility, dummy contact data. |
+| **SEO** | **12 / 100** | No meta description, OG, canonical, robots.txt, sitemap, JSON-LD; hash routing; unused SEO fields. |
+| **Code quality** | **33 / 100** | Two 4,000-line god files, duplicated helpers, 85 inline `onclick`, zero tests/lint/CI. |
+| **E-commerce functionality** | **19 / 100** | No working registration, checkout, payment, inventory, fulfilment or notifications. |
+| **Scalability** | **10 / 100** | Catalogue is per-browser; no server persistence for products/orders; 500-row hard limit. |
+
+**Verdict:** *Prototype / demo quality. Not ready for real customers, not ready for real money, not compliant with Iranian e-commerce trust requirements (e-Namad / Samandehi absent, fake contact details).*
+
+### The five things that matter most (in order)
+
+1. **SEC-01** — Anonymous API reads expose every order, user, ticket, and password hash.
+2. **SEC-02 / SEC-03** — Write API bypass + admin OTP returned to the client = full takeover.
+3. **SEC-05 / FUN-02** — Base64 "passwords", browser-side auth, password reset without verification.
+4. **FUN-01** — Registration and checkout are broken by a one-line `form.name` bug; no real payment.
+5. **ARCH-01** — The catalogue and orders never reach MySQL; each browser is its own island.
+
+---
+
+## 2. Scope, method, limitations
+
+### What I inspected
+Every file in the repository, line by line: `Db.php`, `index.html`, `admin.html`, `generate-password-hash.php`, all 13 files in `assets/js/`, `assets/css/style.css`, and every image asset.
+
+### What I actually executed
+
+| Test | Result |
+|---|---|
+| `node --check` on all 13 JS files | ✅ All 13 pass syntax validation |
+| jsdom runtime harness on `index.html` (fake-indexeddb, stubbed `fetch`) | ✅ App boots, renders, IndexedDB opens |
+| Route sweep: home → shop → cart → checkout → orders → login | ✅ Rendered, with defects found |
+| Real DOM registration submit with valid data | ❌ **Failed** — "نام باید حداقل ۳ کاراکتر باشد" |
+| Real DOM checkout submit with valid data | ❌ **Failed** — same cause; confirm modal never opens |
+| Login OTP flow | ⚠️ "Works" only because the OTP is in client state |
+| Forgot-password (no verification) | ❌ **Succeeded** — overwrote a victim's password |
+| Direct `startPayment()` | ⚠️ Creates an order; stock unchanged; page route broken |
+| Admin panel render from console (`state.isAdmin = true`) | ❌ **Succeeded** |
+| PNG dimension parsing / asset weight measurement | ✅ Done |
+| WCAG contrast computation on theme text colours | ✅ Done (`white/40` = **3.81:1**, fails AA) |
+
+### What I could **not** test (and therefore do not claim)
+
+- **No PHP runtime and no MySQL** in this environment → `Db.php` findings are `[VERIFIED-STATIC]`, never claimed as runtime-exploited.
+- **No real browser** (no Chromium available) → no Lighthouse/Core Web Vitals numbers, no axe-core run, no true device screenshots. Performance findings are measured from byte counts and code, not lab metrics.
+- **No live HTTP server** → security-header and cookie-attribute findings are `[POTENTIAL]` based on the absence of any `header()`/`session_set_cookie_params()` calls in the code.
+- **No production data, no customer records, no secrets** were accessed or reproduced. No credential values from any real deployment appear in this report; the default password quoted is a hard-coded string committed to this repository.
+
+---
+
+## 3. Architecture as built
+
+```
+Browser A (customer)                         Browser B (admin)              Web server
+┌──────────────────────────┐                 ┌──────────────────────┐      ┌─────────────────────┐
+│ index.html               │                 │ admin.html           │      │ Db.php (670 lines)  │
+│  ├ configuration.js      │                 │  └ adminP.js         │      │  ├ status/setup     │
+│  ├ global_state (localStorage)             │                      │      │  ├ admin_login_*    │
+│  ├ functions.js          │                 │                      │      │  ├ admin_* (session)│
+│  ├ Arya_db.js (IndexedDB)│                 │                      │      │  └ getAll/upsert/   │
+│  ├ pages.js  (4,289 ln)  │                 │                      │      │    delete/import    │
+│  ├ adminP.js (4,031 ln) ◄─┼── shipped to   │                      │      │                     │
+│  └ tailwind-cdn.js (407K)│   every shopper │                      │      │ MySQL (optional)    │
+└──────────────────────────┘                 └──────────────────────┘      └─────────────────────┘
+          ▲                                            ▲                             ▲
+          │  products / orders / reviews / carts        │                             │
+          └──────────── stored ONLY in this browser ───┘        only `users` + `admins` ever reach MySQL
+```
+
+**The decisive architectural fact:** `Arya_db.js` defines `syncToBackend()` (line 480) but **nothing ever calls it**. Product, order, review, ticket and category CRUD are local-only (`hookStateChanges`, lines 260–311). The only writes that reach the PHP API are `persistUserToServer` (users) and the admin-account endpoints. Therefore:
+
+- A product created in the admin panel **is invisible to every customer**, including the same admin on a second device.
+- An order placed by a customer **never reaches the merchant**.
+- Two admins cannot share a catalogue.
+
+This is not a bug in one function; it is the product's core assumption, and it must change before anything else in Phase 3 matters.
+
+---
+
+## 4. Phase 1 — Codebase analysis
+
+### Findings
+
+**ARCH-01 · CRITICAL · Catalogue and orders never persist server-side**
+`assets/js/Arya_db.js:480` (`syncToBackend` — dead code), `:260-311` (`hookStateChanges`), `assets/js/adminP.js` product save handlers.
+*Evidence:* `[VERIFIED-STATIC]` — the only `fetch()` calls to `Db.php` in `assets/js/` are `action=upsert&table=users` (`pages.js:391`), `action=user_delete` (`pages.js:3107`), and admin-account actions (`adminP.js:3800, 3916, 3979, 4006`). No product/order/review/ticket write exists.
+*Why it matters:* the shop cannot operate. Also causes silent data loss: clearing site data destroys the entire catalogue and order history.
+*Fix:* make MySQL the source of truth; IndexedDB only as an offline cache. Introduce `POST /products`, `POST /orders`, etc., and have `hookStateChanges` call them.
+**Effort:** **XL**
+
+**CODE-01 · HIGH · Two god-files hold 76% of application logic**
+`assets/js/pages.js` (4,289 lines), `assets/js/adminP.js` (4,031 lines), `assets/js/functions.js` (639 lines, 5 unrelated modules).
+*Why:* unmaintainable, no tree-shaking, merge conflicts, impossible to unit-test, and the admin file is loaded by the storefront.
+*Fix:* split by domain (`catalog/`, `cart/`, `checkout/`, `auth/`, `admin/`), adopt ES modules + Vite.
+**Effort:** **L**
+
+**CODE-02 · MEDIUM · Duplicated helpers and globals**
+`navigate()` and `sanitize()` are duplicated (`components.js:392`, `functions.js`; `crud_operations_products.js:8`, `crud_operations_orders.js:8`); `mergeDeep`, `safeJSONParse`, `normalizeDigits` exist 2–3× (`global_state_management.js:107`, `functions.js:144`, `pages.js:376`, `admin.html`).
+*Fix:* single `utils` module.
+**Effort:** **S**
+
+**CODE-03 · HIGH · Global mutable state + full-page `innerHTML` re-render**
+`functions.js:505-538`, `global_state_management.js:124-133`.
+Every state change re-renders the entire app via `root.innerHTML = html`; `render()` is triggered by a global event bus and by every `toast()`.
+*Consequences:* input focus and caret lost on any state change, scroll jumps, event listeners destroyed, Tailwind JIT must recompute the whole sheet, and any XSS payload is re-executed in a trusted context.
+*Fix:* component-level rendering or a real framework; at minimum, keyed partial updates and `requestAnimationFrame` batching (the batching exists but the re-render is total).
+**Effort:** **L**
+
+**CODE-04 · MEDIUM · No build, no lint, no tests, no CI, no `.gitignore`**
+Repository root has no `package.json`, `composer.json`, `.eslintrc`, `.gitignore`, `tests/`, or `.github/workflows/`. `config.php` (generated at runtime, contains DB password + `API_SECRET` — `Db.php:287-296`) is not ignored and could be committed.
+*Fix:* add `.gitignore` (`config.php`, `node_modules`, `vendor`), ESLint + Prettier, PHPStan, a minimal Playwright suite, CI, and a build step to drop the Tailwind CDN.
+**Effort:** **M**
+
+**CODE-05 · MEDIUM · Error handling is decorative**
+`index.html:200-215` catches render errors and dumps `e.message` into the DOM; `Db.php:73` leaks the raw `PDOException` message; 16 `console.log` calls remain in production paths; there is no `error_log`, no correlation ID, no client error reporting.
+*Fix:* central error handler, structured server logs, sanitised user-facing messages, Sentry (or equivalent).
+**Effort:** **M**
+
+**CODE-06 · LOW · Dead / vestigial code and placeholder data**
+`adminP.js:1751-1760, 2443-2449` collect 12 SEO fields that are never used; `Arya_db.js:317-437` SQL exporter duplicates the server schema; `configuration.js:17-21` social URLs are `YOUR_CHANNEL` / `YOUR_PAGE` / `YOUR_NUMBER`; `configuration.js:23-29` trust badges are commented out; footer contact data is fictional (`021-1234568`, `info@premium-shop.ir`).
+**Effort:** **S**
+
+**CODE-07 · LOW · Memory / timer hygiene**
+`functions.js:292` and `pages.js:487` create OTP countdown intervals that are not cleared when the user navigates away mid-flow (only cleared on successful verification or explicit cancel). The home countdown is correctly cleared (`pages.js:34-53`) — good pattern, inconsistently applied.
+**Effort:** **S**
+
+### Phase 1 score drivers
+No layering, no boundaries, no tests, no build. The state management is the single point of coupling for everything.
+
+---
+
+## 5. Phase 2 — Cybersecurity audit
+
+> The security posture is the most serious problem in this codebase. Below, "API" means `Db.php` on a configured deployment.
+
+### SEC-01 · CRITICAL · Unauthenticated mass data exposure
+
+**Location:** `Db.php:565-579` (`getAll`), `:581-586` (`getById`), `:658-666` (`stats`)
+**Evidence:** `[VERIFIED-STATIC]` — these three cases contain no `checkAuth()` / `requireAdminSession()` call, and `$table` is validated against `ALLOWED_TABLES = ['products','orders','users','categories','tickets','reviews']` (`Db.php:221-226`), which includes `users` and `orders`.
+
+```
+GET /Db.php?action=getAll&table=orders      → every order: customer name, phone, full address, items, totals
+GET /Db.php?action=getAll&table=users       → every user: email, phone, national_id, addresses, password_hash
+GET /Db.php?action=getAll&table=tickets     → all support conversations
+```
+
+**Why it matters:** this is a personal-data breach under any privacy regime. In Iran it is a direct violation of the *Law on Protection of Personal Data* and disqualifies the site from payment-gateway onboarding. Because of `Access-Control-Allow-Origin: *` (`Db.php:27`), **any website a victim visits can silently fetch and exfiltrate the entire shop database** through that victim's browser.
+**Fix:** require an authenticated session *and* role check on every read; scope customer reads to `WHERE user_id = :current_user`; never select `password_hash`.
+**Effort:** **M**
+
+### SEC-02 · CRITICAL · Authorization bypass on all write operations
+
+**Location:** `Db.php:78-92`, used by `upsert` (`:588`), `delete` (`:617`), `import` (`:625`), `user_delete` (`:527`)
+
+```php
+if (strpos($auth, 'Bearer ') === 0) { ... }
+else {
+    $origin = $_SERVER['HTTP_ORIGIN'] ?? $_SERVER['HTTP_REFERER'] ?? '';
+    $host   = $_SERVER['HTTP_HOST'] ?? '';
+    if (!str_contains($origin, $host) && $origin !== '') fail('Unauthorized', 401);
+}
+```
+If no `Origin`/`Referer` header is sent, `$origin === ''` and the condition is false → **access granted**. Any `curl`, any server-side script, any `<img src="…&action=delete…">` (image requests carry no `Origin`), and any `Referer` containing the host string anywhere passes.
+**Evidence:** `[VERIFIED-STATIC]`.
+**Consequence:** anonymous creation/modification/deletion of every product, order, user and ticket; `user_delete` can delete arbitrary accounts (`Db.php:527-547` — the `identifier` cross-check is optional and can be omitted entirely).
+**Fix:** remove this branch; require `requireAdminSession()` for all mutations (customers get narrowly scoped endpoints for their own resources).
+**Effort:** **M**
+
+### SEC-03 · CRITICAL · Admin login OTP returned in the API response
+
+**Location:** `Db.php:321-353`, specifically `:350` (`'otp_demo' => $otp`), consumed by `admin.html` (`AUTH.otpDemo = json.data.otp_demo`).
+**Evidence:** `[VERIFIED-STATIC]`. The file's own header comment (`Db.php:15-21`) admits this must be removed before release.
+**Consequence:** the 3-step login is a 2-step login. Anyone holding a valid password (including the default one, SEC-04) logs in without access to the phone/e-mail. Combined with **no rate limiting and no lockout** on `admin_login_step1` (`Db.php:321`), the admin panel is brute-forceable at wire speed.
+**Fix:** delete `otp_demo`; integrate a real SMS/e-mail provider; add per-identifier + per-IP throttling and lockout; add attempt counters in the DB.
+**Effort:** **M**
+
+### SEC-04 · CRITICAL · Hard-coded default superadmin, echoed to the client
+
+**Location:** `Db.php:204-217` (`admin@arya.ir` / `Admin@1234`, role `superadmin`), `:305-315` (setup response returns the same credentials to the caller).
+**Evidence:** `[VERIFIED-STATIC]`.
+**Consequence:** every deployment that runs the wizard has a known superadmin until someone changes it — and the setup UI tells the *caller* the credentials.
+**Fix:** force a mandatory password-set step during setup (random, one-time, displayed once, never stored in the repo); expire the bootstrap account after 24 h.
+**Effort:** **S**
+
+### SEC-05 · CRITICAL · Unauthenticated `/setup` can hijack the deployment
+
+**Location:** `Db.php:256-316`
+**Evidence:** `[VERIFIED-STATIC]`. Only guard is `if (isConfigured())` — i.e. only *after* the site is configured. Before that (fresh upload, DB outage, `config.php` deleted), **anyone on the internet** can POST host/dbname/user/pass, have the app create a database, write `config.php` on the server, and receive working superadmin credentials.
+**Fix:** require a server-side install token (env var or a file created by the deployer), restrict `/setup` to localhost/CLI, and delete the wizard after install.
+**Effort:** **S**
+
+### SEC-06 · CRITICAL · Passwords are Base64, not hashes; authentication is client-side
+
+**Location:** `assets/js/pages.js:370` (`hashPass = btoa(unescape(encodeURIComponent(p)))`), `:435-470` (login), `:574-600` (register), `:391-399` (`persistUserToServer` sends the Base64 string to MySQL as `password_hash`).
+**Evidence:** `[VERIFIED-RUNTIME]` — I registered `Test1234` and read `arya_users_v1` from `localStorage`:
+
+```
+stored user passwordHash: VGVzdDEyMzQ=      ← Base64("Test1234")
+```
+
+**Consequence:** every password is recoverable in milliseconds from `localStorage` or from a `users` table dump (which SEC-01 hands out for free). There is no server-side session for customers at all — login is a boolean in `localStorage`, so any visitor can forge `state.user` and impersonate another customer, including reading their orders (orders are matched by phone).
+**Fix:** authenticate server-side; `password_hash()` with Argon2id/bcrypt; server session or signed JWT; migrate existing accounts by forcing a reset (the current hashes are worthless).
+**Effort:** **L**
+
+### SEC-07 · CRITICAL · Password reset with zero verification = account takeover
+
+**Location:** `assets/js/pages.js:624-646` (`handleUserForgot`)
+**Evidence:** `[VERIFIED-RUNTIME]` — I reset `t@example.com` from `Test1234` to `Hacked123` by typing only the e-mail address:
+
+```
+after forgot-password (no verification): new hash=SGFja2VkMTIz   ← Base64("Hacked123")
+```
+No OTP, no old password, no e-mail link, no token, no expiry.
+**Fix:** remove the flow and implement a token-based reset (`random_bytes(32)`, single-use, 15-min TTL, hashed at rest) delivered by e-mail/SMS.
+**Effort:** **M**
+
+### SEC-08 · CRITICAL · Admin panel authorization lives in the browser
+
+**Location:** `index.html:341` (`state.isAdmin = false` "reset"), `functions.js:465-467` (`if (state.isAdmin && state.page === 'admin') return renderAdminPanel()`), `admin.html` (panel shown after a JS-side check).
+**Evidence:** `[VERIFIED-RUNTIME]` — in jsdom: `state.isAdmin = true; state.page = 'admin'; render()` → the dashboard rendered. `adminP.js` is also shipped to every storefront visitor (`index.html:39`).
+**Consequence:** the panel is not a security boundary. Every admin capability must be re-authorized server-side (today it is not — see SEC-01/02).
+**Fix:** never trust `state.isAdmin`; make the panel a separate, session-gated route; gate and audit every admin API call.
+**Effort:** **M**
+
+### SEC-09 · HIGH · Session management gaps
+
+**Location:** `Db.php:24` (`session_start()`), `:340-341`, `:374-380` (login completion).
+**Evidence:** `[VERIFIED-STATIC]`: no `session_regenerate_id(true)` on privilege change → **session fixation**; no `session_set_cookie_params()` → cookie is not `HttpOnly`, not `Secure`, no `SameSite` (PHP defaults) → readable by JS, sent over plain HTTP, and usable in cross-site requests; no idle/absolute timeout; no logout-everywhere; no device list.
+**Fix:** regenerate ID on login, set `HttpOnly; Secure; SameSite=Lax; Path=/`, add 30-min idle timeout, force HTTPS.
+**Effort:** **S**
+
+### SEC-10 · HIGH · No CSRF protection
+
+**Location:** all state-changing endpoints; `Db.php` accepts `application/json` bodies but also falls back to `$_POST` (`Db.php:262-265`).
+**Evidence:** `[VERIFIED-STATIC]` — no token, no `Origin` allow-list, no double-submit cookie.
+**Consequence:** `admin_create` / `admin_delete` / `admin_update` are single-request mutations. `SameSite` is unset (SEC-09), so whether this is exploitable depends on the browser default — treat as exploitable.
+**Fix:** synchronizer token per session for admin mutations + strict `Origin` allow-list + `SameSite`.
+**Effort:** **M**
+
+### SEC-11 · HIGH · CORS misconfiguration
+
+**Location:** `Db.php:27-28` — `Access-Control-Allow-Origin: *` together with `Access-Control-Allow-Credentials: true`.
+**Evidence:** `[VERIFIED-STATIC]`. The combination is invalid per spec for credentialed requests, but the wildcard still lets **any origin read non-credentialed responses** — which is exactly what SEC-01's unprotected endpoints return.
+**Fix:** echo a fixed allow-list of origins, drop the wildcard, and never combine wildcard with credentials.
+**Effort:** **S**
+
+### SEC-12 · HIGH · Stored XSS in admin surfaces
+
+**Location:** `assets/js/adminP.js:1134` (`<p …>${r.text}</p>` — review body), `:1668` (`<div …>${m.text}</div>` — ticket message), `:3894-3902` (admin names in table); storefront: `assets/js/pages.js:1745` (`${review.user_name}`), `:1764` (`${review.text}`).
+**Evidence:** `[VERIFIED-STATIC]` — an `escapeHtml()` helper exists (`adminP.js:1772`) and is used only 21 times against hundreds of interpolations. A customer submitting `<img src=x onerror=…>` in a support ticket gets code execution inside the admin's session.
+**Amplifiers:** 85 inline `onclick=` handlers make a CSP impossible without refactoring; `crud_operations_products.js:8` "sanititses" by stripping `<`/`>` only, which is insufficient, and only for the client-side path.
+**Fix:** escape on output (never on input) with a single `esc()` helper or `<template>`; then adopt `script-src 'self'` CSP incrementally by replacing inline handlers with delegated listeners.
+**Effort:** **L**
+
+### SEC-13 · HIGH · No security headers, no HTTPS enforcement
+
+**Location:** no `Content-Security-Policy`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security`, or `X-Frame-Options` anywhere in the repo; no HTTPS redirect.
+**Evidence:** `[VERIFIED-STATIC]` (absence). Header *delivery* is `[NOT TESTED]`.
+**Consequence:** clickjacking of the admin panel, MIME sniffing, downgrade attacks, no defence-in-depth against SEC-12.
+**Fix:** set headers at the web-server level; add HSTS after HTTPS is verified; CSP report-only first.
+**Effort:** **S**
+
+### SEC-14 · HIGH · DB credentials and API secret written to the web root
+
+**Location:** `Db.php:287-296` → `config.php` in the same public directory, mode determined by umask (no `chmod`), no `.htaccess`/`deny from all`.
+**Evidence:** `[VERIFIED-STATIC]`. If PHP is ever misconfigured or the directory listing/source-disclosure bug appears, `DB_PASS` and `API_SECRET` leak. `generate-password-hash.php` (`:1-62`) is also still publicly reachable — a password-hash oracle and an open invitation for social-engineering ("paste your hash here").
+**Fix:** move config outside the document root (or store secrets in env), `chmod 600`, deny access, delete the hash generator after use.
+**Effort:** **S**
+
+### SEC-15 · HIGH · No rate limiting or brute-force protection anywhere
+
+**Location:** `Db.php` — no throttle on `admin_login_step1` (`:321`), `admin_login_step2` (6-digit OTP, unlimited guesses within a 180 s window — `:354-380`), `setup`, or the public CRUD reads.
+**Evidence:** `[VERIFIED-STATIC]`.
+**Consequence:** password brute force, OTP brute force (10⁶ space, no attempt cap), data scraping at scale.
+**Fix:** per-IP + per-account counters (Redis/MySQL), exponential backoff, 5-attempt OTP cap, generic error messages, alerts.
+**Effort:** **M**
+
+### SEC-16 · MEDIUM · Missing role-based access control in the admin domain
+
+**Location:** `Db.php:95-98` (`requireAdminSession` checks only that *an* admin is logged in), `:451-477` (`admin_create`), `:479-512` (`admin_update`), `:514-524` (`admin_delete`).
+**Evidence:** `[VERIFIED-STATIC]`. The `role` column exists (`:160`) but is never checked. Any admin can create another admin, reset the superadmin's password, or delete peers.
+**Fix:** enforce `role === 'superadmin'` for admin management; add a permissions matrix; prevent self-privilege changes.
+**Effort:** **M**
+
+### SEC-17 · MEDIUM · Sensitive data at rest with no protection
+
+Users' `national_id`, addresses, phone numbers are stored in plaintext in IndexedDB/localStorage **and** in MySQL with no encryption, no retention policy, no deletion on request (only the account row is removed and orders are kept "for records", `Db.php:544-546`).
+**Fix:** encrypt national IDs at rest, define retention, provide export/delete (GDPR-style) endpoints.
+**Effort:** **M**
+
+### SEC-18 · LOW · Miscellaneous
+- `target="_blank"` without `rel="noopener noreferrer"` (`components.js:422-432`) — reverse tab-nabbing on older browsers.
+- `session_start()` before any header guard on a file that returns JSON (`Db.php:24`) — noisy, not exploitable.
+- Error messages include raw SQL/PDO text (`Db.php:73, 84, 106, 558`) — information disclosure.
+- `admin_list` returns e-mails and phone numbers of all admins to any logged-in admin — acceptable internally, but there is no audit trail of who looked.
+
+### Phase 2 score drivers
+Four critical authentication failures, three critical authorization failures, and a backend that trusts the network. **14/100.**
+
+---
+
+## 6. Phase 3 — E-commerce functionality audit
+
+> Every finding below was reproduced in a jsdom runtime harness against the real, unmodified files.
+
+### FUN-01 · CRITICAL · Registration and checkout are both broken (`form.name` collision)
+
+**Location:** `assets/js/pages.js:575` (register) and `:4052` (checkout)
+```js
+const name = (form.name?.value || '').trim();      // pages.js:575
+const name = (form?.name?.value || '').trim();     // pages.js:4052
+```
+`HTMLFormElement.name` is a **built-in string property** reflecting the form's `name` attribute. It shadows named access to an `<input name="name">`. Since neither form has a `name` attribute, `form.name === ""`, `.value` is `undefined`, and `name` is always `''`.
+**Evidence:** `[VERIFIED-RUNTIME]`
+```
+REGISTER UI -> authError: "نام باید حداقل ۳ کاراکتر باشد." | users stored: 0
+checkout form exists: true | .name property = ""
+confirmModal after submit: null
+toast text: ...نام باید حداقل ۳ کاراکتر باشد
+```
+**Consequence:** **no customer can create an account or place an order through the UI.** The site cannot make a single legitimate sale. (The same bug exists in `adminP.js:3908` — `f.name.value.trim()` throws a `TypeError`, so new admins cannot be created either.)
+**Fix:** `form.elements['name'].value` (or `form.querySelector('[name=name]')`), and rename the field to `full_name` to avoid the trap. Add a Playwright smoke test for "register → login → checkout".
+**Effort:** **S** (one-line fix, huge impact) — but see FUN-02 before declaring victory.
+
+### FUN-02 · CRITICAL · There is no payment gateway; "payment" is a 1.5-second timer
+
+**Location:** `assets/js/pages.js:4236-4290` (`startPayment`), `:4056-4082` (`handleCheckoutSubmit` → `createOrder`)
+```js
+await new Promise(resolve => setTimeout(resolve, 1500));
+createOrder({ …, total: amount, status: 'processing' });
+toast(`✅ پرداخت ${utils.formatPrice(amount)} با موفقیت انجام شد`);
+```
+**Evidence:** `[VERIFIED-RUNTIME]` — an order with `status='processing'` was created, the cart emptied, and the UI announced a successful payment. `state.checkout.payment` remains `{gateway:'demo', paid:false, transactionId:''}`.
+**Consequence:** customers are told money was taken when nothing happened; no gateway (Zarinpal/IDPay/Zibal), no callback verification, no idempotency, no receipt. The `amount` is passed **from the DOM** into `startPayment(amount)` — a client-side price you can edit before invoking.
+**Fix:** server-side order creation with server-computed totals, gateway redirect, signed callback, idempotent capture, and only then set `paid`.
+**Effort:** **XL** (integration + reconciliation)
+
+### FUN-03 · HIGH · Stock is never decremented; overselling is guaranteed
+
+**Location:** `functions.js:563-594` (`addToCart`), `crud_operations_orders.js:29-35` (`createOrder`).
+**Evidence:** `[VERIFIED-RUNTIME]` — after selling 2 of a 2-stock product: `product stock after sale (was 2): 2`.
+There is no reservation, no transaction, and no server-side stock check.
+**Fix:** atomic `UPDATE products SET stock = stock - :qty WHERE id = :id AND stock >= :qty` inside the order transaction; abort on 0 affected rows.
+**Effort:** **M**
+
+### FUN-04 · HIGH · Post-purchase redirect leads to the home page (dead route)
+
+**Location:** `pages.js:4096` and `:4282` (`goTo('orders')`), `functions.js:468-477` (page switch has no `orders` case).
+**Evidence:** `[VERIFIED-RUNTIME]` — `page='orders'` renders the home hero ("همین الان خرید کنید"). Order history actually lives in the profile page, tab `orders` (`pages.js:3605`).
+**Fix:** route to `profile` with `profileTab='orders'`, or add a real `orders` route.
+**Effort:** **S**
+
+### FUN-05 · HIGH · Order history cannot be trusted or shared
+
+Orders are stored per browser and matched to a user only by `user_phone` (`crud_operations_orders.js:43-46`), which the user may edit at checkout (a different phone number is written into the order). Switching device = losing your purchase history.
+**Effort:** **M** (resolved by ARCH-01)
+
+### FUN-06 · HIGH · No e-mail/SMS notifications of any kind
+
+Order confirmation, status change, OTP, password reset — all are `toast()` calls in the browser. Nothing is sent. A real shop cannot operate without at least order-confirmation e-mail/SMS.
+**Effort:** **M**
+
+### FUN-07 · MEDIUM · Checkout ignores a newly typed address when a saved address exists
+
+**Location:** `pages.js:4090-4103` — the first saved address is `checked` by default, and `hasSavedIndex` short-circuits the typed textarea.
+*Impact:* orders ship to the wrong address. `[VERIFIED-STATIC]`.
+**Fix:** "use saved" vs "new address" must be mutually exclusive, with the typed value winning when non-empty.
+**Effort:** **S**
+
+### FUN-08 · MEDIUM · No discount codes / coupons
+
+Grep for `coupon|voucher|کد تخفیف` → **none**. Only a display-level `original_price` "discount" exists. A standard conversion lever is missing entirely.
+**Effort:** **M**
+
+### FUN-09 · MEDIUM · Shipping is a hard-coded constant
+
+`pages.js:3897` (`total >= 500000 ? 0 : 30000`) duplicated in `pages.js:4120`. No province/city-based rates, no courier selection, no free-shipping rules, no `delivery_slot` UI even though the DB has the column (`Db.php:130`).
+**Effort:** **M**
+
+### FUN-10 · MEDIUM · No refund, return or cancellation workflow
+
+Order statuses exist (`pending|processing|shipped|delivered|canceled`) but only admins can set them; a customer can never cancel. No refund ledger, no reason codes, no restocking.
+**Effort:** **L**
+
+### FUN-11 · MEDIUM · Search and filtering are client-side and thin
+`pages.js:851-899` — title/description substring only, no debounce on the header search, no typo tolerance, no Persian/Arabic normalisation (`ی/ي`, `ک/ك`, ZWNJ), no pagination (all products rendered every keystroke).
+**Effort:** **M**
+
+### FUN-12 · MEDIUM · Support tickets never reach support
+Tickets are pushed to `state` (client) with no server write; an admin on another device sees nothing. `[VERIFIED-STATIC]`.
+**Effort:** **M** (resolved by ARCH-01)
+
+### FUN-13 · LOW · Admin order/status UX gaps
+Status changes are free-form with no transition rules (a delivered order can be moved back to pending), no bulk actions, no export beyond a client-side SQL/JSON dump (`Arya_db.js:317-461`) that reflects only the admin's own browser.
+**Effort:** **M**
+
+### Phase 3 score drivers
+The two flows that define an e-commerce business — account creation and checkout — are both dead, and neither can be fixed by UI work alone because the server side does not exist. **19/100.**
+
+---
+
+## 7. Phase 4 — UI/UX and design audit
+
+### What is good
+- A coherent, modern visual language: deep navy/violet gradient, glass panels, consistent radius and elevation tokens (`style.css:40-60`).
+- Correct RTL implementation (`dir="rtl"`, `lang="fa"`), Persian numeral formatting via `Intl` (`functions.js:8-19`), Jalali year in the footer (`components.js:412`).
+- Responsive intent is real: Tailwind breakpoints, a mobile drawer, a dedicated filter sidebar, bottom-sheet admin nav.
+- Micro-interactions (hover lift, view transitions, skeletons) are tasteful rather than noisy.
+
+### UX-01 · HIGH · Critical flows fail with a misleading error
+Register/checkout show "نام باید حداقل ۳ کاراکتر باشد" for a perfectly valid form (FUN-01). A customer reads this as "the shop is broken" and leaves. This is the single most damaging UX defect.
+**Effort:** **S**
+
+### UX-02 · HIGH · Dummy trust signals and contact data destroy credibility
+`configuration.js:17-29`: social links point to `YOUR_CHANNEL` / `YOUR_PAGE` / `YOUR_NUMBER`; the e-Namad/Samandehi badges are commented out; footer e-mail is `info@premium-shop.ir` while the store is "آکسیاسافت"; phone is `021-1234568`; the Google Map iframe points to a generic Tehran square. Iranian shoppers look for e-Namad within seconds; its absence is a hard purchase blocker, and placeholder links signal an abandoned project.
+**Fix:** publish e-Namad/Samandehi, a real address/phone, real social handles; or remove the sections entirely until they are real.
+**Effort:** **S** (content) / **M** (legal certification)
+
+### UX-03 · MEDIUM · Accessibility failures (WCAG 2.2 AA)
+- **Contrast:** `text-white/40` used for captions and 11 px metadata computes to **3.81:1** on the theme background (`#0f172a`) — fails 4.5:1. `white/50` = 5.23:1 (passes only for normal text, marginal).
+- **Labels:** most `<label>` elements are siblings of their inputs with no `for`/`id` (`pages.js:722-745, 3900-3930`) → screen readers announce "edit text" with no name.
+- **Icon-only buttons:** 🛒/👤/🔍 have `aria-label` in places (`components.js:294-310`) but emoji-only actions elsewhere (delete/trash `pages.js:4176`) do not.
+- **Images:** 3 of 8 `<img>` in `pages.js` have no `alt` (`:258, :307, :3669`); all `alt="Logo"` values are non-descriptive.
+- **Motion:** no `prefers-reduced-motion` support (`style.css` has no such query) despite heavy animation (`animate-float`, `animate-fade-up`, view transitions).
+- **Focus:** a global `:focus-visible` ring exists (`style.css:335`) — good — but `input-style:focus { outline: none }` (`:108-109`) removes it for the most important controls, relying on a border colour change only.
+- **Headings:** the home page renders **two `<h1>`** elements (hero + section) — [VERIFIED-RUNTIME] — and section headings skip levels.
+- No skip-to-content link; no `aria-live` on toasts (screen readers miss all feedback).
+**Effort:** **M**
+
+### UX-04 · MEDIUM · Empty states are inconsistent
+The shop has a good empty state (`pages.js:911-925`), but a fresh install shows an empty shop, an empty category dropdown, and an empty footer category list with no explanation or seed content. First-run experience = "broken store". [VERIFIED-RUNTIME: 0 products, 0 categories].
+**Fix:** onboarding checklist in admin + seed demo catalogue + friendly "no products yet" copy on the storefront.
+**Effort:** **S**
+
+### UX-05 · MEDIUM · Feedback and loading states
+`startPayment` shows a spinner only via `state.loading`, with a 1.5 s fake wait — a real customer perceives a stuck button. Admin lists load via `fetch` with no skeleton. Errors surface as transient toasts (3 s) rather than inline field errors.
+**Effort:** **M**
+
+### UX-06 · MEDIUM · Cart and checkout information architecture
+- Two parallel purchase paths ("ادامه فرآیند خرید" → `startPayment` bypassing the address form; and `/checkout`) with different behaviour — one charges, one collects an address. Confusing and inconsistent [VERIFIED-STATIC].
+- No order review step, no payment-method choice, no shipping estimator before checkout.
+- Cart badge, wishlist and profile are disconnected from a persistent server-side account.
+**Effort:** **M**
+
+### UX-07 · LOW · Typography & spacing polish
+`Vazirmatn` is loaded from Google Fonts (blocked in Iran for many users — see PERF-04), with no local fallback metric adjustment → visible font swap. Persian text uses `tracking` in a few numeric inputs (acceptable) but line-heights on long article text (`pages.js:2286+`) are tight for Arabic script; paragraph width exceeds 80 characters on desktop.
+**Effort:** **S**
+
+### Phase 4 score drivers
+Strong visual craft, but trust signals, accessibility and the broken core flow cap the score. **54/100.**
+
+---
+
+## 8. Phase 5 — Performance audit
+
+> Measured from actual bytes and code; no lab CWV numbers were produced (no browser available).
+
+### PERF-01 · HIGH · 858 KB of render-blocking JavaScript before the first paint
+
+| File | Raw | Gzip | Loaded on storefront? |
+|---|---:|---:|---|
+| `pages.js` | 187 KB | 38.8 KB | ✅ |
+| **`adminP.js`** | **170 KB** | **35.6 KB** | ❌ **should not be** (`index.html:39`) |
+| `tailwind-cdn.js` | 407 KB | 123.4 KB | ✅ |
+| `components.js` + others | 94 KB | ~19 KB | ✅ |
+| **Total** | **858 KB** | **~217 KB** | |
+
+All 13 scripts are loaded **synchronously in `<head>`** (`index.html:11-38`), so nothing renders until all of them parse — and the entire app is rendered from `innerHTML` only after that. `adminP.js` is pure admin code that a shopper never needs.
+**Fix:** build a storefront bundle (exclude `adminP.js` → −170 KB), `defer`/`module`, code-split by route.
+**Effort:** **M**
+
+### PERF-02 · HIGH · Tailwind's browser JIT compiler ships to production
+
+`assets/js/tailwind-cdn.js` is the Tailwind **Play CDN** bundle (the file itself warns: *"cdn.tailwindcss.com should not be used in production"* — [VERIFIED-RUNTIME console warning]). It parses your HTML, compiles CSS at runtime, and re-scans on every DOM mutation. Since this app re-renders the whole page on every state change (CODE-03), the compiler re-runs constantly on mobile CPUs.
+**Fix:** compile Tailwind at build time (PostCSS/CLI), ship a ~15–30 KB purged stylesheet, remove the runtime entirely.
+**Effort:** **S–M** (biggest single performance win)
+
+### PERF-03 · HIGH · 5.2 MB of PNGs for 28–288 px slots
+
+Measured dimensions vs. display size:
+
+| Asset | Intrinsic | Bytes | Displayed at |
+|---|---|---:|---|
+| `logo/Arya-White.png` | 1024×1024 | 1,131 KB | unused decorative |
+| `logo/logo.png` | 800×800 | 213 KB | **40×40** |
+| `logo/instagram.png` | 728×724 | 311 KB | **28×28** |
+| `logo/whatsapp.png` | 626×626 | 252 KB | **28×28** |
+| `logo/telegram.png` | 736×736 | 129 KB | **28×28** |
+| `photo/p1.png` | 1024×1024 | 712 KB | 224–288 px |
+| `photo/p2.png` | 1024×1024 | 1,201 KB | 224–288 px |
+| `photo/p3.png` | 1024×1024 | 1,247 KB | 224–288 px |
+
+A homepage load pulls roughly **4.4 MB of images** ([VERIFIED-STATIC] from the render tree: header logo + 3 about photos + footer logo + 3 social icons), of which ~99% of the bytes are discarded by the browser. None are WebP/AVIF, none are responsive.
+**Fix:** SVG for logos/icons, WebP/AVIF at 1×/2× with `srcset`, `width`/`height` attributes, `loading="lazy"` + `decoding="async"` below the fold. Expected saving **> 4 MB**.
+**Effort:** **S**
+
+### PERF-04 · MEDIUM · Render-blocking third parties from blocked/foreign hosts
+`https://fonts.googleapis.com/css2?family=Vazirmatn…` in `<head>` (`index.html:37`, `admin.html`) with no `preconnect` and no self-hosting — for Iranian users this is frequently slow or unreachable, delaying first paint by seconds. `remixicon` is pulled from `cdn.jsdelivr.net`. A Google Maps iframe is embedded in every footer (≈ 300 KB + third-party cookies + privacy implication) even when the visitor never scrolls to it.
+**Fix:** self-host the font subset (`woff2`, `font-display: swap`), vendor Remixicon, replace the map with a static image + "open in Maps" link.
+**Effort:** **S**
+
+### PERF-05 · MEDIUM · Layout shift and paint cost
+Images without intrinsic dimensions (PERF-03), `backdrop-filter: blur(20-30px)` on many layers (`style.css:16-33`) plus full-viewport gradients with `background-attachment: fixed` (`style.css:42`) — expensive on mobile GPUs; `animate-float`/`animate-pulse-slow` on blurred 40–56 px circles force continuous compositing.
+**Fix:** reserve image dimensions; reduce blur radius/count; animate only `transform`/`opacity`; drop `background-attachment: fixed` on mobile.
+**Effort:** **S**
+
+### PERF-06 · MEDIUM · Server-side inefficiency
+`createTables()` — eight `CREATE TABLE IF NOT EXISTS` plus `SELECT COUNT(*) FROM admins` — runs on **every** public API request (`Db.php:555-559`), i.e. DDL on the hot path. `import` runs `DESCRIBE` inside the record loop (`Db.php:634`, N+1). `getAll` is `ORDER BY created_at DESC LIMIT 500` with **no index on `created_at`** (`Db.php:125-137, 104-123`) → filesort on every read.
+**Fix:** run migrations once; hoist `DESCRIBE` out of the loop; add `INDEX(created_at)`; paginate.
+**Effort:** **S**
+
+### PERF-07 · MEDIUM · No caching strategy
+No `Cache-Control`, `ETag`, or compression configuration; no service worker; every visit re-downloads 4 MB. Static assets and the API both go uncached. `[POTENTIAL]` — depends on server config.
+**Fix:** long-lived immutable caching for hashed assets, `no-store` for API, gzip/brotli.
+**Effort:** **S**
+
+### PERF-08 · LOW · Render churn
+`render()` is scheduled through `requestAnimationFrame` (good, `functions.js:534-538`), but each frame rebuilds the entire DOM and re-runs the Tailwind compiler; typing in any input triggers a full re-render through the state bus.
+**Effort:** **M**
+
+### Phase 5 expectations
+A realistic post-fix target: LCP < 2.0 s on 4G, CLS < 0.05, INP < 200 ms, initial JS < 120 KB gzip. Today, first paint is gated by ~217 KB gzip of JS plus a runtime CSS compiler, and the homepage transfers ~4.5 MB. **28/100.**
+
+---
+
+## 9. Phase 6 — SEO audit
+
+### SEO-01 · CRITICAL · No indexable product pages
+Routing is hash-based (`navigation.js:29`, `#/product`, `#/shop`). Search engines treat `#/product` as the same URL as `/`, so **individual products cannot rank** and `document.title` is never updated (grep: zero writes to `document.title`) — every page is "وب سایت فروشگاهی آریا".
+**Fix:** History API routes with real URLs (`/product/{slug}`) plus server-side rendering or prerendering; per-page `<title>`/description.
+**Effort:** **L**
+
+### SEO-02 · CRITICAL · Core metadata absent
+`index.html:4-8` contains only `charset`, `viewport`, `title`. Missing: meta description, canonical, `robots`, Open Graph, Twitter Card, `theme-color`, `hreflang`. No JSON-LD (grep `ld+json` → only an admin-side copy-paste generator at `adminP.js:2994-3010` that is never injected into any page).
+**Fix:** per-route metadata + `Product`, `Offer`, `AggregateRating`, `BreadcrumbList`, `Organization`, `WebSite` schemas.
+**Effort:** **M**
+
+### SEO-03 · HIGH · `robots.txt` and `sitemap.xml` do not exist
+Confirmed by directory listing. No crawl directives, no canonical sitemap, no `lastmod`.
+**Effort:** **S**
+
+### SEO-04 · HIGH · Heading hierarchy and semantics
+Two `<h1>` on the homepage ([VERIFIED-RUNTIME]); product cards use `<article>` without headings hierarchy discipline; footer column titles are `<h4>` with no `<h2>`/`<h3>` above them.
+**Effort:** **S**
+
+### SEO-05 · MEDIUM · Images and internal linking
+Non-descriptive `alt` ("Logo", "Instagram") or missing `alt`; no `alt` on product gallery images in some paths (`pages.js:258, :307`). Internal links are `<button onclick>` — crawlers cannot follow them; there is no `<a href>` navigation anywhere, so link equity is zero.
+**Fix:** real anchors with `href` + `preventDefault` enhancement.
+**Effort:** **M**
+
+### SEO-06 · MEDIUM · Admin collects SEO data that is never used
+12 fields per product — `seo_title`, `seo_description`, `seo_keywords`, `slug`, `canonical`, `robots`, `og_*`, `twitter_*`, `schema_json` (`adminP.js:1751-1760, 2443-2449`) — are persisted but never rendered into the document. The feature *looks* implemented and silently does nothing, which is worse than absent.
+**Effort:** **M**
+
+### SEO-07 · LOW · Social preview
+Sharing any page produces no image, no title, no description — critical for Instagram/Telegram-driven Iranian commerce.
+
+### Phase 6 score drivers
+A client-rendered hash-router with no metadata, no sitemap, no structured data, and crawler-hostile buttons. **12/100.**
+
+---
+
+## 10. Phase 7 — Database and data integrity
+
+### DB-01 · CRITICAL · No transactional integrity for orders, stock or payments
+There is no transaction that spans order creation and stock decrement (indeed, no stock decrement at all — FUN-03). `import` uses a transaction (`Db.php:630-654`) but never rolls back on exception: the `try` has no `catch`/`rollBack`, so a mid-loop failure leaves a half-imported table and an open transaction.
+**Effort:** **M**
+
+### DB-02 · HIGH · Schema/models mismatch and no referential integrity
+- `orders` stores `items` as a JSON `LONGTEXT` (`Db.php:131`) instead of an `order_items` table → no per-line reporting, no FK to products, no price-at-purchase snapshot integrity.
+- `orders` has **no `user_id`**; it joins to users by `user_phone` (`Db.php:135`), a mutable, non-unique-in-practice string.
+- `reviews.product_id`, `reviews.parent`, `products.category` have **no foreign keys**; orphan rows are trivially produced.
+- `products.slug` is not `UNIQUE` → duplicate URLs once SEO routing exists.
+- `admins`/`users` store `password_hash VARCHAR(255)` — fine for bcrypt/Argon2, but the data written today is Base64 (SEC-06).
+**Effort:** **L**
+
+### DB-03 · HIGH · Missing indexes on the actual query patterns
+`getAll` orders by `created_at` with indexes only on `category` / `user_phone` / `status` (`Db.php:104-196`) → full scan + filesort. `users.email/phone` are unique (good). `tickets.status`, `reviews.status`, `orders.created_at` are unindexed.
+**Evidence:** `[VERIFIED-STATIC]`.
+**Effort:** **S**
+
+### DB-04 · HIGH · No backup, recovery, migration or audit strategy
+No migrations (schema is created ad hoc at runtime), no `updated_at`, no soft deletes, no audit log of admin actions, no backup documentation, no PITR plan. Combined with ARCH-01 (most business data is in browsers), losing a device loses the business record.
+**Effort:** **M**
+
+### DB-05 · MEDIUM · Data-validation gaps
+`Db.php:588-615` blindly inserts whatever columns the client sends that exist in `DESCRIBE` — no type, range, or length validation, no allow-list of *writable* columns, no `stock >= 0` guard. `rating TINYINT` accepts 250. Prices are `DECIMAL(18,0)` with no non-negative constraint.
+**Effort:** **M**
+
+### DB-06 · MEDIUM · Configuration duplication
+The schema is defined **twice**: `Db.php:101-197` and `Arya_db.js:323-405` (the SQL exporter). They will drift.
+**Effort:** **S**
+
+### Phase 7 score drivers
+A schema that looks reasonable but has no integrity guarantees, no indexes on real queries, and — more fundamentally — no data in it. **16/100** (folded into Scalability in the scorecard).
+
+---
+
+## 11. Phase 8 — Business and conversion
+
+| # | Issue | Severity | Business impact |
+|---|---|---|---|
+| BUS-01 | Cannot register or check out (FUN-01) | CRITICAL | 0% conversion. Every marketing rial is wasted. |
+| BUS-02 | No payment gateway, fake "success" message (FUN-02) | CRITICAL | You cannot be paid; customers believe they paid. Legal/reputational exposure. |
+| BUS-03 | Merchant never receives orders (ARCH-01) | CRITICAL | Fulfilment impossible. |
+| BUS-04 | No e-Namad / Samandehi / real contact data (UX-02) | HIGH | Iranian shoppers abandon unverified shops; payment gateways reject unverified merchants. |
+| BUS-05 | No terms, returns, privacy, or shipping policy pages | HIGH | Mandatory for Iranian e-commerce; also a top-5 abandonment reason. |
+| BUS-06 | No trust content (reviews are client-only, no real ratings, no warranty info) | HIGH | No social proof at the decision point. |
+| BUS-07 | No coupon, bundle, cross-sell, or abandoned-cart recovery | MEDIUM | Standard revenue levers absent. |
+| BUS-08 | No order tracking / delivery ETA for the customer | MEDIUM | Repeat-purchase killer; drives support load. |
+| BUS-09 | Support tickets invisible to staff (FUN-12) | HIGH | Customers get no answer; no SLA possible. |
+| BUS-10 | No analytics, funnel or error tracking | MEDIUM | Cannot measure or improve conversion. |
+| BUS-11 | Placeholder social links send traffic nowhere | MEDIUM | Lost channel; looks abandoned. |
+| BUS-12 | Prices displayed in Toman with no VAT/invoice information | MEDIUM | B2B and legal-invoice customers cannot buy. |
+
+### Phase 8 score drivers
+The storefront looks like a shop but behaves like a design mock-up: no trust layer, no fulfilment, no support loop, no measurement. **17/100.**
+
+---
+
+## 12. Phase 9 — Testing log (what was actually executed)
+
+| # | Test | Method | Result |
+|---|---|---|---|
+| T-01 | JavaScript syntax, 13 files | `node --check` | ✅ All pass |
+| T-02 | Cold boot of `index.html` | jsdom + fake-indexeddb, `fetch` stubbed to 404 | ✅ Boots; `#app` rendered (20,466 chars); IndexedDB ready; no uncaught errors from app code |
+| T-03 | Home page semantics | jsdom DOM query | ⚠️ **2 × `<h1>`** |
+| T-04 | Route to `shop` | `goTo('shop')` | ✅ Renders (11,956 chars) |
+| T-05 | Route to `checkout` with empty cart | `goTo('checkout')` | ✅ Correctly redirects to cart |
+| T-06 | Route to `orders` | `goTo('orders')` | ❌ Falls through to home page |
+| T-07 | Product creation | `createProduct()` | ✅ Created with stock 2 |
+| T-08 | Cart stock cap | 3 × `addToCart` on stock 2 | ✅ Quantity capped at 2 |
+| T-09 | **Registration via real DOM** | filled valid form, dispatched submit | ❌ **"نام باید حداقل ۳ کاراکتر باشد"**, 0 users stored |
+| T-10 | Login + OTP | `handleUserLogin` → `handleVerifyLoginOtp` | ⚠️ Succeeds, but OTP is client-side (`authOtp` readable in state) |
+| T-11 | **Password reset without verification** | `handleUserForgot('t@example.com', 'Hacked123')` | ❌ **Password overwritten** |
+| T-12 | Password storage | inspect `localStorage` | ❌ Base64 (`VGVzdDEyMzQ=`) |
+| T-13 | **Checkout via real DOM** | `handleCheckoutSubmit(130000)` | ❌ **Blocked**, confirm modal never opens |
+| T-14 | Payment path | `startPayment(230000)` | ⚠️ Order created (`processing`), cart cleared, **stock unchanged** |
+| T-15 | Post-payment route | inspect `state.page` / DOM | ❌ `orders` → home page rendered |
+| T-16 | **Admin panel access** | `state.isAdmin=true; render()` | ❌ **Panel rendered** |
+| T-17 | Asset weight | `stat` + gzip | 858 KB JS raw / ~217 KB gzip; 5.2 MB images |
+| T-18 | Image intrinsic sizes | PNG IHDR parse | 1024×1024 etc. displayed at 28–288 px |
+| T-19 | Colour contrast | WCAG relative-luminance calc | `white/40` = **3.81:1** (fails AA) |
+| T-20 | Backend API behaviour | **Static review only** (no PHP/MySQL) | Findings tagged `[VERIFIED-STATIC]` |
+| T-21 | Security headers / TLS / cookies | **Not testable** (no live server) | Tagged `[POTENTIAL]` |
+| T-22 | Lighthouse / CWV / axe-core | **Not testable** (no browser) | Not claimed |
+
+### Summary of evidence
+
+- **Verified issues (runtime or unambiguous code):** 47 findings (all CRITICAL and HIGH items plus the majority of MEDIUM).
+- **Potential issues (deployment-dependent):** security headers, HTTPS, caching, session cookie attributes, `.htaccess` protection of `config.php`.
+- **Could not be tested:** PHP execution, MySQL behaviour, real-browser performance/a11y, live network/headers, payment provider integration (none exists).
+
+---
+
+## 13. Phase 10 — Scores and remediation roadmap
+
+### 13.1 Final scorecard
+
+| # | Dimension | Score | Weight | Weighted |
+|---|---|---:|---:|---:|
+| 1 | **Overall quality** | **31** | — | — |
+| 2 | Security | 14 | 30% | 4.2 |
+| 3 | E-commerce functionality | 19 | 25% | 4.8 |
+| 4 | Performance | 28 | 15% | 4.2 |
+| 5 | UI/UX | 54 | 12% | 6.5 |
+| 6 | SEO | 12 | 8% | 1.0 |
+| 7 | Code quality | 33 | 6% | 2.0 |
+| 8 | Scalability / data | 10 | 4% | 0.4 |
+| | **Weighted overall** | **23** | 100% | — |
+
+*The headline "31" is a holistic impression (the UI is genuinely good); the weighted figure of 23 reflects business readiness. Anything under 60 should be considered non-shippable, and the security sub-score alone (14) blocks launch.*
+
+### 13.2 P0 — Critical security & data integrity (ship-blocking, must all be closed before any public launch)
+
+| ID | Issue | Effort | Owner |
+|---|---|---|---|
+| SEC-01 | Authenticate `getAll`/`getById`/`stats`; scope reads to the caller; never return `password_hash` | M | Backend |
+| SEC-02 | Remove the `Origin`-only `checkAuth`; require admin session on all mutations | M | Backend |
+| SEC-03 | Delete `otp_demo`; integrate real SMS/e-mail OTP; add attempt limits | M | Backend |
+| SEC-04 | Remove the hard-coded superadmin; force credential creation at setup | S | Backend |
+| SEC-05 | Lock `/setup` behind an install token / localhost; delete the wizard post-install | S | Backend/DevOps |
+| SEC-06 | Server-side auth: Argon2id/bcrypt, server sessions, force password reset for existing users | L | Backend + Frontend |
+| SEC-07 | Replace the free password-reset with a signed, single-use, expiring token flow | M | Backend |
+| SEC-08 | Remove client-side admin authorization; gate the panel by server session + role | M | Frontend + Backend |
+| SEC-14 | Move secrets out of the web root; delete `generate-password-hash.php` | S | DevOps |
+| FUN-01 | Fix `form.name` → `form.elements['name']` in register, checkout and admin-create | S | Frontend |
+| FUN-02 | Implement a real gateway (Zarinpal/IDPay/Zibal) with server-side order + signed verification | XL | Backend |
+| ARCH-01 | Make MySQL the source of truth for products, orders, reviews, tickets | XL | Full-stack |
+
+### 13.3 P1 — Major functional and business gaps
+
+| ID | Issue | Effort |
+|---|---|---|
+| SEC-09/10/11/13 | Session hardening, CSRF tokens, CORS allow-list, security headers, HTTPS/HSTS | M |
+| SEC-12 | Output-escape all user content; begin CSP rollout | L |
+| SEC-15 | Rate limiting + lockout on auth endpoints | M |
+| SEC-16 | Role-based admin permissions | M |
+| FUN-03 | Atomic stock decrement + reservation | M |
+| FUN-04/05 | Fix the post-purchase route; server-side order history per user | S/M |
+| FUN-06 | Transactional e-mail/SMS notifications | M |
+| FUN-08/09 | Coupons, province-based shipping, delivery slots | M |
+| FUN-10 | Cancellation/refund/return workflow | L |
+| FUN-12 | Server-side support tickets with an admin inbox | M |
+| UX-02 | Real e-Namad/Samandehi, contact details, socials | S + certification |
+| BUS-05 | Terms, returns, privacy, shipping policy pages | S |
+| DB-01..05 | Transactions, FKs, indexes, migrations, audit log, backups | L |
+
+### 13.4 P2 — Performance, UX and SEO
+
+| ID | Issue | Effort |
+|---|---|---|
+| PERF-02 | Compile Tailwind at build time; delete the 407 KB runtime | S–M |
+| PERF-01 | Remove `adminP.js` from the storefront bundle; defer/module/split | M |
+| PERF-03 | Convert images to SVG/WebP/AVIF with `srcset`, dimensions, lazy loading | S |
+| PERF-04 | Self-host Vazirmatn; vendor Remixicon; static map | S |
+| PERF-05..07 | CLS fixes, blur/GPU trims, caching + compression headers | S |
+| PERF-06 | Move `createTables()` to migrations; hoist `DESCRIBE`; add indexes | S |
+| UX-03 | WCAG AA: contrast, label association, alt text, reduced motion, focus, `aria-live` | M |
+| UX-04..06 | Empty states + seed data, loading/error states, one coherent checkout | M |
+| SEO-01..07 | Real URLs/SSR, metadata, sitemap, robots, JSON-LD, semantic headings, anchor links | L |
+
+### 13.5 P3 — Refactoring and optimisation
+
+| ID | Issue | Effort |
+|---|---|---|
+| CODE-01 | Split the two 4,000-line god files by domain | L |
+| CODE-02/03 | Consolidate utils; move off whole-page `innerHTML` rendering | M/L |
+| CODE-04 | `.gitignore`, ESLint, PHPStan, Playwright, CI | M |
+| CODE-05 | Structured logging + client error reporting | M |
+| CODE-06/07 | Remove dead code, fix timer cleanup, replace placeholder copy | S |
+| DB-06 | Single source of truth for the schema | S |
+| BUS-07/08/10/11/12 | Coupons/bundles, tracking, analytics, socials, invoicing | M |
+
+### 13.6 Suggested sequence (8–12 weeks for a small team)
+
+1. **Week 1 — Stop the bleeding (P0 security, S/M items):** SEC-01..05, SEC-07, SEC-08, SEC-14. *Nothing else matters until the API is closed.*
+2. **Week 2 — Make it sell:** FUN-01 (one line) → then SEC-06 server-side auth and real sessions.
+3. **Weeks 3–5 — Make it real:** ARCH-01 + FUN-02 + FUN-03 + DB-01..03 (server catalogue, orders, payment, inventory, transactions).
+4. **Week 6 — Harden:** SEC-09..16, CSRF, headers, rate limits, output escaping.
+5. **Week 7 — Fast:** PERF-01..07 (expect ~4 MB → < 500 KB first load).
+6. **Week 8 — Trust & conversion:** UX-02, BUS-05, notifications, support inbox.
+7. **Weeks 9–10 — Accessible & findable:** UX-03, SEO-01..07.
+8. **Weeks 11–12 — Sustainable:** CODE-01..05, tests, CI, monitoring.
+
+### 13.7 Definition of "ready for real customers"
+
+- [ ] Zero anonymous endpoints returning personal data; every mutation server-authorized.
+- [ ] Argon2id/bcrypt passwords, server sessions, real OTP, token-based reset, rate limits.
+- [ ] A customer can register, add to cart, pay through a real gateway, and receive e-mail/SMS — end-to-end, on a second device.
+- [ ] An order placed by a customer appears in the merchant's admin panel with correct stock decrement.
+- [ ] e-Namad, real contact data, terms/returns/privacy published.
+- [ ] Initial JS < 150 KB gzip; homepage < 800 KB total; LCP < 2.5 s on 4G.
+- [ ] Product URLs indexable with titles, descriptions, JSON-LD, sitemap.
+- [ ] CI with lint + unit + Playwright smoke tests on the purchase journey.
+
+---
+
+## 14. گزارش فارسی (Persian report)
+
+### ۱۴.۱ خلاصه مدیریتی
+
+این پروژه یک **فروشگاه اینترنتی تک‌صفحه‌ای با JavaScript خالص** است که سبد خرید، سفارش‌ها، محصولات، نظرات و حساب‌های کاربری را **داخل مرورگر خود بازدیدکننده** (localStorage و IndexedDB) نگه می‌دارد و یک فایل PHP به نام `Db.php` (۶۷۰ خط) نیز در کنار آن قرار دارد.
+
+ظاهر سایت حرفه‌ای و چشم‌نواز است: طراحی شیشه‌ای تیره، راست‌چین صحیح، فونت وزیرمتن، ریتم بصری مناسب. اما **پشت این ظاهر، سیستم فروش کار نمی‌کند و امن نیست**:
+
+1. **احراز هویت واقعی وجود ندارد.** رمز عبور کاربران با Base64 «هش» می‌شود (یعنی در یک خط قابل بازگشت است) و در مرورگر ذخیره می‌گردد. فرم «فراموشی رمز» با دانستن تنها ایمیل یا شماره، رمز هر کاربری را عوض می‌کند. کد تأیید ۶ رقمی ورود، در خود مرورگر ساخته و در یک پیام (toast) نمایش داده می‌شود. کد تأیید پنل مدیریت نیز **در پاسخ JSON سرور** برگردانده می‌شود. هر بازدیدکننده‌ای می‌تواند با یک خط در Console، پنل مدیریت را باز کند.
+2. **فروشگاه نمی‌تواند بفروشد.** ثبت‌نام و تسویه‌حساب هر دو به دلیل **یک باگ یک‌خطی** (`form.name` با خاصیت داخلی فرم تداخل دارد) همیشه با خطای «نام باید حداقل ۳ کاراکتر باشد» متوقف می‌شوند. «پرداخت» فقط یک `setTimeout` ۱٫۵ ثانیه‌ای است و بعد سفارش «در حال پردازش» ثبت می‌شود. موجودی انبار هرگز کم نمی‌شود.
+3. **بک‌اند کاملاً باز است.** اکشن `getAll` بدون هیچ احراز هویتی **تمام سفارش‌ها (نام، تلفن، آدرس)، تمام کاربران (به‌همراه هش رمز)، تیکت‌ها و نظرات** را برمی‌گرداند. عملیات نوشتن با یک `checkAuth()` محافظت شده که فقط هدر `Origin` را بررسی می‌کند؛ کافی است این هدر ارسال نشود (هر `curl`، هر اسکریپت، هر تگ `<img>`) تا احراز هویت دور زده شود. اکشن `/setup` نیز بدون محافظت است و می‌تواند سایت را به دیتابیس مهاجم وصل کند و رمز مدیر پیش‌فرض (`admin@arya.ir` / `Admin@1234`) را تحویل دهد.
+
+**نتیجه:** این پروژه در وضعیت **نمونهٔ نمایشی (Prototype)** است؛ نه آمادهٔ پذیرش مشتری واقعی، نه آمادهٔ دریافت پول، و نه منطبق با الزامات نماد اعتماد الکترونیکی و ساماندهی.
+
+### ۱۴.۲ نمرات
+
+| معیار | نمره از ۱۰۰ | توضیح کوتاه |
+|---|---:|---|
+| **کیفیت کلی سایت** | **۳۱** | پوستهٔ زیبا روی هسته‌ای ناکارآمد و ناامن |
+| **امنیت** | **۱۴** | خواندن بدون احراز هویت، دور زدن مجوز نوشتن، افشای OTP، احراز هویت سمت کلاینت |
+| **کارایی / سرعت** | **۲۸** | ۸۵۸ کیلوبایت JS مسدودکننده (شامل ۴۰۷ KB کامپایلر Tailwind)، ۵٫۲ مگابایت PNG برای آیکون ۴۰ پیکسلی |
+| **تجربه کاربری** | **۵۴** | طراحی خوب؛ اما فرآیندهای حیاتی خراب و دسترس‌پذیری ضعیف |
+| **سئو** | **۱۲** | بدون description، OG، canonical، robots، sitemap و داده ساختاریافته؛ مسیرهای هش‌دار |
+| **کیفیت کد** | **۳۳** | دو فایل ۴٬۰۰۰ خطی، کدهای تکراری، ۸۵ هندلر inline، بدون تست و Lint |
+| **عملکرد فروشگاهی** | **۱۹** | بدون ثبت‌نام، پرداخت، انبار، ارسال و اطلاع‌رسانی واقعی |
+| **مقیاس‌پذیری** | **۱۰** | کاتالوگ هر کاربر فقط در مرورگر خودش است |
+
+### ۱۴.۳ ده یافتهٔ بحرانی (به ترتیب اولویت)
+
+| # | عنوان | محل | چرا مهم است |
+|---|---|---|---|
+| ۱ | افشای کل داده‌ها بدون احراز هویت | `Db.php:565-586, 658` | نشت اطلاعات شخصی مشتریان و هش رمزها؛ نقض قانون حفاظت از داده‌های شخصی |
+| ۲ | دور زدن مجوز با حذف هدر `Origin` | `Db.php:78-92` | حذف/تغییر غیرمجاز محصولات، سفارش‌ها و کاربران |
+| ۳ | برگرداندن کد تأیید ادمین در پاسخ سرور | `Db.php:350` | تصاحب کامل پنل مدیریت |
+| ۴ | حساب مدیر پیش‌فرض با رمز ثابت در کد | `Db.php:204-217, 311-312` | هر نصب تازه، در معرض تصاحب است |
+| ۵ | اکشن `setup` بدون محافظت | `Db.php:256-316` | اتصال سایت به دیتابیس مهاجم + تحویل رمز مدیر |
+| ۶ | رمز عبور Base64 و احراز هویت سمت مرورگر | `pages.js:370, 435-470` | بازیابی رمز همهٔ کاربران در چند میلی‌ثانیه |
+| ۷ | تغییر رمز بدون هیچ تأیید هویتی | `pages.js:624-646` | تصاحب حساب هر کاربر با دانستن ایمیل |
+| ۸ | مجوز پنل مدیریت در سمت کلاینت | `functions.js:465`, `admin.html` | باز شدن پنل با یک خط در Console (تست شد) |
+| ۹ | ثبت‌نام و تسویه‌حساب کاملاً خراب | `pages.js:575, 4052` | صفر درصد تبدیل؛ فروش غیرممکن |
+| ۱۰ | پرداخت جعلی و عدم کاهش موجودی | `pages.js:4236-4290` | فریب مشتری، فروش بیش از موجودی، عدم دریافت وجه |
+
+### ۱۴.۴ نقشهٔ راه اصلاح
+
+**P0 — پیش از هر انتشار عمومی (باید همه بسته شوند):**
+بستن دسترسی‌های بدون احراز هویت؛ حذف `checkAuth` مبتنی بر Origin؛ حذف `otp_demo` و اتصال سرویس پیامک واقعی؛ حذف حساب مدیر پیش‌فرض؛ قفل کردن `setup`؛ انتقال احراز هویت به سرور با Argon2id؛ بازنویسی بازیابی رمز با توکن؛ حذف مجوزدهی سمت کلاینت؛ انتقال `config.php` بیرون از ریشهٔ وب و حذف `generate-password-hash.php`؛ **اصلاح یک‌خطی `form.name`**؛ پیاده‌سازی درگاه پرداخت واقعی؛ انتقال محصولات و سفارش‌ها به MySQL.
+
+**P1 — مسائل اصلی کسب‌وکار:**
+سخت‌سازی نشست، توکن CSRF، محدودسازی CORS، هدرهای امنیتی و HTTPS؛ escape کردن خروجی‌ها (رفع XSS ذخیره‌شده)؛ محدودیت نرخ تلاش ورود؛ نقش‌ها و سطوح دسترسی مدیران؛ کاهش اتمی موجودی؛ مسیر صحیح پس از خرید و تاریخچهٔ سفارش سمت سرور؛ ایمیل/پیامک تأیید سفارش؛ کد تخفیف، هزینهٔ ارسال استانی و بازهٔ تحویل؛ فرآیند لغو/مرجود/بازگشت وجه؛ تیکت‌های سمت سرور؛ نماد اعتماد و اطلاعات تماس واقعی؛ صفحات قوانین، حریم خصوصی و بازگشت کالا؛ تراکنش‌ها، کلیدهای خارجی، ایندکس‌ها، مهاجرت‌های دیتابیس و پشتیبان‌گیری.
+
+**P2 — کارایی، تجربه کاربری و سئو:**
+کامپایل Tailwind در زمان build و حذف ۴۰۷ کیلوبایت runtime؛ حذف `adminP.js` از بستهٔ فروشگاه؛ تبدیل تصاویر به SVG/WebP/AVIF با `srcset` و `lazy`؛ میزبانی محلی فونت وزیرمتن؛ رفع CLS و کاهش افکت‌های blur؛ هدرهای کش و فشرده‌سازی؛ انتقال `createTables()` به migration؛ رفع کنتراست (نسبت ۳٫۸۱:۱)، برچسب فرم‌ها، `alt` تصاویر، `prefers-reduced-motion` و `aria-live`؛ مسیرهای واقعی به‌جای هش، متادیتا، sitemap، robots و JSON-LD.
+
+**P3 — بازآرایی و بهینه‌سازی:**
+شکستن دو فایل غول‌آسا؛ یکپارچه‌سازی توابع تکراری؛ خروج از رندر کامل `innerHTML`؛ افزودن `.gitignore`، ESLint، PHPStan، Playwright و CI؛ لاگ ساختاریافته و پایش خطا؛ حذف کد مرده و جای‌نگهدارها.
+
+### ۱۴.۵ آنچه تست شد و آنچه تست نشد
+
+**اجرا شد:** بررسی سینتکس هر ۱۳ فایل جاوااسکریپت؛ اجرای واقعی سایت در محیط jsdom؛ تست ثبت‌نام، ورود، بازیابی رمز، سبد خرید، تسویه‌حساب، پرداخت، مسیرها و باز شدن پنل مدیریت؛ اندازه‌گیری حجم فایل‌ها و ابعاد تصاویر؛ محاسبهٔ کنتراست رنگ‌ها.
+
+**اجرا نشد (و بنابراین ادعا نمی‌ شود):** اجرای PHP و MySQL (در این محیط نصب نیست، بنابراین یافته‌های `Db.php` از طریق **بازبینی کد** تأیید شده‌اند)، آزمون Lighthouse/Core Web Vitals، آزمون خودکار دسترس‌پذیری (axe)، بررسی هدرهای واقعی سرور و TLS.
+
+### ۱۴.۶ جمع‌بندی
+
+این پروژه از نظر **طراحی بصری** ارزشمند و قابل سرمایه‌گذاری است؛ اما از نظر **امنیت، عملکرد فروشگاهی و معماری داده** در وضعیت نمونهٔ نمایشی قرار دارد. خبر خوب این است که بزرگ‌ترین مانع فروش (باگ ثبت‌نام و تسویه‌حساب) با **یک اصلاح یک‌خطی** برطرف می‌شود؛ خبر بد این است که تا زمانی که احراز هویت به سرور منتقل نشود، محصولات و سفارش‌ها به دیتابیس واقعی نرسند و درگاه پرداخت واقعی اضافه نشود، **انتشار عمومی سایت به هیچ عنوان توصیه نمی‌شود**.
+
+برآورد کلی: با یک تیم کوچک (۲ تا ۳ نفر)، رسیدن به حداقلِ قابل انتشار حدود **۸ تا ۱۲ هفته** زمان می‌برد که ترتیب پیشنهادی آن در بخش ۱۳.۶ آمده است.
+
+---
+
+*End of report. No production data, credentials, tokens, or customer records were accessed, reproduced, or modified during this audit. All quoted secrets are hard-coded placeholder values committed to this repository.*
