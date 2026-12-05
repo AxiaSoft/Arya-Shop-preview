@@ -20,6 +20,23 @@
 // `window.ARYA_BASE_PATH = '/shop-name'` را بگذارید.
 // ═══════════════════════════════════════════════════════════════
 
+// مسیر پایه را از آدرس همین فایل تشخیص می‌دهیم؛ روی GitHub Pages پروژه
+// در زیرپوشه‌ای مثل /Arya-Shop-preview/ سرو می‌شود و اگر این پیشوند را
+// از دست بدهیم، همهٔ تصاویر نسبی و رفرش صفحه می‌شکند.
+var ARYA_AUTO_BASE = (function () {
+  try {
+    var el = document.currentScript;
+    if (!el || !el.src) {
+      var all = document.querySelectorAll('script[src*="assets/js/"]');
+      el = all && all.length ? all[all.length - 1] : null;
+    }
+    if (!el || !el.src) return '';
+    var path = new URL(el.src, location.href).pathname;
+    var at = path.indexOf('/assets/js/');
+    return at > 0 ? path.slice(0, at) : '';
+  } catch (e) { return ''; }
+})();
+
 function _isAdminHtmlPage() {
   try { return /admin\.html(?:$|[?#])/i.test(location.pathname); }
   catch (e) { return false; }
@@ -27,7 +44,29 @@ function _isAdminHtmlPage() {
 
 /** مسیر پایه (برای استقرار در زیرپوشه) — خالی یعنی ریشهٔ دامنه. */
 function aryBasePath() {
-  return String(window.ARYA_BASE_PATH || '').replace(/\/+$/, '');
+  var explicit = window.ARYA_BASE_PATH;
+  if (explicit !== undefined && explicit !== null && String(explicit) !== '') {
+    return String(explicit).replace(/\/+$/, '');
+  }
+  return String(ARYA_AUTO_BASE || '').replace(/\/+$/, '');
+}
+
+/**
+ * هاست‌های استاتیک (GitHub Pages و مشابهش) نمی‌توانند مسیر ناشناس را به
+ * index.html برگردانند؛ آن‌جا مسیر واقعی را نمی‌نویسیم و به #/ برمی‌گردیم
+ * تا رفرش، ۴۰۴ نشود. روی هاست PHP همین تابع false است.
+ */
+function aryStaticHost() {
+  try {
+    var h = String((location.hostname || '')).toLowerCase();
+    return /\.github\.io$/.test(h) || /\.gitlab\.io$/.test(h) || /\.pages\.dev$/.test(h);
+  } catch (e) { return false; }
+}
+
+function aryHashRouting() {
+  if (window.ARYA_HASH_ROUTING === true) return true;
+  if (window.ARYA_HASH_ROUTING === false) return false;
+  return aryStaticHost();
 }
 
 /** بخش اول مسیر واقعی، با حذف base و index.html: '/shop/x' → 'shop'. */
@@ -50,7 +89,13 @@ function aryRouteFromLocation() {
     return { admin: true, tab: 'dashboard' };
   }
   var h = String(location.hash || '').replace(/^#\/?/, '');
-  if (h) return { page: (h.split('/')[0] || 'home').toLowerCase() };
+  if (h) {
+    var seg = h.split('?')[0].split('/').filter(Boolean);
+    var out = { page: (seg[0] || 'home').toLowerCase() };
+    // #/article/<id> — لینک مستقیم به یک مقاله (بعد از رفرش هم حفظ می‌شود)
+    if (seg[1]) { try { out.id = decodeURIComponent(seg[1]); } catch (e) { out.id = seg[1]; } }
+    return out;
+  }
   return { page: aryPathSegment() || 'home' };
 }
 
@@ -67,6 +112,15 @@ function computeCanonicalUrl() {
     }
 
     var page = String(state.page || 'home').toLowerCase();
+    // در حالت هش، شناسهٔ مقاله را هم نگه می‌داریم تا رفرش/اشتراک لینک،
+    // همان مقاله را باز کند. در حالت مسیر، مسیرها کوتاه می‌مانند.
+    var articleId = (page === 'article' && state.blogActiveId !== undefined && state.blogActiveId !== null)
+      ? String(state.blogActiveId) : '';
+    if (aryHashRouting()) {
+      if (page === 'home') return '';
+      if (page === 'article' && articleId) return '#/article/' + encodeURIComponent(articleId);
+      return '#/' + page;
+    }
     return (base || '') + '/' + (page === 'home' ? '' : page);
   } catch (e) { return null; }
 }
@@ -77,8 +131,17 @@ function computeCanonicalHash() { return computeCanonicalUrl(); }
 /** بعد از هر رندر، آدرس را با وضعیت هم‌گام می‌کند (بدون حلقه). */
 function syncHistoryWithState() {
   var target = computeCanonicalUrl();
-  if (!target) return;
+  if (target === null) return;
   try {
+    if (aryHashRouting() && !_isAdminHtmlPage()) {
+      if (target === '') {
+        if (location.hash) history.pushState({ __appNav: true }, '', location.pathname + location.search);
+        return;
+      }
+      if (location.hash !== target) history.pushState({ __appNav: true, url: target }, '', target);
+      return;
+    }
+    if (!target) return;
     var currentPath = _isAdminHtmlPage() ? (location.pathname + location.search + location.hash) : String(location.pathname || '/');
     var wanted = _isAdminHtmlPage() ? (location.pathname + location.search + target) : target;
     if (currentPath !== wanted) {
@@ -103,6 +166,10 @@ function applyUrlToState() {
     }
 
     var page = route.page;
+    if (page === 'article' && route.id) {
+      // شناسه از آدرس می‌آید؛ قبل از رندر ست می‌شود تا مقالهٔ درست باز شود.
+      if (String(state.blogActiveId) !== String(route.id)) state.blogActiveId = route.id;
+    }
     if (page && page !== state.page) {
       state.prevPage = state.page;
       state.page = page;

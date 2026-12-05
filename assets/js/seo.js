@@ -98,6 +98,7 @@ window.AryaSeo = (function () {
       }
     }
 
+    out.image = absoluteImage(out.image);
     out.fullTitle = out.title ? out.title + ' | ' + site : site;
     return out;
   }
@@ -195,6 +196,23 @@ window.AryaSeo = (function () {
     return origin() + String(path || canonicalPath());
   }
 
+  /** آدرس مطلق یک فایل داخل سایت، با احترام به زیرپوشهٔ استقرار. */
+  function assetUrl(path) {
+    var p = String(path || '').replace(/^\/+/, '');
+    var base = '';
+    try { base = typeof aryBasePath === 'function' ? aryBasePath() : (window.ARYA_BASE_PATH || ''); } catch (e) { base = ''; }
+    base = String(base || '').replace(/\/+$/, '');
+    return origin() + base + '/' + p;
+  }
+
+  /** تصویر داده‌شده را اگر نسبی است، مطلق می‌کند (og:image باید مطلق باشد). */
+  function absoluteImage(src) {
+    var v = String(src || '').trim();
+    if (!v) return '';
+    if (/^(https?:|data:)/i.test(v)) return v;
+    return assetUrl(v.replace(/^\.?\/+/, ''));
+  }
+
   /** JSON-LD صفحهٔ فعلی: سازمان/فروشگاه، محصول، مقاله. */
   function structured(info, state) {
     state = state || {};
@@ -282,7 +300,7 @@ window.AryaSeo = (function () {
         '@type': 'Store',
         name: site,
         url: siteUrl('/'),
-        image: siteUrl('/assets/img/og-default.png')
+        image: assetUrl('assets/img/logo/Arya-White.png')
       };
       try {
         if (window.AryaSiteInfo) {

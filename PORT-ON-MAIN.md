@@ -154,6 +154,18 @@ These are real features of the other line, kept in `git log` (commits `9d96947`,
     from the static pages, the catalogue and the published articles, with an empty urlset when no
     domain is known rather than fake `example.com` URLs.
 
+## Ported in the eighth pass
+
+21. **The GitHub Pages preview works as a site** — the deployment path is no longer lost. `navigation.js`
+    detects the sub-folder prefix (`/Arya-Shop-preview`) from its own script URL, so relative image paths
+    resolve under the project path instead of the domain root; `static_404.js` turns a Pages 404 on
+    `/Arya-Shop-preview/shop` (or a hard refresh) back into the app with `#/shop`; `seo.js` builds
+    `og:image`/`Store.image` from existing files (the old `assets/img/og-default.png` never existed);
+    `.nojekyll` stops Jekyll from touching the tree. Tests: `tests/node/pages_assets.test.mjs` (6,
+    dependency-free: every catalog/variant/HTML asset must exist, no root-absolute asset URLs) and
+    `tests/node/pages_routing.test.mjs` (9, jsdom: base detection, hash mode on static hosts, path mode
+    on PHP hosts, `#/article/<id>` survives a reload).
+
 ## What is left
 
 Final numbers and the full list are in `AUDIT_REPORT.md` §27 (EN) and ۲۷ (FA): weighted **81**, holistic
@@ -167,8 +179,8 @@ TOTP second factor.
 
 `tests/php/shop_identity_test.php` 43 · `tests/php/mailer_test.php` 56 · `tests/php/sms_test.php` 64 ·
 `identity_site` 33 · `identity_admin` 22 · `pagination` 19 · `images` 18 · `email_admin` 31 ·
-`sms_admin` 31 · `routing` 21 · `seo` 28 · `payments` 111 · `payments_admin` 39 · `invoice` 72 · `invoice_ui` 12 · `shipping` 28 · `sitemap` 19 · `seo_ld` 27 · `carriers_ui` 27 → **701 checks**, plus main's `tests/aria-regression.test.js` (r40→r46 ALL GREEN) and
-`php -l` on 22 files.
+`sms_admin` 31 · `routing` 21 · `seo` 28 · `payments` 111 · `payments_admin` 39 · `invoice` 72 · `invoice_ui` 12 · `shipping` 28 · `sitemap` 19 · `seo_ld` 27 · `carriers_ui` 27 → **701 checks**, plus main's `tests/aria-regression.test.js` (r40→r46 ALL GREEN),
+`php -l` on 22 files, and the Node suites `tests/node/pages_assets.test.mjs` (6) + `tests/node/pages_routing.test.mjs` (9).
 
 ## Persian summary
 
