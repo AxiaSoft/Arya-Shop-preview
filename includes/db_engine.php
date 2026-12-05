@@ -235,6 +235,7 @@ final class AryaDbEngine
                     ['cancel_reason','str',500], ['return_status','str',20],
                     ['return_reason','text'], ['return_at','str',32],
                     ['tracking_code','str',120], ['admin_note','text'],
+                    ['payment_gateway','str',40], ['payment_ref','str',120], ['paid_at','str',32],
                 ],
                 'indexes' => ['idx_orders_user_phone' => ['user_phone'], 'idx_orders_status' => ['status']],
             ],
@@ -298,6 +299,15 @@ final class AryaDbEngine
                     ['detail','str',300], ['provider','str',20], ['created_at','ts'],
                 ],
                 'indexes' => ['idx_sms_log_created' => ['created_at'], 'idx_sms_log_status' => ['status']],
+            ],
+            'payment_log' => [
+                'cols' => [
+                    ['id','str',64,'pk'], ['order_id','str',64], ['gateway','str',20],
+                    ['amount','num18'], ['status','str',20], ['authority','str',255],
+                    ['ref_id','str',120], ['detail','str',300],
+                    ['created_at','ts'], ['paid_at','str',32],
+                ],
+                'indexes' => ['idx_payment_log_order' => ['order_id'], 'idx_payment_log_status' => ['status'], 'idx_payment_log_authority' => ['authority']],
             ],
             'mail_log' => [
                 'cols' => [

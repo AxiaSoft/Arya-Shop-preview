@@ -767,6 +767,7 @@ function renderAdminPanel() {
     { id: 'identity', icon: 'info', label: 'اطلاعات و تماس' },
     { id: 'email', icon: 'mail', label: 'ایمیل' },
     { id: 'sms', icon: 'send', label: 'پیامک' },
+    { id: 'payments', icon: 'card', label: 'درگاه پرداخت' },
     { id: 'blog', icon: 'list', label: 'بلاگ' },
     { id: 'coupons', icon: 'tag', label: 'کد تخفیف' },
     { id: 'home', icon: 'home', label: 'صفحه اصلی' },
@@ -871,6 +872,7 @@ function renderAdminPanel() {
         ${state.adminTab === 'identity' ? renderAdminSiteInfoSafe() : ''}
         ${state.adminTab === 'email' ? renderAdminEmailSafe() : ''}
         ${state.adminTab === 'sms' ? renderAdminSmsSafe() : ''}
+        ${state.adminTab === 'payments' ? renderAdminPaySafe() : ''}
         ${state.adminTab === 'coupons' ? renderAdminCoupons() : ''}
         ${state.adminTab === 'home' ? renderAdminHomeEditor() : ''}
         ${state.adminTab === 'blog' ? (typeof renderAdminBlogTab === 'function' ? renderAdminBlogTab() : '') : ''}
@@ -1765,6 +1767,285 @@ function aryAdminSmsTest() {
   }).catch(() => toast('ارتباط با سرور برقرار نشد', 'error'));
 }
 window.aryAdminSmsTest = aryAdminSmsTest;
+
+
+/* ========== درگاه پرداخت (ایرانی) ========== */
+// پنل فقط انتخاب و اعتبارنامه را مدیریت می‌کند؛ مبلغ و تأیید تراکنش سمت سرور
+// انجام می‌شود (Db.php?action=pay_start / pay_callback). هیچ مبلغی از مرورگر
+// به درگاه نمی‌رود؛ سرور آن را از رکورد سفارش می‌خواند.
+
+const PAY_STATUS_LABELS = {
+  paid: 'پرداخت‌شده', pending: 'در انتظار', failed: 'ناموفق', canceled: 'لغو‌شده', replayed: 'تکراری'
+};
+
+function aryAdminPayState() { return (window.state && state.adminPay) ? state.adminPay : null; }
+
+function aryAdminPayLoad(force) {
+  if (!window.AryaServer || typeof AryaServer.call !== 'function') return Promise.resolve(null);
+  if (!force && aryAdminPayState()) return Promise.resolve(aryAdminPayState());
+  state.adminPayLoading = true;
+  return AryaServer.call('admin_pay_get').then(r => {
+    state.adminPayLoading = false;
+    if (r && r.ok && r.data) { state.adminPay = r.data; render(); }
+    return state.adminPay || null;
+  }).catch(() => { state.adminPayLoading = false; return null; });
+}
+window.aryAdminPayLoad = aryAdminPayLoad;
+
+function aryAdminPayFa(n) {
+  const map = ['۰','۱','۲','۳','۴','۵','۶','۷','۸','۹'];
+  return String(n == null ? 0 : n).replace(/\d/g, d => map[+d]);
+}
+function aryAdminPayMoney(n) {
+  const v = Number(n) || 0;
+  try { return (v).toLocaleString('fa-IR') + ' تومان'; } catch (e) { return aryAdminPayFa(v) + ' تومان'; }
+}
+
+function aryAdminPayGateway(id) {
+  const st = aryAdminPayState();
+  const list = st && Array.isArray(st.catalog) ? st.catalog : [];
+  return list.find(g => g.id === id) || list[0] || null;
+}
+
+function renderAdminPay() {
+  const ai = (n, cls) => (typeof aryIcon === 'function' ? aryIcon(n, cls) : '');
+  const esc = (v) => (typeof escapeHtml === 'function' ? escapeHtml(String(v == null ? '' : v)) : String(v == null ? '' : v));
+  const s = aryAdminPayState();
+  if (!s) {
+    if (!state.adminPayLoading) setTimeout(function () { aryAdminPayLoad(); }, 0);
+    return `<div class="animate-fade max-w-4xl"><h1 class="text-xl lg:text-2xl font-black mb-4">درگاه پرداخت</h1>
+      <div class="glass rounded-2xl p-6 text-sm text-white/60">در حال خواندن تنظیمات از سرور…</div></div>`;
+  }
+
+  const catalog = Array.isArray(s.catalog) ? s.catalog : [];
+  const current = s.gateway || (catalog[0] && catalog[0].id) || 'zarinpal';
+  const g = aryAdminPayGateway(current);
+  const available = catalog.filter(x => x.available);
+  const certOnes = catalog.filter(x => !x.available);
+  const fields = Array.isArray(s.fields) ? s.fields : [];
+  const stats = s.stats || {};
+  const log = Array.isArray(s.log) ? s.log : [];
+
+  const chip = (txt, cls) => `<span class="text-[10px] px-2 py-0.5 rounded-md ${cls}">${esc(txt)}</span>`;
+  const stateChip = s.ready
+    ? chip('آمادهٔ پرداخت', 'bg-emerald-500/15 text-emerald-300')
+    : (s.enabled ? chip('فعال ولی ناقص', 'bg-amber-400/15 text-amber-200') : chip('خاموش', 'bg-white/10 text-white/60'));
+
+  return `
+  <div class="animate-fade max-w-5xl">
+    <div class="flex flex-wrap items-center gap-3 mb-4">
+      <h1 class="text-xl lg:text-2xl font-black">درگاه پرداخت</h1>
+      ${stateChip}
+      ${s.sandbox ? chip('حالت آزمایشی', 'bg-sky-500/15 text-sky-200') : ''}
+    </div>
+
+    <div class="glass rounded-2xl p-5 mb-5">
+      <div class="flex items-start gap-3">
+        <span class="text-blue-300 mt-0.5">${ai('card', 'w-5 h-5')}</span>
+        <p class="text-[12px] text-white/55 leading-6">
+          فقط درگاه‌های ایرانی. مبلغ و تأیید تراکنش <b class="text-white/80">سمت سرور</b> انجام می‌شود:
+          مرورگر فقط شناسهٔ سفارش را می‌فرستد، سرور مبلغ را از سفارش می‌خواند و پس از بازگشت از درگاه،
+          تراکنش را دوباره با همان مبلغ تأیید می‌کند. اعتبارنامه‌ها رمزنگاری‌شده ذخیره می‌شوند و
+          فقط پیش‌نمایش ماسک‌شده به این صفحه می‌آید.
+        </p>
+      </div>
+    </div>
+
+    <div class="grid gap-4 md:grid-cols-3 mb-5">
+      <div class="glass rounded-2xl p-4">
+        <div class="text-[11px] text-white/45 mb-1">پرداخت موفق</div>
+        <div class="text-lg font-black text-emerald-300">${aryAdminPayFa(Number(stats.paid) || 0)}</div>
+      </div>
+      <div class="glass rounded-2xl p-4">
+        <div class="text-[11px] text-white/45 mb-1">در انتظار</div>
+        <div class="text-lg font-black text-amber-300">${aryAdminPayFa(Number(stats.pending) || 0)}</div>
+      </div>
+      <div class="glass rounded-2xl p-4">
+        <div class="text-[11px] text-white/45 mb-1">جمع ۳۰ روز</div>
+        <div class="text-lg font-black text-sky-300">${esc(aryAdminPayMoney(stats.sum30))}</div>
+      </div>
+    </div>
+
+    <div class="glass rounded-2xl p-5 mb-5">
+      <div class="flex items-center justify-between mb-4">
+        <div class="font-black text-sm">وضعیت سرویس</div>
+        <label class="inline-flex items-center gap-2 text-xs text-white/70">
+          <input type="checkbox" id="pay-enabled" ${s.enabled ? 'checked' : ''} class="w-4 h-4 accent-emerald-500">
+          پرداخت آنلاین فعال باشد
+        </label>
+      </div>
+
+      <div class="grid gap-4 md:grid-cols-2">
+        <div>
+          <label class="text-[11px] text-white/50 block mb-1.5">درگاه</label>
+          <select id="pay-gateway" onchange="aryAdminPaySwitch(this.value)"
+                  class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm">
+            <optgroup label="درگاه‌های آماده">
+              ${available.map(x => `<option value="${esc(x.id)}" ${x.id === current ? 'selected' : ''}>${esc(x.label)} — ${x.unit === 'rial' ? 'ریال' : 'تومان'}</option>`).join('')}
+            </optgroup>
+            <optgroup label="نیازمند گواهی/امضای دیجیتال (فعلاً غیرفعال)">
+              ${certOnes.map(x => `<option value="${esc(x.id)}" disabled>${esc(x.label)}</option>`).join('')}
+            </optgroup>
+          </select>
+          ${g ? `<p class="text-[11px] text-white/40 mt-1.5 leading-5">${esc(g.note)}</p>` : ''}
+        </div>
+        <div>
+          <label class="text-[11px] text-white/50 block mb-1.5">آدرس پایهٔ سایت (برای برگشت از درگاه)</label>
+          <input id="pay-callback-base" value="${esc(s.callbackBase || '')}" placeholder="https://shop.example.com"
+                 class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm" dir="ltr">
+          <p class="text-[11px] text-white/40 mt-1.5" dir="ltr">${esc((s.callbackBase || 'https://…') + '/Db.php?action=pay_callback')}</p>
+        </div>
+      </div>
+
+      <div class="grid gap-4 md:grid-cols-2 mt-4">
+        ${fields.map(f => `
+          <div>
+            <label class="text-[11px] text-white/50 block mb-1.5">${esc(f.label)}${f.filled ? ` <span class="text-emerald-300/80">(${esc(f.hint)})</span>` : ''}</label>
+            <input id="pay-field-${esc(f.key)}" data-pay-field="${esc(f.key)}" ${f.secret ? 'type="password" autocomplete="new-password"' : ''}
+                   placeholder="${f.filled ? 'برای تغییر، مقدار تازه را وارد کنید' : 'وارد کنید'}"
+                   class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm" dir="ltr">
+          </div>`).join('')}
+      </div>
+
+      <div class="grid gap-4 md:grid-cols-3 mt-4">
+        <div>
+          <label class="text-[11px] text-white/50 block mb-1.5">حداقل مبلغ (تومان)</label>
+          <input id="pay-min" value="${Number(s.minAmount) || 0}" inputmode="numeric"
+                 class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm">
+        </div>
+        <div>
+          <label class="text-[11px] text-white/50 block mb-1.5">حداکثر مبلغ (تومان)</label>
+          <input id="pay-max" value="${Number(s.maxAmount) || 0}" inputmode="numeric"
+                 class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm">
+        </div>
+        <div class="flex items-end">
+          <label class="inline-flex items-center gap-2 text-xs text-white/70 ${s.sandboxSupported ? '' : 'opacity-40'}">
+            <input type="checkbox" id="pay-sandbox" ${s.sandbox ? 'checked' : ''} ${s.sandboxSupported ? '' : 'disabled'} class="w-4 h-4 accent-sky-500">
+            حالت آزمایشی (sandbox)
+          </label>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 mt-5">
+        <button type="button" onclick="aryAdminPaySave()" class="btn-primary text-xs px-4 py-2 rounded-xl">ذخیرهٔ تنظیمات</button>
+        <button type="button" onclick="aryAdminPayCheck()" class="glass text-xs px-4 py-2 rounded-xl hover:bg-white/10">بررسی وضعیت</button>
+        <span class="text-[11px] text-white/35 mr-auto">${s.updatedAt ? 'آخرین ذخیره: ' + esc(String(s.updatedAt).slice(0, 10)) : 'هنوز ذخیره نشده'}</span>
+      </div>
+    </div>
+
+    <div class="glass rounded-2xl p-5">
+      <div class="flex items-center justify-between mb-3">
+        <div class="font-black text-sm">آخرین تراکنش‌ها</div>
+        <button type="button" onclick="aryAdminPayLoad(true)" class="text-[11px] text-blue-300 hover:text-blue-200">به‌روزرسانی</button>
+      </div>
+      ${log.length === 0 ? `<div class="text-xs text-white/40 py-6 text-center">تراکنشی ثبت نشده است.</div>` : `
+      <div class="overflow-x-auto">
+        <table class="w-full text-[11px]">
+          <thead class="text-white/40"><tr>
+            <th class="text-right font-normal pb-2">سفارش</th>
+            <th class="text-right font-normal pb-2">درگاه</th>
+            <th class="text-right font-normal pb-2">مبلغ</th>
+            <th class="text-right font-normal pb-2">وضعیت</th>
+            <th class="text-right font-normal pb-2">مرجع</th>
+            <th class="text-right font-normal pb-2">زمان</th>
+          </tr></thead>
+          <tbody>
+            ${log.map(r => {
+              const label = PAY_STATUS_LABELS[r.status] || r.status;
+              const cls = r.status === 'paid' ? 'text-emerald-300' : (r.status === 'pending' ? 'text-amber-300' : 'text-rose-300');
+              return `<tr class="border-t border-white/5">
+                <td class="py-2" dir="ltr">${esc(r.orderId)}</td>
+                <td class="py-2">${esc((catalog.find(x => x.id === r.gateway) || {}).label || r.gateway)}</td>
+                <td class="py-2">${esc(aryAdminPayMoney(r.amount))}</td>
+                <td class="py-2 ${cls}">${esc(label)}</td>
+                <td class="py-2" dir="ltr">${esc(r.refId || '—')}</td>
+                <td class="py-2 text-white/40">${esc(String(r.createdAt || '').slice(0, 16).replace('T', ' '))}</td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>`}
+      ${certOnes.length ? `<p class="text-[11px] text-white/30 leading-6 mt-4">
+        درگاه‌های ${certOnes.map(x => esc(x.label)).join('، ')} به گواهی/امضای دیجیتال نیاز دارند و در این نسخه فعال نمی‌شوند؛
+        برای فعال‌سازی، کلید و گواهی را روی سرور قرار دهید.
+      </p>` : ''}
+    </div>
+  </div>`;
+}
+
+function renderAdminPaySafe() {
+  try { return renderAdminPay(); }
+  catch (e) {
+    return `<div class="glass rounded-2xl p-6 text-sm text-rose-200">خطا در نمایش پنل پرداخت: ${typeof escapeHtml === 'function' ? escapeHtml(e.message) : e.message}</div>`;
+  }
+}
+window.renderAdminPay = renderAdminPay;
+window.renderAdminPaySafe = renderAdminPaySafe;
+
+function aryAdminPaySwitch(id) {
+  if (!state.adminPay) return;
+  state.adminPay.gateway = id;
+  const cat = Array.isArray(state.adminPay.catalog) ? state.adminPay.catalog : [];
+  const g = cat.find(x => x.id === id);
+  if (g) {
+    state.adminPay.fields = (g.fields || []).map(f => ({ key: f.key, label: f.label, secret: !!f.secret, filled: false, hint: '' }));
+    state.adminPay.sandboxSupported = !!g.sandbox;
+    state.adminPay.unit = g.unit;
+  }
+  render();
+}
+window.aryAdminPaySwitch = aryAdminPaySwitch;
+
+function aryAdminPayValue(id) { const el = document.getElementById(id); return el ? String(el.value).trim() : ''; }
+
+function aryAdminPayPayload() {
+  const creds = {};
+  document.querySelectorAll('[data-pay-field]').forEach(el => {
+    const k = el.getAttribute('data-pay-field');
+    const v = String(el.value || '').trim();
+    if (v !== '') creds[k] = v;
+  });
+  return {
+    enabled: !!document.getElementById('pay-enabled')?.checked,
+    gateway: aryAdminPayValue('pay-gateway'),
+    sandbox: !!document.getElementById('pay-sandbox')?.checked,
+    callback_base: aryAdminPayValue('pay-callback-base'),
+    min_amount: aryAdminPayValue('pay-min'),
+    max_amount: aryAdminPayValue('pay-max'),
+    creds: creds
+  };
+}
+
+function aryAdminPaySave() {
+  const payload = aryAdminPayPayload();
+  if (payload.enabled) {
+    if (!payload.callback_base) { toast('برای فعال‌سازی، آدرس پایهٔ سایت لازم است', 'warning'); return; }
+    if (!/^https?:\/\//i.test(payload.callback_base)) { toast('آدرس پایه باید با http(s):// شروع شود', 'warning'); return; }
+  }
+  const min = Number(payload.min_amount || 0), max = Number(payload.max_amount || 0);
+  if (!Number.isFinite(min) || !Number.isFinite(max) || min < 0 || max <= 0) { toast('بازهٔ مبلغ نامعتبر است', 'warning'); return; }
+  if (min > max) { toast('حداقل مبلغ بزرگ‌تر از حداکثر است', 'warning'); return; }
+  AryaServer.call('admin_pay_save', { body: { settings: payload } }).then(r => {
+    if (!r || !r.ok) { toast((r && r.msg) || 'ذخیره ناموفق بود', 'error'); return; }
+    state.adminPay = r.data;
+    toast('تنظیمات درگاه پرداخت ذخیره شد ✓');
+    render();
+  }).catch(() => toast('ارتباط با سرور برقرار نشد', 'error'));
+}
+window.aryAdminPaySave = aryAdminPaySave;
+
+function aryAdminPayCheck() {
+  if (!window.AryaServer || typeof AryaServer.call !== 'function') { toast('سرور در دسترس نیست', 'error'); return; }
+  AryaServer.call('admin_pay_check').then(r => {
+    if (!r || !r.ok) { toast((r && r.msg) || 'بررسی ناموفق بود', 'error'); return; }
+    const d = r.data || {};
+    if (d.certRequired) { toast('این درگاه به گواهی/امضای دیجیتال نیاز دارد', 'warning'); return; }
+    if (Array.isArray(d.missing) && d.missing.length) { toast('فیلدهای ناقص: ' + d.missing.join('، '), 'warning'); return; }
+    if (!d.ready) { toast('درگاه آماده نیست؛ فعال‌سازی را بررسی کنید', 'warning'); return; }
+    toast('درگاه آماده است — آدرس برگشت: ' + d.callbackUrl, 'success');
+  }).catch(() => toast('ارتباط با سرور برقرار نشد', 'error'));
+}
+window.aryAdminPayCheck = aryAdminPayCheck;
 
 /* ========== Categories: modal-based CRUD + product assignment ========== */
 

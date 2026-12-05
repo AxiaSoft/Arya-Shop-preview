@@ -6,7 +6,8 @@
   "scripts": {
     "test:identity": "php tests/php/shop_identity_test.php",
     "test:mailer": "php tests/php/mailer_test.php",
-    "test:sms": "php tests/php/sms_test.php"
+    "test:sms": "php tests/php/sms_test.php",
+    "test:payments": "php tests/php/payments_test.php"
   },
   "devDependencies": {
     "tailwindcss": "^3.4.17",
