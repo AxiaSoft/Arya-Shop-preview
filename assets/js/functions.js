@@ -463,10 +463,10 @@ function logout() {
       // Admin UI is only mounted after the server confirmed the admin session;
       // flipping state.isAdmin in the console no longer reveals the panel.
       if (state.isAdmin === true && state.adminVerified === true && state.page === 'admin') {
-        return typeof renderAdminPanel === 'function' ? renderAdminPanel() : renderHomePage();
+        return typeof renderAdminPanel === 'function' ? renderAdminPanel() : (typeof renderHomePage === 'function' ? renderHomePage() : '');
       }
       switch (state.page) {
-        case 'home':    return renderHomePage();
+        case 'home':    return typeof renderHomePage === 'function' ? renderHomePage() : '';
         case 'shop':    return renderShopPage();
         case 'product': return renderProductPage();
         case 'cart':    return renderCartPage();
@@ -479,7 +479,7 @@ function logout() {
         case 'about':   return renderLegalPage('about');
         case 'contact': return renderLegalPage('contact');
         case 'profile': return renderProfilePage();
-        default:        return renderHomePage();
+        default:        return typeof renderHomePage === 'function' ? renderHomePage() : '';
       }
     });
 

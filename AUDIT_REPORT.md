@@ -421,10 +421,14 @@ Order confirmation, status change, OTP, password reset — all are `toast()` cal
 **Fix:** "use saved" vs "new address" must be mutually exclusive, with the typed value winning when non-empty.
 **Effort:** **S**
 
-### FUN-08 · MEDIUM · No discount codes / coupons
+### FUN-08 · MEDIUM · No discount codes / coupons — RESOLVED
 
-Grep for `coupon|voucher|کد تخفیف` → **none**. Only a display-level `original_price` "discount" exists. A standard conversion lever is missing entirely.
+Grep for `coupon|voucher|کد تخفیف` returned **none**. Only a display-level `original_price` "discount" existed.
 **Effort:** **M**
+
+**Resolved (see §18):** `coupons` + `coupon_redemptions` tables, a server-authoritative engine
+(`includes/coupons.php`) with percent/fixed types, caps, windows and usage limits, atomic redemption
+inside the order transaction, a coupon field at checkout and a «کدهای تخفیف» admin tab.
 
 ### FUN-09 · MEDIUM · Shipping is a hard-coded constant
 
@@ -933,7 +937,7 @@ Everything below is a code change in this repository. Scores in §13 describe th
 | FUN-05 | HIGH | **Fixed** | `orders.mine` returns the user's real orders with items |
 | FUN-06 | HIGH | **Partial** | `Notifier` with `file` (secure outbox) / `none` / SMTP transports; a real SMS provider still needs credentials |
 | FUN-07 | MEDIUM | **Fixed (server-side)** | Orders always store the submitted address; the saved-address picker still wins over a typed address in the UI |
-| FUN-08 | MEDIUM | **Open (P1)** | No coupon engine |
+| FUN-08 | MEDIUM | **Fixed** | Server-side coupons (`includes/coupons.php`): percent/fixed, caps, windows, usage limits, atomic redemption. 46 PHP checks |
 | FUN-09 | MEDIUM | **Fixed** | Shipping is computed from config and stored on the order |
 | FUN-10 | MEDIUM | **Partial** | Cancel + restock exist (`admin.orders.status` transition table); refunds and return requests do not |
 | FUN-11 | MEDIUM | **Partial** | Server-side search (LIKE-escaped, paginated); no faceted filters |
@@ -990,7 +994,7 @@ tests/php/security_test.php 32 assertions (no DB required)
 3. **SMS provider + SMTP credentials** — otherwise OTPs land in `arya-storage/outbox`.
 4. **Legal pages** (terms, privacy, returns) and real contact details; the footer still shows placeholders.
 5. **Performance work** from §8 is untouched (Tailwind runtime, 5.2 MB images, `adminP.js` shipped to shoppers).
-6. **Coupons** still have no server-side implementation (FUN-08); tickets were moved to the server in §17.
+6. **Coupons** and **tickets** are done (§18, §17); the remaining P1 gaps are path-based URLs and real SMS/SMTP + legal data.
 
 *No production data, credentials, tokens, or customer records were accessed, reproduced, or modified. All values quoted in this report are placeholders committed to this repository.*
 
@@ -1048,7 +1052,7 @@ The storefront no longer downloads `adminP.js` (180 KB / 35 KB gz) or the 407 KB
 ### 16.4 Not done in this pass
 
 - **Path-based URLs** (real `/product/<slug>` routes) — required before SEO can reach its potential; the API already stores slugs.
-- **Coupons** (FUN-08) — server-side tickets landed in §17.
+- **Coupons** — landed in §18; server-side tickets in §17.
 - **Real SMS/SMTP credentials** and the legal data itself — both are owner decisions, not code.
 - **Lighthouse/axe/Core Web Vitals** still cannot be run here (no headless browser); the numbers above are byte counts and jsdom assertions, not field data.
 
@@ -1181,13 +1185,102 @@ all seven admin tabs, **0 duplicate ids**, and the admin login form's two labels
 
 ---
 
-## ۱۸. گزارش فارسی — وضعیت پس از رفع مسدودکننده‌ها و بهینه‌سازی
+---
 
-### ۱۸.۱ چه اتفاقی افتاد
+## 18. FUN-08 — discount coupons
+
+The shop had **no coupon concept at all**: no table, no field at checkout, no admin screen. This
+section adds one, with the price computed on the server.
+
+### 18.1 Schema (`schema/002_coupons.sql`)
+
+```sql
+coupons(id, code UNIQUE, type ENUM('percent','fixed'), value, min_subtotal, max_discount,
+        max_uses, used_count, per_user_limit, starts_at, expires_at, active, timestamps)
+coupon_redemptions(id, coupon_id FK, user_id, order_id UNIQUE FK, amount, created_at)
+orders.coupon_code VARCHAR(40) NULL
+```
+
+`install.php` now applies **every** `schema/*.sql` in filename order instead of only
+`001_init.sql`, so the new file is picked up by both a fresh install and a re-run. MySQL 8 has no
+`ADD COLUMN IF NOT EXISTS`, so the installer tolerates error **1060** (duplicate column) and
+**1050** (table exists) and fails on everything else.
+
+### 18.2 Rules (`includes/coupons.php`)
+
+| Rule | Behaviour |
+|---|---|
+| Type | `percent` (1–90 %) or `fixed` (Toman) |
+| Cap | `max_discount` also caps a percent coupon; the result is always ≤ subtotal and ≥ 0 |
+| Rounding | `floor()` — a 1 % coupon on a 99 000 Toman cart gives 990, never a free order |
+| Window | `starts_at` / `expires_at` compared against `Db::now()` (UTC) → 409 `COUPON_NOT_STARTED` / `COUPON_EXPIRED` |
+| Minimum | `min_subtotal` → 422 `COUPON_MIN_SUBTOTAL` |
+| Global cap | `max_uses` (0 = unlimited) → 409 `COUPON_LIMIT_REACHED` |
+| Per account | `per_user_limit` counted from `coupon_redemptions` (0 = unlimited) → 409 `COUPON_PER_USER` |
+| Status | `active = 0` → 409 `COUPON_INACTIVE`; unknown code → 404 `COUPON_NOT_FOUND` |
+| Code format | normalised to `[A-Z0-9_-]{2,40}`, case-insensitive on input |
+
+The **client never sends a price**. `coupons.check` receives `{code, items:[{id,qty}]}`, recomputes
+the subtotal from `products` (ignoring unpublished rows) and returns the discount. `Orders::create`
+does the same inside its transaction and additionally locks the coupon row (`FOR UPDATE`), so two
+simultaneous checkouts cannot both consume the last use: the redemption row and the `used_count`
+increment are written in the same transaction as the order.
+
+### 18.3 Storefront
+
+The checkout page gained a coupon field next to the order summary. Applying calls `coupons.check`
+and shows a `− 45 000` line plus the normalised code; removing it restores the total. The code is
+sent as `coupon` in `orders.create`, and a rejection (expired, wrong minimum, already used) surfaces
+the server's Persian message through the existing toast.
+
+### 18.4 Admin
+
+A new «کدهای تخفیف» tab lists every coupon with a derived status badge (فعال / غیرفعال / منقضی /
+تکمیل ظرفیت), usage `used / max`, minimum cart, expiry date, and edit/delete actions. The create
+form covers code, type, value, minimum cart, discount cap, global and per-user limits, start/end
+datetime and the active flag. All mutations go through `admin.coupons.*` and are audited
+(`coupon_created`, `coupon_updated`, `coupon_deleted`, `coupon_redeemed`).
+
+### 18.5 Verification
+
+`tests/php/coupons_test.php` — **46 checks**, real `Coupons` + `RateLimit`/`Security`, in-memory
+`Db` double:
+
+```
+percent/fixed maths · floor rounding · max_discount cap · subtotal cap · never negative
+evaluate: case-insensitive code · 404 unknown · 409 inactive/expired/not-started/limit/per-user
+redeem: counter, redemption row, audit log
+check: subtotal from live prices · unpublished products ignored · empty cart 422
+adminSave: forbidden for customers · code normalised · dates parsed to UTC · duplicate code
+           422 · bad characters 422 · percent > 90 422 · unknown type 422 · expiry < start 422
+adminSave: update switches type and deactivates without duplicating the row
+adminList/adminDelete: 403 for customers · 404 unknown · audited delete
+```
+
+Browser (jsdom): the checkout renders the field, `applyCoupon()` posts `{code, items}`, the discount
+row appears, the input is replaced by the applied chip, and `orders.create` receives
+`coupon: "WELCOME10"`. On `admin.html` the coupons tab fetches the list, renders usage, opens the
+form, saves `{code,type,value,…}` and deletes by id. Zero console errors.
+
+**Reviewed, not run:** MySQL. The DDL and the `FOR UPDATE` locking are standard InnoDB, but no
+database exists in this sandbox.
+
+### 18.6 Not done
+
+- Coupons are per order, not per line item (no product/category scoping).
+- No stacking, no automatic campaigns, no referrer tracking.
+- The discount is applied to the subtotal; shipping is still computed on the pre-discount subtotal
+  (documented behaviour, not a bug, but the owner may want to change it).
+
+---
+
+## ۱۹. گزارش فارسی — وضعیت پس از رفع مسدودکننده‌ها و بهینه‌سازی
+
+### ۱۹.۱ چه اتفاقی افتاد
 
 پس از تأیید شما، فقط **مسدودکننده‌های P0** (مواردی که انتشار سایت را خطرناک یا فروش را غیرممکن می‌کردند) پیاده‌سازی شد. رویکرد این بود که هیچ چیز «وصله‌ای» نشود: لایهٔ بک‌اند از نو و به‌صورت ماژولار نوشته شد و فرانت‌اند به آن وصل شد.
 
-### ۱۸.۲ مهم‌ترین تغییرات
+### ۱۹.۲ مهم‌ترین تغییرات
 
 - **احراز هویت واقعی:** رمزها دیگر در مرورگر و به‌صورت Base64 ذخیره نمی‌شوند. رمزگذاری با Argon2id (یا bcrypt) روی سرور انجام می‌شود و نشست در کوکی `HttpOnly` قرار دارد. ورود، ثبت‌نام، خروج و تغییر رمز همه سمت سرور هستند.
 - **کد یک‌بارمصرف:** کد تأیید مدیر دیگر در پاسخ سرور برنمی‌گردد؛ به‌صورت هش‌شده در دیتابیس نگهداری می‌شود، ۵ بار تلاش دارد و منقضی می‌شود.
@@ -1199,30 +1292,30 @@ all seven admin tabs, **0 duplicate ids**, and the admin login form's two labels
 - **نصب امن:** ویزارد اتصال دیتابیس از صفحهٔ اصلی حذف شد. نصب فقط از خط فرمان (یا با توکن) انجام می‌شود و فایل تنظیمات **بیرون از ریشهٔ وب** با دسترسی `0600` ساخته می‌شود.
 - **حذف ابزار خطرناک:** `generate-password-hash.php` به `410 Gone` تبدیل شد و `Db.php` هم به یک پاسخ ثابت تبدیل شد تا لینک‌های قدیمی به‌جای اجرای کد، خطا بدهند.
 
-### ۱۸.۳ آنچه تست شد
+### ۱۹.۳ آنچه تست شد
 
 - سینتکس هر ۱۷ فایل PHP با PHP 8.4 بررسی شد: **همه سالم**.
 - ۳۲ آزمون امنیتی (هش رمز، رد هش‌های قدیمی، توکن، CSRF، اعتبارسنجی شمارهٔ فارسی، ماسک کد، اسلاگ) اجرا شد: **۳۲ از ۳۲ موفق**.
 - ثبت‌نام، تسویه‌حساب، پرداخت آزمایشی و ورود سه‌مرحله‌ای مدیر در محیط jsdom و روی همان HTML واقعی اجرا شد: **همه بدون خطا**؛ در ثبت‌نام دیگر هیچ داده‌ای در `localStorage` نوشته نمی‌شود و در تسویه‌حساب فقط `{id, qty}` به سرور می‌رود.
 - **آزمون XSS:** یک حملهٔ نمونه (`<img onerror>` و `<script>`) در عنوان محصول، توضیحات، مقاله، نام دسته، نظر و پیام تیکت تزریق شد؛ در خروجی هیچ تگ مخربی اجرا نشد و متن فارسی و تگ‌های مجاز مقاله سالم ماندند.
 
-### ۱۸.۴ آنچه هنوز تست نشده
+### ۱۹.۴ آنچه هنوز تست نشده
 
 اجرای واقعی PHP با MySQL در این محیط ممکن نیست (درایور MySQL نصب نیست). بنابراین **اسکیمای دیتابیس، منطق تراکنش‌ها و فراخوانی زرین‌پال بازبینی شده‌اند اما اجرا نشده‌اند**. پیش از انتشار، باید روی یک سرور آزمایشی نصب و یک چرخهٔ کامل سفارش → پرداخت → تغییر وضعیت اجرا شود.
 
-### ۱۸.۵ کارهای باقی‌مانده (به ترتیب اولویت)
+### ۱۹.۵ کارهای باقی‌مانده (به ترتیب اولویت)
 
 ۱. **انتقال دادهٔ محصولات** از نسخهٔ قبلی؛ فروشگاه جدید خالی شروع می‌شود.
 ۲. **اتصال پیامک و ایمیل واقعی**؛ در غیر این صورت کدهای تأیید در پوشهٔ `outbox` ذخیره می‌شوند.
 ۳. **صفحات حقوقی و اطلاعات تماس واقعی**؛ فوتر هنوز مقادیر نمونه دارد.
 ۴. **بهینه‌سازی سرعت** (Tailwind، تصاویر ۵ مگابایتی، حذف `adminP.js` از بستهٔ فروشگاه) که در این مرحله دست نخورده است.
-۵. **تیکت‌های پشتیبانی و کد تخفیف** هنوز سمت سرور پیاده نشده‌اند (FUN-08 و FUN-12).
+۵. **تیکت پشتیبانی و کد تخفیف** انجام شد (بخش‌های ۱۹.۸ و ۱۹.۱۰)؛ آنچه باقی است مسیرهای واقعی URL و اتصال پیامک/ایمیل و اطلاعات حقوقی واقعی است.
 
-### ۱۸.۶ جمع‌بندی
+### ۱۹.۶ جمع‌بندی
 
-با این تغییرات، چهار ریسک اصلی گزارش — **افشای داده، تسخیر حساب مدیر، تزریق اسکریپت (XSS) و عدم امکان ثبت سفارش** — برطرف شده است. امتیازهای بخش ۱۳ مربوط به کد **قبل از اصلاح** است و بازامتیازدهی نیازمند یک ارزیابی تازه روی نسخهٔ مستقر است. توصیه: پیش از انتشار عمومی، موارد ۱۸.۴ و ۱۸.۵ (به‌ویژه اتصال پیامک/ایمیل و اطلاعات حقوقی واقعی) تکمیل شود.
+با این تغییرات، چهار ریسک اصلی گزارش — **افشای داده، تسخیر حساب مدیر، تزریق اسکریپت (XSS) و عدم امکان ثبت سفارش** — برطرف شده است. امتیازهای بخش ۱۳ مربوط به کد **قبل از اصلاح** است و بازامتیازدهی نیازمند یک ارزیابی تازه روی نسخهٔ مستقر است. توصیه: پیش از انتشار عمومی، موارد ۱۹.۴ و ۱۹.۵ (به‌ویژه اتصال پیامک/ایمیل و اطلاعات حقوقی واقعی) تکمیل شود.
 
-### ۱۸.۷ بهینه‌سازی مرحلهٔ دوم (P2)
+### ۱۹.۷ بهینه‌سازی مرحلهٔ دوم (P2)
 
 در این مرحله، بدون نیاز به دیتابیس، سه محور اصلی بهبود داده شد:
 
@@ -1233,7 +1326,7 @@ all seven admin tabs, **0 duplicate ids**, and the admin login form's two labels
 
 آنچه هنوز باقی است: **مسیرهای واقعی به‌جای هش**، **کد تخفیف**، **اتصال پیامک/ایمیل واقعی** و **اطلاعات حقوقی واقعی**. آزمون Lighthouse و axe هم در این محیط ممکن نیست و اعداد بالا از اندازه‌گیری حجم فایل‌ها و اجرای jsdom به‌دست آمده‌اند، نه داده‌های میدانی.
 
-### ۱۸.۸ تیکت پشتیبانی سمت سرور (FUN-12)
+### ۱۹.۸ تیکت پشتیبانی سمت سرور (FUN-12)
 
 تیکت‌ها تا این مرحله فقط در مرورگر مشتری ذخیره می‌شدند؛ یعنی پشتیبانی هیچ‌وقت آن‌ها را نمی‌دید. اکنون:
 
@@ -1248,10 +1341,24 @@ all seven admin tabs, **0 duplicate ids**, and the admin login form's two labels
 
 باقی‌مانده در همین بخش: تیکت‌های قدیمی که فقط در مرورگر مشتری بودند قابل بازیابی نیستند؛ نشانگر «تیکت خوانده‌نشده» در منوی مدیر نیست؛ پیوست فایل و پاسخ‌های آمادهٔ مدیر هنوز سمت کلاینت است.
 
-### ۱۸.۹ دو ایراد رابط کاربری و یک ابزار بازرسی
+### ۱۹.۹ دو ایراد رابط کاربری و یک ابزار بازرسی
 
 در جریان آزمون تیکت‌ها دو مشکل پیدا شد. اول اینکه **مودال ارسال تیکت هیچ‌وقت رندر نمی‌شد**: دکمه «ارسال تیکت جدید» فقط یک فلگ را عوض می‌کرد و `renderUserTicketModal()` در هیچ قالبی فراخوانی نشده بود؛ یعنی مشتری عملاً نمی‌توانست تیکت ثبت کند. حالا مودال به صفحهٔ پروفایل اضافه شده است.
 
 دوم اینکه گذر دسترس‌پذیری مرحلهٔ قبل، ویژگی `for=` را به‌جای ابتدای تگ، وسط رشتهٔ `class` درج کرده بود. نتیجه: عبارت `for="addr-title"` به‌صورت متن روی صفحه چاپ می‌شد، پنج ورودی استایل خود را از دست داده بودند و برچسب‌ها هم به هیچ فیلدی وصل نبودند. هر ۱۴ مورد اصلاح شد و ۳۸ برچسب دیگر در پنل مدیریت هم به فیلدهایشان وصل شدند.
 
 برای اینکه این نوع خطا تکرار نشود، اسکریپت `tools/check-markup.mjs` اضافه شد (`npm run check:markup`) که چهار چیز را بررسی می‌کند: `for=` بیرون از تگ، `for=` بدون `id` متناظر، شکل‌های خراب ویژگی‌ها، و برچسب بدون `for` و بدون فیلد تودرتو. نتیجهٔ فعلی: **صفر برچسب بی‌ارتباط** در فروشگاه و در هر هفت تب پنل مدیریت، **صفر `id` تکراری**، و دو برچسب صفحهٔ ورود مدیر اکنون به `auth-id` و `auth-pass` اشاره می‌کنند.
+
+### ۱۹.۱۰ کد تخفیف (FUN-08)
+
+فروشگاه اصلاً کد تخفیف نداشت: نه جدولی، نه فیلدی در تکمیل خرید و نه صفحه‌ای در پنل. اکنون:
+
+- جدول‌های `coupons` و `coupon_redemptions` و ستون `orders.coupon_code` اضافه شدند (`schema/002_coupons.sql`). نصب‌کننده حالا همهٔ فایل‌های `schema/*.sql` را به ترتیب اجرا می‌کند و خطای «ستون تکراری» را نادیده می‌گیرد تا اجرای دوباره هم بی‌خطر باشد.
+- موتور سمت سرور (`includes/coupons.php`) هم درصدی و هم مبلغ ثابت را پشتیبانی می‌کند، با سقف تخفیف، حداقل مبلغ سبد، بازهٔ زمانی، سقف کل استفاده و سقف هر کاربر. تخفیف هرگز بیشتر از مبلغ سبد و هرگز منفی نمی‌شود.
+- **قیمت هیچ‌وقت از مرورگر گرفته نمی‌شود**: فهرست کالاها (شناسه و تعداد) به سرور می‌رود و سرور جمع را از جدول محصولات حساب می‌کند. در ثبت سفارش، ردیف کد تخفیف با `FOR UPDATE` قفل می‌شود تا دو خرید هم‌زمان نتوانند آخرین ظرفیت را مصرف کنند.
+- در صفحهٔ تکمیل خرید فیلد کد تخفیف، ردیف «تخفیف» و دکمهٔ حذف اضافه شد و کد همراه سفارش به سرور می‌رود.
+- در پنل مدیریت تب «کدهای تخفیف» با فهرست، وضعیت (فعال/غیرفعال/منقضی/تکمیل ظرفیت)، شمار استفاده و فرم ساخت و ویرایش اضافه شد. همهٔ تغییرات در `audit_log` ثبت می‌شوند.
+
+**آزمون:** `tests/php/coupons_test.php` با ۴۶ بررسی و دیتابیس درون‌حافظه اجرا شد (محاسبات، همهٔ خطاها، ثبت مصرف، و بخش مدیریت). در jsdom هم مسیر مشتری (اعمال کد، نمایش تخفیف، ارسال کد همراه سفارش) و مسیر مدیر (فهرست، فرم، ذخیره، حذف) بدون خطای کنسول تأیید شد. MySQL در این محیط نبود، بنابراین منطق SQL «بررسی‌شده اما اجرانشده» است.
+
+باقی‌مانده: تخفیف روی کل سبد اعمال می‌شود نه روی محصول یا دستهٔ خاص؛ ترکیب چند کد و کمپین خودکار وجود ندارد؛ هزینهٔ ارسال بر اساس مبلغ پیش از تخفیف محاسبه می‌شود.

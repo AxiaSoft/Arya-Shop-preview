@@ -405,6 +405,9 @@ function renderAdminOrders() {
 state.reviews = Array.isArray(state.reviews) ? state.reviews : [];
 state.adminReviewsSelectedProductId = state.adminReviewsSelectedProductId || null;
 
+state.adminCoupons = Array.isArray(state.adminCoupons) ? state.adminCoupons : [];
+state.adminCouponsLoading = state.adminCouponsLoading || false;
+state.couponForm = state.couponForm || null;
 state.supportFilter = state.supportFilter || { status: '', priority: '', view: 'all' };
 state.adminSupportSelectedTicketId = state.adminSupportSelectedTicketId || null;
 state.supportQuickReplies = Array.isArray(state.supportQuickReplies)
@@ -563,6 +566,7 @@ function renderAdminPanel() {
     { id: 'orders', icon: '🛒', label: 'سفارشات' },
     { id: 'categories', icon: '🗂️', label: 'دسته‌بندی‌ها' },
     { id: 'reviews', icon: '📝', label: 'نظرات' },
+    { id: 'coupons', icon: '🎟️', label: 'کدهای تخفیف' },
     { id: 'support', icon: '💬', label: 'پشتیبانی' },
     { id: 'admins', icon: '🛡️', label: 'کاربران مدیر' }
   ];
@@ -636,6 +640,7 @@ function renderAdminPanel() {
         ${state.adminTab === 'orders' ? renderAdminOrdersSafe() : ''}
         ${state.adminTab === 'categories' ? renderAdminCategoriesEditor() : ''}
         ${state.adminTab === 'reviews' ? renderAdminReviews() : ''}
+        ${state.adminTab === 'coupons' ? renderAdminCouponsSafe() : ''}
         ${state.adminTab === 'support' ? renderAdminSupportSafe() : ''}
         ${state.adminTab === 'admins' ? (typeof renderAdminUsersManagement === 'function' ? renderAdminUsersManagement() : '') : ''}
       </main>
@@ -1439,6 +1444,249 @@ async function loadAdminTickets() {
   }
   state.adminTicketsLoading = false;
   render();
+}
+
+// ── Coupons (FUN-08) ──────────────────────────────────────────────────────
+
+async function loadAdminCoupons() {
+  if (!window.API) return;
+  state.adminCouponsLoading = true;
+  render();
+  try {
+    const data = await API.admin.coupons();
+    state.adminCoupons = (data && data.coupons) || [];
+  } catch (err) {
+    toast(err.message || 'دریافت کدهای تخفیف ناموفق بود', 'error');
+  }
+  state.adminCouponsLoading = false;
+  render();
+}
+
+function couponFormDefaults() {
+  return {
+    id: '',
+    code: '',
+    type: 'percent',
+    value: 10,
+    min_subtotal: 0,
+    max_discount: '',
+    max_uses: 0,
+    per_user_limit: 1,
+    starts_at: '',
+    expires_at: '',
+    active: true
+  };
+}
+
+function toLocalInput(value) {
+  if (!value) return '';
+  const raw = String(value).replace(' ', 'T').slice(0, 16);
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(raw) ? raw : '';
+}
+
+function openCouponForm(coupon) {
+  if (coupon) {
+    state.couponForm = {
+      id: coupon.id || '',
+      code: coupon.code || '',
+      type: coupon.type || 'percent',
+      value: coupon.value || 0,
+      min_subtotal: coupon.min_subtotal || 0,
+      max_discount: coupon.max_discount == null ? '' : coupon.max_discount,
+      max_uses: coupon.max_uses || 0,
+      per_user_limit: coupon.per_user_limit == null ? 1 : coupon.per_user_limit,
+      starts_at: toLocalInput(coupon.starts_at),
+      expires_at: toLocalInput(coupon.expires_at),
+      active: !!coupon.active
+    };
+  } else {
+    state.couponForm = couponFormDefaults();
+  }
+  render();
+}
+
+function closeCouponForm() {
+  state.couponForm = null;
+  render();
+}
+
+async function saveCouponAdmin() {
+  const form = state.couponForm;
+  if (!form) return;
+  if (!window.API) { toast('ارتباط با سرور برقرار نیست', 'error'); return; }
+
+  const payload = {
+    id: form.id || undefined,
+    code: String(form.code || '').trim(),
+    type: form.type,
+    value: Number(form.value) || 0,
+    min_subtotal: Number(form.min_subtotal) || 0,
+    max_discount: form.max_discount === '' ? null : Number(form.max_discount) || 0,
+    max_uses: Number(form.max_uses) || 0,
+    per_user_limit: Number(form.per_user_limit) || 0,
+    starts_at: form.starts_at || null,
+    expires_at: form.expires_at || null,
+    active: !!form.active
+  };
+
+  if (!payload.code) { toast('کد تخفیف را وارد کنید', 'warning'); return; }
+
+  try {
+    const data = await API.admin.saveCoupon(payload);
+    const saved = data && data.coupon;
+    if (saved) {
+      const idx = state.adminCoupons.findIndex(c => c.id === saved.id);
+      if (idx >= 0) state.adminCoupons[idx] = saved;
+      else state.adminCoupons.unshift(saved);
+    }
+    toast('✅ کد تخفیف ذخیره شد');
+    state.couponForm = null;
+  } catch (err) {
+    toast(err.message || 'ذخیره کد تخفیف ناموفق بود', 'error');
+  }
+  render();
+}
+
+async function deleteCouponAdmin(coupon) {
+  if (!coupon) return;
+  if (!confirm('کد تخفیف «' + coupon.code + '» حذف شود؟')) return;
+  if (!window.API) { toast('ارتباط با سرور برقرار نیست', 'error'); return; }
+
+  try {
+    await API.admin.deleteCoupon(coupon.id);
+    state.adminCoupons = state.adminCoupons.filter(c => c.id !== coupon.id);
+    toast('کد تخفیف حذف شد');
+  } catch (err) {
+    toast(err.message || 'حذف ناموفق بود', 'error');
+  }
+  render();
+}
+
+function renderCouponForm() {
+  const f = state.couponForm;
+  if (!f) return '';
+
+  const field = (id, label) => `
+    <div>
+      <label for="cf-${id}" class="block text-xs text-white/70 mb-1">${label}</label>
+      <input id="cf-${id}" class="input-style w-full"
+        value="${escapeHtml(String(f[id] == null ? '' : f[id]))}"
+        oninput="state.couponForm.${id} = this.value">
+    </div>`;
+
+  return `
+    <div class="glass rounded-2xl p-6 mb-6">
+      <h2 class="font-bold text-lg mb-4">${f.id ? 'ویرایش کد تخفیف' : 'کد تخفیف جدید'}</h2>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div>
+          <label for="cf-code" class="block text-xs text-white/70 mb-1">کد (فقط حروف انگلیسی و عدد)</label>
+          <input id="cf-code" class="input-style w-full text-left" dir="ltr" maxlength="40"
+            value="${escapeHtml(String(f.code || ''))}" placeholder="WELCOME10"
+            oninput="state.couponForm.code = this.value.toUpperCase()">
+        </div>
+        <div>
+          <label for="cf-type" class="block text-xs text-white/70 mb-1">نوع</label>
+          <select id="cf-type" class="input-style w-full" onchange="state.couponForm.type = this.value">
+            <option value="percent" ${f.type === 'percent' ? 'selected' : ''}>درصدی</option>
+            <option value="fixed" ${f.type === 'fixed' ? 'selected' : ''}>مبلغ ثابت (تومان)</option>
+          </select>
+        </div>
+        ${field('value', f.type === 'percent' ? 'درصد تخفیف (۱ تا ۹۰)' : 'مبلغ تخفیف (تومان)')}
+        ${field('min_subtotal', 'حداقل مبلغ سبد (۰ = بدون شرط)')}
+        ${field('max_discount', 'سقف تخفیف (خالی = بدون سقف)')}
+        ${field('max_uses', 'سقف کل استفاده (۰ = نامحدود)')}
+        ${field('per_user_limit', 'سقف هر کاربر (۰ = نامحدود)')}
+        <div>
+          <label for="cf-starts_at" class="block text-xs text-white/70 mb-1">شروع</label>
+          <input id="cf-starts_at" type="datetime-local" class="input-style w-full text-left" dir="ltr"
+            value="${escapeHtml(f.starts_at || '')}" onchange="state.couponForm.starts_at = this.value">
+        </div>
+        <div>
+          <label for="cf-expires_at" class="block text-xs text-white/70 mb-1">پایان</label>
+          <input id="cf-expires_at" type="datetime-local" class="input-style w-full text-left" dir="ltr"
+            value="${escapeHtml(f.expires_at || '')}" onchange="state.couponForm.expires_at = this.value">
+        </div>
+        <div class="flex items-end">
+          <label class="flex items-center gap-2 cursor-pointer text-sm">
+            <input type="checkbox" id="cf-active" class="w-4 h-4" ${f.active ? 'checked' : ''}
+              onchange="state.couponForm.active = this.checked">
+            <span>فعال باشد</span>
+          </label>
+        </div>
+      </div>
+      <div class="flex gap-2 mt-5">
+        <button type="button" onclick="saveCouponAdmin()" class="btn-primary px-5 py-2.5 rounded-xl text-sm font-bold">ذخیره</button>
+        <button type="button" onclick="closeCouponForm()" class="btn-ghost px-4 py-2.5 rounded-xl text-sm">انصراف</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderAdminCouponsSafe() {
+  if (!state._adminCouponsLoaded) {
+    state._adminCouponsLoaded = true;
+    loadAdminCoupons();
+  }
+
+  const list = Array.isArray(state.adminCoupons) ? state.adminCoupons : [];
+  const now = new Date();
+
+  return `
+    <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+      <h1 class="text-2xl font-black">کدهای تخفیف</h1>
+      <div class="flex gap-2">
+        <button type="button" onclick="loadAdminCoupons()" class="btn-ghost px-4 py-2.5 rounded-xl text-sm">🔄 بروزرسانی</button>
+        <button type="button" onclick="${'state.couponForm ? closeCouponForm() : openCouponForm()'}"
+          class="btn-primary px-5 py-2.5 rounded-xl text-sm font-bold">
+          ${state.couponForm ? 'بستن فرم' : '+ کد تخفیف جدید'}
+        </button>
+      </div>
+    </div>
+
+    ${state.couponForm ? renderCouponForm() : ''}
+
+    ${state.adminCouponsLoading && list.length === 0 ? '<p class="text-white/60 text-sm">در حال بارگذاری…</p>' : ''}
+
+    ${list.length === 0 && !state.adminCouponsLoading ? `
+      <div class="glass rounded-2xl p-8 text-center text-white/60 text-sm">
+        هنوز کد تخفیفی ساخته نشده است. با دکمهٔ بالا اولین کد را بسازید.
+      </div>
+    ` : ''}
+
+    ${list.length ? `
+      <div class="grid gap-3">
+        ${list.map(c => {
+          const expired = c.expires_at && new Date(String(c.expires_at).replace(' ', 'T') + 'Z') < now;
+          const exhausted = c.max_uses > 0 && c.used_count >= c.max_uses;
+          const status = !c.active ? { text: 'غیرفعال', cls: 'bg-white/10 text-white/60' }
+            : expired ? { text: 'منقضی', cls: 'bg-rose-500/15 text-rose-300' }
+            : exhausted ? { text: 'تکمیل ظرفیت', cls: 'bg-amber-500/15 text-amber-300' }
+            : { text: 'فعال', cls: 'bg-emerald-500/15 text-emerald-300' };
+
+          return `
+            <div class="glass rounded-2xl p-4 flex flex-col md:flex-row md:items-center gap-3 justify-between">
+              <div class="flex items-center gap-3 flex-wrap">
+                <span class="font-mono font-bold text-lg" dir="ltr">${escapeHtml(c.code)}</span>
+                <span class="badge ${status.cls} text-xs">${status.text}</span>
+                <span class="text-sm text-white/70">${escapeHtml(c.label)}</span>
+              </div>
+              <div class="flex items-center gap-3 text-xs text-white/60 flex-wrap">
+                <span>استفاده: ${c.used_count}${c.max_uses > 0 ? ' / ' + c.max_uses : ''}</span>
+                ${c.min_subtotal > 0 ? `<span>حداقل سبد: ${utils.formatPrice(c.min_subtotal)}</span>` : ''}
+                ${c.expires_at ? `<span>تا ${escapeHtml(String(c.expires_at).slice(0, 10))}</span>` : ''}
+              </div>
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="openCouponForm(state.adminCoupons.find(c => c.id === '${c.id}'))"
+                  class="btn-ghost px-3 py-1.5 rounded-lg text-xs">ویرایش</button>
+                <button type="button" onclick="deleteCouponAdmin(state.adminCoupons.find(c => c.id === '${c.id}'))"
+                  class="btn-ghost text-rose-400 px-3 py-1.5 rounded-lg text-xs">حذف</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    ` : ''}
+  `;
 }
 
 /* Quick replies CRUD */

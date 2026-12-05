@@ -3962,7 +3962,9 @@ function renderProductPage() {
 
     const total = getCartTotal();
     const shipping = total >= 500000 ? 0 : 30000;
-    const finalTotal = total + shipping;
+    const coupon = checkoutCouponState();
+    const discount = coupon.applied ? Math.min(coupon.discount, total) : 0;
+    const finalTotal = Math.max(0, total - discount) + shipping;
 
     return `
       ${typeof renderHeader === 'function' ? renderHeader() : ''}
@@ -4052,11 +4054,36 @@ function renderProductPage() {
                 `).join('')}
               </div>
 
+              <div class="mb-4">
+                <label for="co-coupon" class="block text-sm text-white/70 mb-2">کد تخفیف</label>
+                ${coupon.applied
+                  ? `<div class="flex items-center justify-between gap-3 glass rounded-xl px-4 py-3">
+                       <div class="text-sm">
+                         <span class="font-bold text-emerald-400">${utils.escapeHtml(coupon.code)}</span>
+                         <span class="text-white/60 mr-2">${utils.escapeHtml(coupon.label || '')}</span>
+                       </div>
+                       <button type="button" onclick="removeCoupon()" class="btn-ghost text-rose-400 px-3 py-1.5 rounded-lg text-xs">حذف</button>
+                     </div>`
+                  : `<div class="flex gap-2">
+                       <input id="co-coupon" name="coupon" class="flex-1 input-style text-left" dir="ltr" maxlength="40"
+                         placeholder="مثال: WELCOME10" value="${utils.escapeHtml(coupon.draft || '')}"
+                         autocomplete="off" ${coupon.applying ? 'disabled' : ''}>
+                       <button type="button" onclick="applyCoupon()" class="btn-ghost px-4 rounded-xl text-sm font-bold" ${coupon.applying ? 'disabled' : ''}>
+                         ${coupon.applying ? 'در حال بررسی...' : 'اعمال'}
+                       </button>
+                     </div>
+                     <p class="text-xs text-white/50 mt-2">کد تخفیف در سرور بررسی و روی مبلغ نهایی اعمال می‌شود.</p>`}
+              </div>
+
               <div class="space-y-3 pt-3 border-t border-white/10">
                 <div class="flex justify-between text-sm">
                   <span class="text-white/60">جمع کالاها</span>
                   <span>${utils.formatPrice(total)}</span>
                 </div>
+                ${discount > 0 ? `<div class="flex justify-between text-sm text-emerald-400">
+                  <span>تخفیف (${utils.escapeHtml(coupon.code)})</span>
+                  <span>− ${utils.formatPrice(discount)}</span>
+                </div>` : ''}
                 <div class="flex justify-between text-sm">
                   <span class="text-white/60">هزینه ارسال</span>
                   <span class="${shipping === 0 ? 'text-emerald-400' : ''}">${shipping === 0 ? 'رایگان' : utils.formatPrice(shipping)}</span>
@@ -4078,6 +4105,61 @@ function renderProductPage() {
 
       ${typeof renderFooter === 'function' ? renderFooter() : ''}
     `;
+  }
+
+  // ───────── Coupon state (checkout) ─────────
+  function checkoutCouponState() {
+    if (!state.checkoutCoupon || typeof state.checkoutCoupon !== 'object') {
+      state.checkoutCoupon = { code: '', draft: '', label: '', discount: 0, applied: false, applying: false };
+    }
+    return state.checkoutCoupon;
+  }
+
+  async function applyCoupon() {
+    const current = checkoutCouponState();
+    const input = document.getElementById('co-coupon');
+    const code = String((input && input.value) || current.draft || '').trim();
+
+    if (code === '') {
+      toast('کد تخفیف را وارد کنید', 'warning');
+      return;
+    }
+    if (!window.API) {
+      toast('ارتباط با سرور برقرار نیست', 'error');
+      return;
+    }
+
+    const items = state.cart.map(function (c) { return { id: c.id, qty: c.qty }; });
+    state.checkoutCoupon = { code: '', draft: code, label: '', discount: 0, applied: false, applying: true };
+    render();
+
+    try {
+      const data = await API.checkCoupon(code, items);
+      const discount = Number(data && data.discount) || 0;
+      if (discount <= 0 || !data.code) {
+        state.checkoutCoupon = { code: '', draft: code, label: '', discount: 0, applied: false, applying: false };
+        toast('این کد تخفیفی برای سبد شما اعمال نکرد', 'warning');
+      } else {
+        state.checkoutCoupon = {
+          code: String(data.code),
+          draft: String(data.code),
+          label: String(data.label || ''),
+          discount: discount,
+          applied: true,
+          applying: false
+        };
+        toast('✅ کد تخفیف اعمال شد');
+      }
+    } catch (err) {
+      state.checkoutCoupon = { code: '', draft: code, label: '', discount: 0, applied: false, applying: false };
+      toast(err.message || 'این کد تخفیف معتبر نیست', 'error');
+    }
+    render();
+  }
+
+  function removeCoupon() {
+    state.checkoutCoupon = { code: '', draft: '', label: '', discount: 0, applied: false, applying: false };
+    render();
   }
 
   // Helpers for address management inside checkout
@@ -4170,11 +4252,13 @@ function renderProductPage() {
 
     try {
       const items = state.cart.map(function (c) { return { id: c.id, qty: c.qty }; });
+      const couponState = checkoutCouponState();
       const data = await API.orders.create({
         items: items,
         name: payload.name,
         phone: payload.phone,
-        address: payload.address
+        address: payload.address,
+        coupon: couponState.applied ? couponState.code : undefined
       });
       const payment = (data && data.payment) || { mode: 'offline' };
       const order = (data && data.order) || {};
@@ -4235,6 +4319,8 @@ function renderProductPage() {
 
   // Expose renderer
   window.renderCheckoutPage = renderCheckoutPage;
+  window.applyCoupon         = applyCoupon;
+  window.removeCoupon        = removeCoupon;
 })();
 
 //═════════════════════════════════════════════════════════════════════════════

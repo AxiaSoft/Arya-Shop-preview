@@ -153,6 +153,9 @@
 
       orders: function (query) { return request('admin.orders.list', { query: query }); },
       tickets: function (query) { return request('admin.tickets.list', { query: query }); },
+      coupons: function () { return request('admin.coupons.list'); },
+      saveCoupon: function (payload) { return request('admin.coupons.save', { method: 'POST', body: payload }); },
+      deleteCoupon: function (id) { return request('admin.coupons.delete', { method: 'POST', body: { id: id } }); },
       replyTicket: function (id, message) { return request('admin.tickets.reply', { method: 'POST', body: { id: id, message: message } }); },
       setTicketStatus: function (id, status) { return request('admin.tickets.status', { method: 'POST', body: { id: id, status: status } }); },
       bootstrap: function () { return API.adminBootstrap(); },
@@ -245,6 +248,11 @@
         throw failure.reason;
       }
       return out;
+    },
+
+    /** Coupon preview; the cart is sent as ids + quantities so the server owns the price. */
+    checkCoupon: function (code, items) {
+      return request('coupons.check', { method: 'POST', body: { code: code, items: items } });
     },
 
     /** Loads the signed-in user's support tickets into state.tickets. */
