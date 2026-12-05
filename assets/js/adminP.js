@@ -570,6 +570,7 @@ function renderAdminPanel() {
     { id: 'support', icon: '💬', label: 'پشتیبانی' },
     { id: 'sms', icon: '📱', label: 'پنل پیامک' },
     { id: 'email', icon: '✉️', label: 'پنل ایمیل' },
+    { id: 'settings', icon: '⚙️', label: 'تنظیمات فروشگاه' },
     { id: 'admins', icon: '🛡️', label: 'کاربران مدیر' }
   ];
 
@@ -615,6 +616,11 @@ function renderAdminPanel() {
                       ? `<span class="absolute -top-1 -right-1 bg-amber-500 text-slate-900 text-[10px] font-bold px-1.5 py-0.5 rounded-full">
                           ${openTicketsCount}
                          </span>`
+                      : ''
+                  }
+                  ${
+                    tab.id === 'settings' && settingsMissing().length > 0
+                      ? `<span class="absolute -top-1 -right-1 bg-amber-500 text-slate-900 text-[10px] font-bold px-1.5 py-0.5 rounded-full" title="اطلاعات حقوقی ناقص است">${smsNum(settingsMissing().length)}</span>`
                       : ''
                   }
                   ${
@@ -667,6 +673,7 @@ function renderAdminPanel() {
         ${state.adminTab === 'support' ? renderAdminSupportSafe() : ''}
         ${state.adminTab === 'sms' ? renderAdminSmsSafe() : ''}
         ${state.adminTab === 'email' ? renderAdminEmailSafe() : ''}
+        ${state.adminTab === 'settings' ? renderAdminSettingsSafe() : ''}
         ${state.adminTab === 'admins' ? (typeof renderAdminUsersManagement === 'function' ? renderAdminUsersManagement() : '') : ''}
       </main>
 
@@ -2295,6 +2302,260 @@ function renderAdminSmsSafe() {
     </div>
   `;
 }
+
+// ── Shop settings: identity, contact and legal information ─────────────────
+// These are the values the footer, the contact page and the legal pages show.
+// Until the owner fills them in, the storefront keeps its built-in placeholders
+// and the legal pages keep their "sample content" warning — which is the
+// honest state, not a bug to hide.
+
+const SETTINGS_FIELD_LABELS = {
+  legal_name: 'نام رسمی فروشگاه/شرکت',
+  email: 'ایمیل',
+  phone: 'تلفن',
+  address: 'نشانی'
+};
+
+function adminSettingsForm(settings) {
+  const s = settings || {};
+  return {
+    storeName: s.storeName || '',
+    legalName: s.legalName || '',
+    nationalId: s.nationalId || '',
+    email: s.email || '',
+    phone: s.phone || '',
+    address: s.address || '',
+    workingHours: s.workingHours || '',
+    returnWindowDays: safeNumber(s.returnWindowDays, 7),
+    instagram: s.instagram || '',
+    telegram: s.telegram || '',
+    whatsapp: s.whatsapp || '',
+    enamadUrl: s.enamadUrl || '',
+    samandehiUrl: s.samandehiUrl || ''
+  };
+}
+
+function settingsEnsureForm() {
+  if (!state.adminSettingsForm) {
+    state.adminSettingsForm = adminSettingsForm(state.adminSettings);
+  }
+  return state.adminSettingsForm;
+}
+
+function settingsSetField(key, value) {
+  settingsEnsureForm()[key] = value;
+}
+
+function settingsMissing() {
+  const s = state.adminSettings || {};
+  return Array.isArray(s.missing) ? s.missing : [];
+}
+
+async function loadAdminSettings() {
+  if (!window.API || !API.admin || typeof API.admin.settings !== 'function') return;
+  state.adminSettingsLoading = true;
+  render();
+  try {
+    const data = await API.admin.settings();
+    if (data && data.settings) {
+      state.adminSettings = data.settings;
+      state.adminSettingsForm = adminSettingsForm(data.settings);
+      state._adminSettingsLoaded = true;
+    }
+  } catch (err) {
+    toast(err.message || 'دریافت تنظیمات فروشگاه ناموفق بود', 'error');
+  }
+  state.adminSettingsLoading = false;
+  render();
+}
+
+async function settingsSave() {
+  if (!window.API || !API.admin || state.adminSettingsSaving) return;
+  const form = settingsEnsureForm();
+
+  const days = Number(form.returnWindowDays);
+  if (!Number.isFinite(days) || days < 0 || days > 90) return toast('مهلت مرجوعی باید بین ۰ تا ۹۰ روز باشد', 'error');
+  if (String(form.email || '').trim() !== '' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(form.email).trim())) {
+    return toast('نشانی ایمیل معتبر نیست', 'error');
+  }
+  if (String(form.nationalId || '').trim() !== '' && !/^\d{10}$/.test(String(form.nationalId).trim())) {
+    return toast('شناسهٔ ملی باید دقیقاً ۱۰ رقم باشد', 'error');
+  }
+
+  state.adminSettingsSaving = true;
+  render();
+  try {
+    const data = await API.admin.saveSettings({
+      store_name: String(form.storeName || ''),
+      legal_name: String(form.legalName || ''),
+      national_id: String(form.nationalId || ''),
+      email: String(form.email || ''),
+      phone: String(form.phone || ''),
+      address: String(form.address || ''),
+      working_hours: String(form.workingHours || ''),
+      return_window_days: Math.round(days),
+      instagram: String(form.instagram || ''),
+      telegram: String(form.telegram || ''),
+      whatsapp: String(form.whatsapp || ''),
+      enamad_url: String(form.enamadUrl || ''),
+      samandehi_url: String(form.samandehiUrl || '')
+    });
+    if (data && data.settings) {
+      state.adminSettings = data.settings;
+      state.adminSettingsForm = adminSettingsForm(data.settings);
+      state._adminSettingsLoaded = true;
+      // The storefront applies these on its next load; mirror them here too so
+      // the panel's own footer/legal preview is not stale.
+      if (typeof applySiteSettings === 'function') applySiteSettings(data.settings);
+    }
+    toast('تنظیمات فروشگاه ذخیره شد');
+  } catch (err) {
+    toast(err.message || 'ذخیرهٔ تنظیمات فروشگاه ناموفق بود', 'error');
+  }
+  state.adminSettingsSaving = false;
+  render();
+}
+
+function renderAdminSettingsSafe() {
+  if (!state._adminSettingsLoaded) {
+    state._adminSettingsLoaded = true;
+    loadAdminSettings();
+  }
+
+  const form = settingsEnsureForm();
+  const loaded = state.adminSettings || {};
+  const missing = settingsMissing();
+  const complete = missing.length === 0 && state._adminSettingsLoaded;
+  const updatedAt = loaded.updatedAt ? String(loaded.updatedAt).slice(0, 10) : '';
+
+  const field = (label, id, hint, control) => `
+    <div>
+      <label for="${id}" class="block text-xs text-white/70 mb-1">${label}</label>
+      ${control}
+      ${hint ? `<p class="text-[11px] text-white/45 mt-1 leading-5">${hint}</p>` : ''}
+    </div>
+  `;
+
+  return `
+    <div class="flex items-start justify-between mb-6 flex-wrap gap-3">
+      <div>
+        <h1 class="text-2xl font-black flex items-center gap-2">⚙️ تنظیمات فروشگاه</h1>
+        <p class="text-xs text-white/55 mt-2 leading-6 max-w-2xl">
+          نام، تلفن، ایمیل و نشانی همین‌جا تعیین می‌شود و در فوتر، صفحهٔ تماس و صفحه‌های حقوقی سایت نمایش داده می‌شود.
+          تا وقتی این اطلاعات کامل نشود، سایت وضعیت «محتوای نمونه» را نشان می‌دهد.
+        </p>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="px-3 py-1.5 rounded-full text-xs font-bold ${complete ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}">
+          ${complete ? 'اطلاعات کامل است' : `${smsNum(missing.length)} مورد ناقص`}
+        </span>
+        <button type="button" onclick="loadAdminSettings()" class="btn-ghost px-4 py-2.5 rounded-xl text-sm">🔄 بروزرسانی</button>
+      </div>
+    </div>
+
+    ${loaded.needsSetup ? `
+      <div class="mb-4 rounded-2xl bg-amber-500/10 border border-amber-500/25 p-4 text-sm text-amber-200 leading-6">
+        جدول تنظیمات هنوز ساخته نشده است. یک‌بار <span dir="ltr" class="font-mono">install.php</span> را اجرا کنید.
+      </div>
+    ` : ''}
+
+    ${!complete && !loaded.needsSetup ? `
+      <div class="mb-4 rounded-2xl bg-amber-500/10 border border-amber-500/25 p-4 text-sm text-amber-200 leading-6">
+        برای اینکه سایت «محتوای نمونه» نشان ندهد، این موارد لازم است:
+        ${missing.map(key => `<span class="inline-block bg-white/10 rounded-full px-2 py-0.5 mx-1 text-xs">${escapeHtml(SETTINGS_FIELD_LABELS[key] || key)}</span>`).join('')}
+      </div>
+    ` : ''}
+    ${complete ? `
+      <div class="mb-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 p-4 text-sm text-emerald-200 leading-6">
+        ✅ اطلاعات حقوقی کامل است. صفحه‌های قوانین، حریم خصوصی، بازگشت کالا و تماس با ما همین اطلاعات را نشان می‌دهند.
+        ${updatedAt ? `آخرین ذخیره: <span dir="ltr" class="font-mono">${escapeHtml(updatedAt)}</span>` : ''}
+      </div>
+    ` : ''}
+
+    <div class="glass rounded-2xl p-5 mb-5" id="settings-identity">
+      <h2 class="font-bold mb-4">هویت فروشگاه</h2>
+      <div class="grid md:grid-cols-2 gap-4">
+        ${field('نام نمایشی فروشگاه', 'set-store-name', 'در هدر، فوتر و عنوان صفحه‌ها استفاده می‌شود.', `
+          <input id="set-store-name" class="input-style w-full" value="${escapeHtml(form.storeName)}"
+            placeholder="آریا شاپ" oninput="settingsSetField('storeName', this.value)">
+        `)}
+        ${field('نام رسمی / حقوقی', 'set-legal-name', 'همان نامی که در اینماد و فاکتور می‌آید.', `
+          <input id="set-legal-name" class="input-style w-full" value="${escapeHtml(form.legalName)}"
+            placeholder="شرکت …" oninput="settingsSetField('legalName', this.value)">
+        `)}
+        ${field('شناسهٔ ملی / کد اقتصادی', 'set-national-id', '۱۰ رقم، اختیاری.', `
+          <input id="set-national-id" class="input-style w-full text-left" dir="ltr" inputmode="numeric" maxlength="10"
+            value="${escapeHtml(form.nationalId)}" placeholder="1234567890" oninput="settingsSetField('nationalId', this.value)">
+        `)}
+        ${field('مهلت بازگشت کالا (روز)', 'set-return-days', 'در صفحهٔ «بازگشت کالا» و قوانین استفاده می‌شود.', `
+          <input id="set-return-days" type="number" min="0" max="90" class="input-style w-full text-left" dir="ltr"
+            value="${escapeHtml(String(form.returnWindowDays))}" oninput="settingsSetField('returnWindowDays', this.value)">
+        `)}
+      </div>
+    </div>
+
+    <div class="glass rounded-2xl p-5 mb-5" id="settings-contact">
+      <h2 class="font-bold mb-4">راه‌های تماس</h2>
+      <div class="grid md:grid-cols-2 gap-4">
+        ${field('تلفن', 'set-phone', 'می‌توانید چند شماره را با کاما جدا کنید.', `
+          <input id="set-phone" class="input-style w-full text-left" dir="ltr" value="${escapeHtml(form.phone)}"
+            placeholder="021-12345678، 0912…" oninput="settingsSetField('phone', this.value)">
+        `)}
+        ${field('ایمیل', 'set-email', '', `
+          <input id="set-email" type="email" class="input-style w-full text-left" dir="ltr" value="${escapeHtml(form.email)}"
+            placeholder="info@example.com" oninput="settingsSetField('email', this.value)">
+        `)}
+        ${field('نشانی', 'set-address', 'نشانی دفتر یا انبار، همان‌طور که باید در سایت منتشر شود.', `
+          <textarea id="set-address" rows="2" class="input-style w-full resize-none" placeholder="استان، شهر، خیابان، پلاک"
+            oninput="settingsSetField('address', this.value)">${escapeHtml(form.address)}</textarea>
+        `)}
+        ${field('ساعات پاسخگویی', 'set-hours', '', `
+          <input id="set-hours" class="input-style w-full" value="${escapeHtml(form.workingHours)}"
+            placeholder="شنبه تا پنجشنبه، ۹ تا ۱۸" oninput="settingsSetField('workingHours', this.value)">
+        `)}
+      </div>
+    </div>
+
+    <div class="glass rounded-2xl p-5 mb-5" id="settings-social">
+      <h2 class="font-bold mb-4">شبکه‌های اجتماعی و نمادها</h2>
+      <p class="text-[11px] text-white/45 mb-4 leading-5">آدرس‌ها باید با http یا https شروع شوند؛ خالی یعنی آیکون آن شبکه در فوتر نمایش داده نشود.</p>
+      <div class="grid md:grid-cols-2 gap-4">
+        ${field('اینستاگرام', 'set-instagram', '', `
+          <input id="set-instagram" class="input-style w-full text-left" dir="ltr" value="${escapeHtml(form.instagram)}"
+            placeholder="https://instagram.com/…" oninput="settingsSetField('instagram', this.value)">
+        `)}
+        ${field('تلگرام', 'set-telegram', '', `
+          <input id="set-telegram" class="input-style w-full text-left" dir="ltr" value="${escapeHtml(form.telegram)}"
+            placeholder="https://t.me/…" oninput="settingsSetField('telegram', this.value)">
+        `)}
+        ${field('واتس‌اپ', 'set-whatsapp', '', `
+          <input id="set-whatsapp" class="input-style w-full text-left" dir="ltr" value="${escapeHtml(form.whatsapp)}"
+            placeholder="https://wa.me/…" oninput="settingsSetField('whatsapp', this.value)">
+        `)}
+        ${field('لینک اینماد', 'set-enamad', 'پس از دریافت نماد، آدرس صفحهٔ اعتماد را بگذارید.', `
+          <input id="set-enamad" class="input-style w-full text-left" dir="ltr" value="${escapeHtml(form.enamadUrl)}"
+            placeholder="https://trustseal.enamad.ir/…" oninput="settingsSetField('enamadUrl', this.value)">
+        `)}
+        ${field('لینک ساماندهی', 'set-samandehi', '', `
+          <input id="set-samandehi" class="input-style w-full text-left" dir="ltr" value="${escapeHtml(form.samandehiUrl)}"
+            placeholder="https://samandehi.ir/…" oninput="settingsSetField('samandehiUrl', this.value)">
+        `)}
+      </div>
+    </div>
+
+    <div class="flex items-center gap-3 flex-wrap">
+      <button type="button" id="settings-save" onclick="settingsSave()" class="btn-primary px-5 py-2.5 rounded-xl text-sm font-bold"
+        ${state.adminSettingsSaving ? 'disabled' : ''}>
+        ${state.adminSettingsSaving ? 'در حال ذخیره…' : 'ذخیرهٔ تنظیمات'}
+      </button>
+      <button type="button" onclick="window.open('index.html', '_blank')" class="btn-ghost px-4 py-2.5 rounded-xl text-sm">
+        👁 دیدن سایت با این اطلاعات
+      </button>
+      <span class="text-[11px] text-white/40">تغییرات بعد از باز شدن دوبارهٔ سایت اعمال می‌شود.</span>
+    </div>
+  `;
+}
+
 
 // ── E-mail panel: SMTP account, per-event switches and delivery log ────────
 // The SMS tab is about money; this one is about deliverability. The shop's own

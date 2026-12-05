@@ -969,16 +969,19 @@ includes/coupons.php        discount codes: validation, atomic use, admin CRUD
 includes/sms.php            SMS panel: providers, encrypted key, per-event switches, budget, log
 includes/mailer.php          e-mail panel: SMTP, per-event switches, delivery log
 includes/secret.php          secrets at rest (sodium / AES-GCM / HMAC keystream)
+includes/settings.php        shop identity/contact/legal settings + public payload
 includes/compat.php         mbstring polyfills
 schema/001_init.sql         14 tables, FKs, indexes
 schema/002_coupons.sql      discounts + per-order code columns
 schema/003_sms.sql          sms_settings (single row) + sms_log
 schema/004_email.sql        email_settings (single row) + email_log
+schema/005_settings.sql     site_settings (single row: identity, contact, socials)
 assets/js/api_client.js     fetch wrapper: CSRF, retry, typed errors
 bin/hash-password.php       CLI-only hash helper
 tests/php/tickets_test.php  tickets service tests (in-memory Db double, no MySQL)
 tests/php/sms_test.php      SMS panel: guards, cost model, budget, key storage (no MySQL, no network)
 tests/php/mailer_test.php   e-mail panel: guards, SMTP flow via a seam, log (no MySQL, no network)
+tests/php/settings_test.php shop settings: validation, completeness, public payload
 deploy/*.conf.example       Apache / Nginx hardening
 .htaccess  .gitignore
 tests/php/security_test.php 32 assertions (no DB required)
@@ -1829,3 +1832,97 @@ host/port, send the test message, and check the log row says `sent`; for Gmail u
 ### ۲۳.۵ اجرانشده
 
 گفت‌وگوی واقعی SMTP (دست‌دادن STARTTLS و AUTH LOGIN) فقط از طریق نقطهٔ تعویض آزموده شد؛ در این محیط سرور ایمیل و پورت خروجی ۵۸۷ وجود ندارد. پیش از راه‌اندازی: میزبان و پورت واقعی را بگذارید، پیام آزمایشی بفرستید و ببینید ردیف لاگ «ارسال شد» است؛ برای Gmail از «رمز برنامه» استفاده کنید (حساب‌های دارای تأیید دومرحله‌ای رمز معمولی را رد می‌کنند) و `tls` با پورت ۵۸۷ را نگه دارید.
+
+---
+
+## 23. Shop settings — the legal/contact data moved out of the JavaScript file
+
+§16 left the legal pages carrying `TODO` values and a yellow "sample content" banner, and the footer
+was worse: it displayed a made-up phone number (`۰۲۱-۱۲۳۴۵۶۸`), a made-up e-mail
+(`info@premium-shop.ir`) and «تهران، ایران» as the address. Those strings were hard-coded in
+`components.js`, in a different place from `legalInfo` in `configuration.js`, so keeping them in
+sync was already impossible.
+
+Iranian e-commerce rules (and the e-namad badge) expect the seller's identity, a reachable phone and
+e-mail, a physical address and a stated return policy on the site itself. A placeholder is not a
+neutral default there: it is a wrong statement.
+
+### 23.1 What was built
+
+- `schema/005_settings.sql` — one `site_settings` row: display name, legal name, national id,
+  e-mail, phone, address, working hours, return window (days), Instagram/Telegram/WhatsApp and the
+  e-namad / samandehi links.
+- `includes/settings.php` — `SiteSettings`: defaults, `presentPublic()` for the storefront,
+  `presentAdmin()` (adds `missing`, `complete`, `needsSetup`), validation and save + audit.
+- `api.php` — `site.settings` (public, no auth: it is what the footer needs), `admin.settings.get`,
+  `admin.settings.save`.
+- Storefront — `applySiteSettings()` in `configuration.js` merges only **real** values into
+  `legalInfo`, `socialLinks` and the store name; `api_client.bootstrapStorefront()` calls
+  `site.settings` once on load. Empty values never overwrite the placeholders, so an unfilled panel
+  cannot make the shop look more finished than it is.
+- Footer and contact page — both now read from the same `legalInfo` and print «در حال تکمیل» for
+  anything still missing, instead of a fake number. The "sample content" banner on the legal pages
+  disappears on its own as soon as the four legal fields are filled.
+- Admin panel — «⚙️ تنظیمات فروشگاه» tab: identity, contact, return window, socials, badge links,
+  a completeness counter («۴ مورد ناقص» / «اطلاعات کامل است»), the list of what is missing, and an
+  amber sidebar badge with the number of missing fields.
+- Validation is server-side: e-mail format, phone characters, national id exactly 10 digits
+  (separators stripped **before** the length check — `123-456-7890` is accepted, `123` is not),
+  every social/badge URL must start with http(s), and the return window is clamped to 0–90.
+
+### 23.2 Verification
+
+`tests/php/settings_test.php` — 29 checks, 0 failures: defaults, the four "legally required" fields,
+403 for customers, each validation rule, saving real data, partial updates that leave other fields
+alone, clearing a field making it missing again, national-id normalisation, 120-character cap, and
+that the public payload carries no admin-only keys.
+
+`/tmp/audit/settings_admin.mjs` (jsdom) — 19 checks green, 0 console errors: the tab, the "4 missing"
+counter and badge, prefilled values, an invalid e-mail blocked before any request, the save payload,
+and the switch to the complete state.
+
+`/tmp/audit/settings_site.mjs` (jsdom, storefront) — 16 checks green: with real settings the footer
+shows the real phone/e-mail/address (and no longer the sample number), `/terms` loses the warning and
+names the company, `/returns` uses the panel's window (14 days), `/contact` shows e-mail, address and
+hours, and the Instagram link is wired. With an empty panel the warning stays and the footer says
+«در حال تکمیل» — the honest state is still the default.
+
+All previous suites stay green: fourteen jsdom harnesses, `check-markup`, `php -l` on 28 files,
+security 36, tickets 35, coupons 46, SMS 63, e-mail 53. Tailwind rebuilt: 13 447 B gz.
+
+### 23.3 What the owner has to do
+
+Open «⚙️ تنظیمات فروشگاه» and fill the four starred fields (legal name, e-mail, phone, address);
+the rest (national id, hours, socials, e-namad link, return window) is optional but improves the
+pages. Until then the storefront keeps saying the content is a sample — by design.
+
+---
+
+## ۲۴. گزارش فارسی — تنظیمات فروشگاه و پایان داده‌های نمونه
+
+### ۲۴.۱ مشکل چه بود
+
+در بند ۱۶ صفحه‌های حقوقی با مقادیر `TODO` و هشدار «محتوای نمونه» ماندند و فوتر بدتر بود: یک شمارهٔ تلفن ساختگی (`۰۲۱-۱۲۳۴۵۶۸`)، ایمیل ساختگی (`info@premium-shop.ir`) و «تهران، ایران» به‌عنوان نشانی. این مقادیر در `components.js` هاردکد بودند، جدا از `legalInfo` در `configuration.js` — یعنی هم‌خوان نگه‌داشتنشان از قبل ناممکن بود.
+
+در قواعد تجارت الکترونیک ایران (و اینماد) هویت فروشنده، تلفن و ایمیل در دسترس، نشانی فیزیکی و شرایط بازگشت باید روی خود سایت باشد. مقدار نمونه در این جایگاه «پیش‌فرض بی‌خطر» نیست؛ یک ادعای نادرست است.
+
+### ۲۴.۲ چه ساخته شد
+
+- جدول `site_settings` در `schema/005_settings.sql`: نام نمایشی، نام رسمی، شناسهٔ ملی، ایمیل، تلفن، نشانی، ساعات پاسخگویی، مهلت مرجوعی و لینک‌های اینستاگرام/تلگرام/واتس‌اپ و اینماد/ساماندهی.
+- `includes/settings.php`: کلاس `SiteSettings` با مقادیر پیش‌فرض، خروجی عمومی برای سایت، خروجی مدیریتی (همراه «چه چیزی ناقص است»)، اعتبارسنجی و ذخیره با ممیزی.
+- سه مسیر `site.settings` (عمومی، بدون ورود — همان چیزی که فوتر لازم دارد)، `admin.settings.get` و `admin.settings.save`.
+- سمت سایت: `applySiteSettings()` فقط مقادیر **واقعی** را در `legalInfo`، `socialLinks` و نام فروشگاه می‌گذارد و `bootstrapStorefront()` یک‌بار `site.settings` را می‌خواند. مقدار خالی هرگز جای نمونه را نمی‌گیرد، تا پنلِ نیمه‌پر باعث نشود سایت کامل‌تر از واقعیت به نظر برسد.
+- فوتر و صفحهٔ تماس حالا از همان `legalInfo` می‌خوانند و برای هر چیزی که هنوز پر نشده «در حال تکمیل» نشان می‌دهند، نه شمارهٔ ساختگی. هشدار «محتوای نمونه» در صفحه‌های حقوقی به‌محض پر شدن چهار فیلد اصلی خودش محو می‌شود.
+- پنل ادمین: تب «⚙️ تنظیمات فروشگاه» با بخش‌های هویت، تماس، مهلت مرجوعی، شبکه‌های اجتماعی و نمادها، شمارندهٔ کامل‌بودن («۴ مورد ناقص» / «اطلاعات کامل است»)، فهرست موارد ناقص و نشان کهربایی در منو با تعداد این موارد.
+- اعتبارسنجی سمت سرور: قالب ایمیل، کاراکترهای تلفن، شناسهٔ ملی دقیقاً ۱۰ رقم (جداکننده‌ها **قبل** از شمارش حذف می‌شوند؛ `123-456-7890` پذیرفته و `123` رد می‌شود)، آدرس شبکه‌های اجتماعی و نمادها فقط http/https، و مهلت مرجوعی بین ۰ تا ۹۰ روز.
+
+### ۲۴.۳ آزمون
+
+- `tests/php/settings_test.php`: ۲۹ بررسی، صفر خطا — پیش‌فرض‌ها، چهار فیلد «لازم»، خطای ۴۰۳ برای مشتری، همهٔ قواعد اعتبارسنجی، ذخیرهٔ داده واقعی، به‌روزرسانی تک‌فیلدی بدون دست‌زدن به بقیه، خالی‌کردن یک فیلد و ناقص شدن دوباره، نرمال‌سازی شناسهٔ ملی، سقف ۱۲۰ کاراکتر و اینکه خروجی عمومی کلیدهای مدیریتی را لو نمی‌دهد.
+- `settings_admin.mjs` در jsdom: ۱۹ بررسی سبز و صفر خطای کنسول — تب، شمارنده و نشان «۴ مورد»، مقادیر پیش‌پر، جلوگیری از ذخیره با ایمیل نامعتبر پیش از هر درخواستی، محتوای درخواست ذخیره و تغییر وضعیت به «کامل».
+- `settings_site.mjs` در jsdom: ۱۶ بررسی سبز — با دادهٔ واقعی، فوتر تلفن/ایمیل/نشانی واقعی را نشان می‌دهد (و دیگر شمارهٔ نمونه نیست)، `/terms` هشدار را از دست می‌دهد و نام شرکت را می‌آورد، `/returns` مهلت ۱۴ روزهٔ پنل را استفاده می‌کند، `/contact` ایمیل و نشانی و ساعات را نشان می‌دهد و لینک اینستاگرام وصل است. با پنل خالی، هشدار می‌ماند و فوتر «در حال تکمیل» می‌گوید — یعنی حالت صادقانه همچنان پیش‌فرض است.
+- بقیه سبز ماندند: چهارده مجموعهٔ jsdom، `check-markup`، `php -l` روی ۲۸ فایل، امنیت ۳۶، تیکت ۳۵، تخفیف ۴۶، پیامک ۶۳، ایمیل ۵۳. CSS: ۱۳٬۴۴۷ بایت gzip.
+
+### ۲۴.۴ کاری که با شماست
+
+تب «⚙️ تنظیمات فروشگاه» را باز کنید و چهار فیلد اصلی را پر کنید: نام رسمی، ایمیل، تلفن و نشانی. بقیه (شناسهٔ ملی، ساعات کاری، شبکه‌های اجتماعی، لینک اینماد و مهلت مرجوعی) اختیاری است ولی صفحه‌ها را کامل‌تر می‌کند. تا آن موقع سایت همان «محتوای نمونه» را نشان می‌دهد — این عمدی است.

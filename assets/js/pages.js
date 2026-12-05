@@ -833,12 +833,21 @@ function renderLegalPage(kind) {
 
   const page = sections[kind] || sections.about;
 
+  // Real values come from the admin "تنظیمات فروشگاه" tab; anything still a
+  // TODO is shown as "در حال تکمیل" rather than as a fake phone number.
+  const show = (key, fallback = 'در حال تکمیل') => {
+    const value = info[key];
+    if (value === null || value === undefined) return fallback;
+    const text = String(value).trim();
+    return text === '' || text.startsWith('TODO') ? fallback : text;
+  };
+
   const contactRows = kind === 'contact' ? `
     <ul class="space-y-4 text-sm">
-      <li class="flex items-start gap-3"><span class="text-lg">✉️</span><div><div class="text-white/50 text-xs mb-1">ایمیل</div><div dir="ltr" class="font-mono">${utils.escapeHtml(info.email || '')}</div></div></li>
-      <li class="flex items-start gap-3"><span class="text-lg">☎️</span><div><div class="text-white/50 text-xs mb-1">تلفن</div><div dir="ltr" class="font-mono">${utils.escapeHtml(info.phone || '')}</div></div></li>
-      <li class="flex items-start gap-3"><span class="text-lg">📍</span><div><div class="text-white/50 text-xs mb-1">نشانی</div><div>${utils.escapeHtml(info.address || '')}</div></div></li>
-      <li class="flex items-start gap-3"><span class="text-lg">🕘</span><div><div class="text-white/50 text-xs mb-1">ساعات پاسخگویی</div><div>${utils.escapeHtml(info.workingHours || '')}</div></div></li>
+      <li class="flex items-start gap-3"><span class="text-lg">✉️</span><div><div class="text-white/50 text-xs mb-1">ایمیل</div><div dir="ltr" class="font-mono">${utils.escapeHtml(show('email'))}</div></div></li>
+      <li class="flex items-start gap-3"><span class="text-lg">☎️</span><div><div class="text-white/50 text-xs mb-1">تلفن</div><div dir="ltr" class="font-mono">${utils.escapeHtml(show('phone'))}</div></div></li>
+      <li class="flex items-start gap-3"><span class="text-lg">📍</span><div><div class="text-white/50 text-xs mb-1">نشانی</div><div>${utils.escapeHtml(show('address'))}</div></div></li>
+      <li class="flex items-start gap-3"><span class="text-lg">🕘</span><div><div class="text-white/50 text-xs mb-1">ساعات پاسخگویی</div><div>${utils.escapeHtml(show('workingHours'))}</div></div></li>
     </ul>
     <div class="mt-6">
       <button type="button" onclick="goTo('profile'); state.profileTab='tickets'; render();"
@@ -875,7 +884,7 @@ function renderLegalPage(kind) {
       </div>
 
       <p class="text-xs text-white/60 mt-10">
-        آخرین به‌روزرسانی: ${utils.escapeHtml(info.updatedAt || '')} · ${utils.escapeHtml(info.company || '')}
+        آخرین به‌روزرسانی: ${utils.escapeHtml(show('updatedAt'))} · ${utils.escapeHtml(show('company'))}
       </p>
     </main>
     ${typeof renderFooter === 'function' ? renderFooter() : ''}

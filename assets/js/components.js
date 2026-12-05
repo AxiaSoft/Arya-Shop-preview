@@ -403,6 +403,13 @@
   function renderFooter() {
     const currentYear = getShamsiYear();
 
+    // Contact details come from the shop settings panel; until the owner fills
+    // them in, the footer says so instead of showing a made-up phone number.
+    const info = (typeof legalInfo !== 'undefined' && legalInfo) ? legalInfo : {};
+    const display = (typeof legalValue === 'function')
+      ? legalValue
+      : (v, fallback) => (v && String(v).trim() !== '' && !String(v).startsWith('TODO') ? v : fallback);
+
     // اگر trustBadges تعریف نشده بود، یک آرایه خالی باشد
     const badges = Array.isArray(window.trustBadges) ? window.trustBadges : [];
 
@@ -469,11 +476,11 @@
             <!-- Contact -->
             <div>
               <h4 class="font-bold text-sm mb-5">ارتباط با ما</h4>
-              <ul class="space-y-3 text-white/60 text-sm">
-                <li class="flex items-center gap-2"><span aria-hidden="true">📞</span><span class="font-mono" dir="ltr">۰۲۱-۱۲۳۴۵۶۸</span></li>
-                <li class="flex items-center gap-2"><span aria-hidden="true">📧</span><span>info@premium-shop.ir</span></li>
-                <li class="flex items-center gap-2"><span aria-hidden="true">📍</span><span>تهران، ایران</span></li>
-                <li class="flex items-center gap-2"><span aria-hidden="true">⏰</span><span>شنبه تا پنج‌شنبه ۹-۱۸</span></li>
+              <ul class="space-y-3 text-white/60 text-sm footer-contact">
+                <li class="flex items-center gap-2"><span aria-hidden="true">📞</span><span class="font-mono" dir="ltr">${utils.escapeHtml(display(info.phone, 'در حال تکمیل'))}</span></li>
+                <li class="flex items-center gap-2"><span aria-hidden="true">📧</span><span dir="ltr">${utils.escapeHtml(display(info.email, 'در حال تکمیل'))}</span></li>
+                <li class="flex items-center gap-2"><span aria-hidden="true">📍</span><span>${utils.escapeHtml(display(info.address, 'در حال تکمیل'))}</span></li>
+                <li class="flex items-center gap-2"><span aria-hidden="true">⏰</span><span>${utils.escapeHtml(display(info.workingHours, 'در حال تکمیل'))}</span></li>
               </ul>
             </div>
           </div>

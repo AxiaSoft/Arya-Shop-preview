@@ -174,6 +174,9 @@
       testEmail: function (payload) { return request('admin.email.test', { method: 'POST', body: payload }); },
       emailLog: function (limit) { return request('admin.email.log', { query: { limit: limit } }); },
 
+      settings: function () { return request('admin.settings.get'); },
+      saveSettings: function (payload) { return request('admin.settings.save', { method: 'POST', body: payload }); },
+
       admins: function () { return request('admin.admins'); },
       createAdmin: function (payload) { return request('admin.admins.create', { method: 'POST', body: payload }); },
       updateAdmin: function (payload) { return request('admin.admins.update', { method: 'POST', body: payload }); },
@@ -204,6 +207,20 @@
       }
 
       if (!result.online) return result;
+
+      // Shop identity and contact details are owned by the admin panel now.
+      // Until they are filled in the front-end keeps its placeholders, so this
+      // never makes the shop look more finished than it is.
+      try {
+        const site = await request('site.settings');
+        if (site && site.settings && typeof applySiteSettings === 'function') {
+          applySiteSettings(site.settings);
+          if (typeof state !== 'undefined' && state) state.siteSettings = site.settings;
+        }
+      } catch (e) {
+        if (e && e.code === 'NOT_INSTALLED') throw e;
+        console.warn('[API] shop settings unavailable:', e.message);
+      }
 
       try {
         // PAGE_SIZE products at a time: the API caps a page at 50, so asking for
@@ -237,7 +254,8 @@
 
       const results = await Promise.allSettled([
         request('admin.sms.get'),
-        request('admin.email.get')
+        request('admin.email.get'),
+        request('admin.settings.get')
       ]);
 
       if (results[0].status === 'fulfilled' && results[0].value) {
@@ -255,6 +273,10 @@
           log: Array.isArray(results[1].value.log) ? results[1].value.log : []
         };
         out.email = state.adminEmail;
+      }
+      if (results[2].status === 'fulfilled' && results[2].value && results[2].value.settings) {
+        state.adminSettings = results[2].value.settings;
+        out.settings = state.adminSettings;
       }
 
       return out;
