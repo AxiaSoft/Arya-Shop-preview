@@ -766,6 +766,7 @@ function renderAdminPanel() {
     { id: 'shop', icon: 'truck', label: 'تنظیمات ارسال' },
     { id: 'identity', icon: 'info', label: 'اطلاعات و تماس' },
     { id: 'email', icon: 'mail', label: 'ایمیل' },
+    { id: 'sms', icon: 'send', label: 'پیامک' },
     { id: 'blog', icon: 'list', label: 'بلاگ' },
     { id: 'coupons', icon: 'tag', label: 'کد تخفیف' },
     { id: 'home', icon: 'home', label: 'صفحه اصلی' },
@@ -869,6 +870,7 @@ function renderAdminPanel() {
         ${state.adminTab === 'shop' ? renderAdminShopSettings() : ''}
         ${state.adminTab === 'identity' ? renderAdminSiteInfoSafe() : ''}
         ${state.adminTab === 'email' ? renderAdminEmailSafe() : ''}
+        ${state.adminTab === 'sms' ? renderAdminSmsSafe() : ''}
         ${state.adminTab === 'coupons' ? renderAdminCoupons() : ''}
         ${state.adminTab === 'home' ? renderAdminHomeEditor() : ''}
         ${state.adminTab === 'blog' ? (typeof renderAdminBlogTab === 'function' ? renderAdminBlogTab() : '') : ''}
@@ -1562,6 +1564,207 @@ function aryAdminEmailTest() {
   }).catch(() => toast('ارتباط با سرور برقرار نشد', 'error'));
 }
 window.aryAdminEmailTest = aryAdminEmailTest;
+
+
+/* ========== پنل پیامک: سرویس، هزینه/بخش، سقف بودجه، گزارش ========== */
+
+const SMS_EVENT_LABELS = {
+  otp_admin: 'کد ورود مدیر',
+  otp_user: 'کد تأیید مشتری',
+  password_reset: 'بازیابی رمز عبور',
+  order_status: 'وضعیت سفارش',
+  ticket_reply: 'پاسخ تیکت پشتیبانی',
+  test: 'پیام آزمایشی'
+};
+
+function aryAdminSmsState() { return (window.state && state.adminSms) ? state.adminSms : null; }
+
+function aryAdminSmsLoad(force) {
+  if (!window.AryaServer || typeof AryaServer.call !== 'function') return Promise.resolve(null);
+  if (!force && aryAdminSmsState()) return Promise.resolve(aryAdminSmsState());
+  state.adminSmsLoading = true;
+  return AryaServer.call('admin_sms_get').then(r => {
+    state.adminSmsLoading = false;
+    if (r && r.ok && r.data) { state.adminSms = r.data; render(); }
+    return state.adminSms || null;
+  }).catch(() => { state.adminSmsLoading = false; return null; });
+}
+window.aryAdminSmsLoad = aryAdminSmsLoad;
+
+function aryAdminSmsFaNum(n) {
+  const map = ['۰','۱','۲','۳','۴','۵','۶','۷','۸','۹'];
+  return String(n == null ? 0 : n).replace(/\d/g, d => map[+d]);
+}
+
+function renderAdminSms() {
+  const ai = (n, c) => (typeof aryIcon === 'function' ? aryIcon(n, c) : '');
+  const esc = (v) => (typeof escapeHtml === 'function' ? escapeHtml(String(v == null ? '' : v)) : String(v == null ? '' : v));
+  const s = aryAdminSmsState();
+  if (!s) {
+    if (!state.adminSmsLoading) setTimeout(function () { aryAdminSmsLoad(); }, 0);
+    return `<div class="animate-fade max-w-4xl"><h1 class="text-xl lg:text-2xl font-black mb-4">پیامک</h1>
+      <div class="glass rounded-2xl p-6 text-sm text-white/60">در حال خواندن تنظیمات از سرور…</div></div>`;
+  }
+  const stats = s.stats || {};
+  const log = Array.isArray(s.log) ? s.log : [];
+  const budget = Number(s.monthlyBudget) || 0;
+  const spent = Number(s.spent) || 0;
+  const pct = budget > 0 ? Math.min(100, Math.round((spent / budget) * 100)) : 0;
+  const budgetFull = budget > 0 && spent >= budget;
+  const statusChip = (st) => {
+    const map = { sent: 'bg-emerald-500/15 text-emerald-300', failed: 'bg-rose-500/15 text-rose-300', blocked: 'bg-amber-400/15 text-amber-200', queued: 'bg-sky-500/15 text-sky-200' };
+    const label = { sent: 'ارسال شد', failed: 'ناموفق', blocked: 'مسدود', queued: 'در صف' };
+    return `<span class="text-[10px] px-2 py-0.5 rounded-md ${map[st] || 'bg-white/10 text-white/60'}">${esc(label[st] || st)}</span>`;
+  };
+  const providerLabel = { outbox: 'outbox (فقط ثبت)', kavenegar: 'کاوه‌نگار', smsir: 'sms.ir', generic: 'سرویس عمومی (webhook)' };
+
+  return `
+    <div class="animate-fade max-w-4xl">
+      <div class="flex items-center justify-between gap-3 mb-4 flex-wrap">
+        <h1 class="text-xl lg:text-2xl font-black flex items-center gap-2.5">
+          <span class="inline-flex text-blue-300">${ai('send', 'w-6 h-6')}</span> پیامک
+        </h1>
+        <div class="flex items-center gap-2">
+          <button type="button" class="px-4 py-2.5 rounded-xl text-sm font-bold bg-white/10 hover:bg-white/15 transition" onclick="aryAdminSmsTest()">ارسال آزمایشی</button>
+          <button type="button" class="btn-primary px-5 py-2.5 rounded-xl text-sm font-bold inline-flex items-center gap-2" onclick="aryAdminSmsSave()">${ai('check', 'w-4 h-4')} ذخیره</button>
+        </div>
+      </div>
+
+      <div class="rounded-xl p-3.5 mb-4 text-xs leading-6 ${s.enabled && s.provider !== 'outbox' ? 'bg-emerald-500/10 text-emerald-200 border border-emerald-500/25' : 'bg-amber-400/10 text-amber-200 border border-amber-400/25'}">
+        ${s.enabled && s.provider !== 'outbox'
+          ? `ارسال فعال است — سرویس: ${esc(providerLabel[s.provider] || s.provider)}${s.sender ? ' · خط: ' + esc(s.sender) : ''}`
+          : 'ارسال پیامک خاموش است یا روی «outbox» است؛ هیچ پیامکی واقعاً ارسال نمی‌شود.'}
+        <div class="mt-1 text-white/50">آمار: ارسال‌شده ${esc(stats.sent || 0)} · ناموفق ${esc(stats.failed || 0)} · مسدود ${esc(stats.blocked || 0)} · در صف ${esc(stats.queued || 0)}</div>
+      </div>
+
+      <div class="glass rounded-2xl p-4 lg:p-5 mb-4 space-y-4">
+        <div class="flex flex-wrap items-center gap-5">
+          <label class="inline-flex items-center gap-2 text-sm cursor-pointer">
+            <input id="sms-enabled" type="checkbox" ${s.enabled ? 'checked' : ''} class="accent-blue-500 w-4 h-4"> فعال باشد
+          </label>
+          <div>
+            <label for="sms-provider" class="block text-[11px] text-white/55 mb-1.5">سرویس</label>
+            <select id="sms-provider" class="input-style text-sm">
+              ${['outbox','kavenegar','smsir','generic'].map(p => `<option value="${p}" ${s.provider === p ? 'selected' : ''}>${esc(providerLabel[p])}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="col-span-2"><label class="block text-[11px] text-white/55 mb-1.5">کلید API ${s.hasKey ? `— ذخیره‌شده: <span dir="ltr" class="text-white/40">${esc(s.keyPreview)}</span>` : '— ذخیره نشده'}</label>
+            <input id="sms-api-key" dir="ltr" class="input-style w-full text-sm" value="" autocomplete="off" placeholder="${s.hasKey ? 'برای تغییر، کلید تازه را بنویسید' : 'کلید سرویس'}">
+            ${s.hasKey ? `<label class="inline-flex items-center gap-2 text-[11px] text-white/45 mt-1.5 cursor-pointer"><input id="sms-clear-key" type="checkbox" class="accent-rose-500"> کلید ذخیره‌شده پاک شود</label>` : ''}
+          </div>
+          <div><label class="block text-[11px] text-white/55 mb-1.5">خط فرستنده</label><input id="sms-sender" dir="ltr" class="input-style w-full text-sm" value="${esc(s.sender)}" placeholder="1000...."></div>
+          <div><label class="block text-[11px] text-white/55 mb-1.5">هزینهٔ هر بخش (تومان)</label><input id="sms-price" type="number" min="0" max="100000" step="10" class="input-style w-full text-sm" value="${esc(s.pricePerSms)}"></div>
+          <div class="col-span-2"><label class="block text-[11px] text-white/55 mb-1.5">آدرس سرویس عمومی (فقط برای generic)</label><input id="sms-generic-url" dir="ltr" class="input-style w-full text-sm" value="${esc(s.genericUrl)}" placeholder="https://example.com/sms/send"></div>
+          <div><label class="block text-[11px] text-white/55 mb-1.5">سقف بودجهٔ ماهانه (تومان)</label><input id="sms-budget" type="number" min="0" max="100000000" step="10000" class="input-style w-full text-sm" value="${esc(s.monthlyBudget)}"></div>
+          <div><label class="block text-[11px] text-white/55 mb-1.5">کاراکتر هر بخش</label><input id="sms-chars" type="number" min="50" max="200" step="1" class="input-style w-full text-sm" value="${esc(s.charsPerSegment)}"></div>
+        </div>
+
+        ${budget > 0 ? `
+          <div>
+            <div class="flex items-center justify-between text-[11px] mb-1.5 ${budgetFull ? 'text-rose-300' : 'text-white/55'}">
+              <span>مصرف این ماه</span>
+              <span>${aryAdminSmsFaNum(spent)} از ${aryAdminSmsFaNum(budget)} تومان (${aryAdminSmsFaNum(pct)}٪)</span>
+            </div>
+            <div class="h-2 rounded-full bg-white/10 overflow-hidden">
+              <div class="h-full rounded-full ${budgetFull ? 'bg-rose-400' : 'bg-emerald-400'}" style="width:${pct}%"></div>
+            </div>
+            ${budgetFull ? '<p class="text-[11px] text-rose-300 mt-1.5">سقف بودجه تکمیل شده است؛ سرور ارسال را متوقف می‌کند تا بودجه را بالا ببرید.</p>' : ''}
+          </div>` : '<p class="text-[11px] text-white/40">سقف بودجه ۰ یعنی بی‌نهایت — تا وقتی عدد بگذارید، هیچ سقفی اعمال نمی‌شود.</p>'}
+
+        <div>
+          <p class="text-[11px] text-white/55 mb-2">چه پیامک‌هایی ارسال شوند؟</p>
+          <div class="flex flex-wrap gap-4">
+            ${Object.keys(SMS_EVENT_LABELS).map(k => `
+              <label class="inline-flex items-center gap-2 text-xs cursor-pointer">
+                <input data-sms-event="${k}" type="checkbox" ${(s.events || {})[k] !== false ? 'checked' : ''} class="accent-blue-500 w-4 h-4">${esc(SMS_EVENT_LABELS[k])}
+              </label>`).join('')}
+          </div>
+        </div>
+      </div>
+
+      <div class="glass rounded-2xl p-4 lg:p-5">
+        <h2 class="font-bold text-sm mb-3 text-white/80">آخرین ارسال‌ها</h2>
+        ${log.length === 0 ? '<p class="text-xs text-white/40">هنوز پیامکی ثبت نشده است.</p>' : `
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs">
+              <thead class="text-white/45"><tr><th class="text-right py-1.5">زمان</th><th class="text-right">رویداد</th><th class="text-right">شماره</th><th class="text-right">بخش/هزینه</th><th class="text-right">وضعیت</th></tr></thead>
+              <tbody>
+                ${log.map(r => `<tr class="border-t border-white/5">
+                  <td class="py-1.5 whitespace-nowrap" dir="ltr">${esc(String(r.createdAt || '').replace('T', ' ').slice(0, 16))}</td>
+                  <td>${esc(SMS_EVENT_LABELS[r.event] || r.event)}</td>
+                  <td dir="ltr">${esc(r.phone)}</td>
+                  <td>${aryAdminSmsFaNum(r.segments)} بخش${r.cost ? ' · ' + aryAdminSmsFaNum(r.cost) + ' ت' : ''}</td>
+                  <td>${statusChip(r.status)}</td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>`}
+      </div>
+      <p class="text-[11px] text-white/40 leading-6 mt-3">کلید API رمزنگاری‌شده ذخیره می‌شود و فقط پیش‌نمایش ماسک‌شده به مرورگر می‌آید. سقف بودجه سمت سرور اعمال می‌شود، نه فقط در این صفحه — حتی اگر کسی درخواست را دستی بفرستد، پنل اجازهٔ عبور از سقف را نمی‌دهد.</p>
+    </div>`;
+}
+
+function renderAdminSmsSafe() {
+  try { return renderAdminSms(); }
+  catch (e) {
+    return `<div class="glass rounded-2xl p-6 text-sm text-rose-200">خطا در نمایش پنل پیامک: ${typeof escapeHtml === 'function' ? escapeHtml(e.message) : e.message}</div>`;
+  }
+}
+window.renderAdminSms = renderAdminSms;
+
+function aryAdminSmsValue(id) { const el = document.getElementById(id); return el ? String(el.value).trim() : ''; }
+
+function aryAdminSmsPayload() {
+  const events = {};
+  document.querySelectorAll('[data-sms-event]').forEach(el => { events[el.getAttribute('data-sms-event')] = !!el.checked; });
+  const payload = {
+    enabled: !!document.getElementById('sms-enabled')?.checked,
+    provider: aryAdminSmsValue('sms-provider') || 'outbox',
+    sender: aryAdminSmsValue('sms-sender'),
+    generic_url: aryAdminSmsValue('sms-generic-url'),
+    price_per_sms: aryAdminSmsValue('sms-price'),
+    monthly_budget: aryAdminSmsValue('sms-budget'),
+    chars_per_segment: aryAdminSmsValue('sms-chars'),
+    events: events
+  };
+  const key = aryAdminSmsValue('sms-api-key');
+  if (key !== '') payload.api_key = key;
+  if (document.getElementById('sms-clear-key')?.checked) payload.clear_key = true;
+  return payload;
+}
+
+function aryAdminSmsSave() {
+  const payload = aryAdminSmsPayload();
+  if (payload.provider !== 'outbox' && !payload.sender) {
+    toast('برای این سرویس، شمارهٔ خط فرستنده الزامی است', 'warning'); return;
+  }
+  if (payload.provider === 'generic' && !/^https?:\/\//i.test(payload.generic_url)) {
+    toast('برای سرویس عمومی، آدرس https کامل لازم است', 'warning'); return;
+  }
+  const budget = Number(payload.monthly_budget || 0);
+  if (!Number.isFinite(budget) || budget < 0) { toast('سقف بودجه نامعتبر است', 'warning'); return; }
+  AryaServer.call('admin_sms_save', { body: { settings: payload } }).then(r => {
+    if (!r || !r.ok) { toast((r && r.msg) || 'ذخیره ناموفق بود', 'error'); return; }
+    state.adminSms = r.data;
+    toast('تنظیمات پیامک ذخیره شد ✓');
+    render();
+  }).catch(() => toast('ارتباط با سرور برقرار نشد', 'error'));
+}
+window.aryAdminSmsSave = aryAdminSmsSave;
+
+function aryAdminSmsTest() {
+  if (!window.AryaServer || typeof AryaServer.call !== 'function') { toast('سرور در دسترس نیست', 'error'); return; }
+  AryaServer.call('admin_sms_test', { body: { to: '' } }).then(r => {
+    if (!r || !r.ok) { toast((r && r.msg) || 'ارسال ناموفق بود', 'error'); return; }
+    if (r.data && r.data.settings) state.adminSms = r.data.settings;
+    toast((r && r.msg) || 'پیام آزمایشی ارسال شد ✓');
+    render();
+  }).catch(() => toast('ارتباط با سرور برقرار نشد', 'error'));
+}
+window.aryAdminSmsTest = aryAdminSmsTest;
 
 /* ========== Categories: modal-based CRUD + product assignment ========== */
 
