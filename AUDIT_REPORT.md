@@ -965,11 +965,16 @@ includes/orders.php         server-priced orders, atomic stock, transitions
 includes/payments.php       Zarinpal v4 + sandbox + callback
 includes/notify.php         SMS / e-mail / secure file outbox
 includes/tickets.php        support tickets: owner-scoped reads, admin inbox, audit, limiter
+includes/coupons.php        discount codes: validation, atomic use, admin CRUD
+includes/sms.php            SMS panel: providers, encrypted key, per-event switches, budget, log
 includes/compat.php         mbstring polyfills
 schema/001_init.sql         14 tables, FKs, indexes
+schema/002_coupons.sql      discounts + per-order code columns
+schema/003_sms.sql          sms_settings (single row) + sms_log
 assets/js/api_client.js     fetch wrapper: CSRF, retry, typed errors
 bin/hash-password.php       CLI-only hash helper
 tests/php/tickets_test.php  tickets service tests (in-memory Db double, no MySQL)
+tests/php/sms_test.php      SMS panel: guards, cost model, budget, key storage (no MySQL, no network)
 deploy/*.conf.example       Apache / Nginx hardening
 .htaccess  .gitignore
 tests/php/security_test.php 32 assertions (no DB required)
@@ -1552,3 +1557,153 @@ coupons, admin tabs, path router, pagination/404, badge) pass with zero console 
 در همین مسیر یک باگ دیگر پیدا شد: قاعدهٔ ساخت `<base>` برای آدرس‌های ناشناس پوشهٔ اشتباه را انتخاب می‌کرد، `configuration.js` بارگذاری نمی‌شد و صفحه با خطای `config is not defined` از کار می‌افتاد. اصلاح شد تا برای هر آدرس ناشناس از پوشهٔ والد استفاده کند (هم در ریشه و هم در نصب زیرپوشه درست کار می‌کند).
 
 **آزمون:** در jsdom تأیید شد که صفحهٔ اول ۲۴ محصول از ۳۰ را نشان می‌دهد، دکمه و شمارنده درست هستند، بعد از «بیشتر» هر ۳۰ محصول می‌آید و دکمه حذف می‌شود (درخواست‌ها با offset های ۰ و ۲۴)؛ آدرس ناموجود عنوان و `noindex` درست دارد؛ و در پنل با سه تیکت، نشان «۱» نمایش داده می‌شود. هر چهارده مجموعهٔ آزمون بدون خطای کنسول سبز ماندند.
+
+---
+
+## 21. The SMS panel — real sending with the cost under the owner's thumb
+
+The roadmap item was "real SMS transport". A transport alone would have made the shop *able* to
+send; the owner's actual worry is that a busy day, a reply loop or a wrong number quietly burns the
+month's credit. So the panel is built around spending, and the transport is the last step of a chain
+of guards.
+
+### 21.1 Where it lives
+
+`includes/sms.php` (`Sms`), `schema/003_sms.sql` (`sms_settings`, `sms_log`), four endpoints and a
+new «📱 پنل پیامک» tab in the admin panel. It is intentionally *inside* the admin panel: the person
+who pays is the person who decides which messages are worth sending.
+
+### 21.2 Order of checks — nothing is sent before every switch agrees
+
+`Sms::send($phone, $text, $event)` walks the guards in this order and gives up at the first one:
+
+1. unknown event → treated as `test` (never as a paid event);
+2. event switched off in the panel → `blocked` / `event_disabled`, cost 0;
+3. provider `outbox` (the default) → written to `<storage>/outbox`, `queued`, cost 0;
+4. monthly budget exhausted (`spent + cost > budget`) → `blocked` / `monthly_budget_exceeded`,
+   cost 0, plus an `sms_blocked_budget` audit entry;
+5. panel disabled → `blocked` / `disabled`;
+6. phone not `09\d{9}` → `failed` / `invalid_phone`, cost 0;
+7. otherwise dispatch to the provider; a 2xx logs `sent` **with** the cost, anything else logs
+   `failed` with cost 0 — a failed request must not eat the budget.
+
+`test` bypasses only the event switch (an owner testing the key should not have to enable a
+customer-facing event), and it still respects the budget.
+
+### 21.3 Cost model
+
+- `segments = ceil(mb_strlen(text) / chars_per_segment)` — `mb_strlen`, because Persian text is two
+  bytes per character and a byte-based count would double the bill.
+- `cost = segments × price_per_sms` (default 150 T per part).
+- `monthSpend()` sums `cost` for `status = 'sent'` since `gmdate('Y-m-01 00:00:00')`; blocked and
+  failed rows never count.
+- The panel shows spend, cap, remainder, a progress bar (green → amber at 80% → red at 100%), the
+  sent/blocked counters, and a calculator: paste a message, see segments and toman before sending.
+  The sidebar gets a red `!` when the cap is reached.
+
+### 21.4 Settings and the API key
+
+One row (`id = 1`): `enabled`, `provider` ∈ `outbox|kavenegar|smsir|generic`, encrypted key, sender
+line, optional generic URL (https only), price, monthly budget (0 = unlimited), characters per
+segment, and a JSON of per-event switches (`otp_admin`, `otp_user`, `password_reset`,
+`order_status`, `ticket_reply`, `test`). Validation lives on the server, so a hand-crafted request
+cannot store an unknown provider, a non-https URL, or a provider without a key.
+
+The key is **never** returned to the browser: `admin.sms.get` sends `hasKey`, a masked preview
+(`abcd••••••mnop`) and the storage mode. At rest it is encrypted with a key derived from
+`config('key')` — `sodium_crypto_secretbox` when available, `openssl` AES-256-GCM next, and a
+dependency-free HMAC-SHA256 keystream otherwise (every shared host has `hash_hmac`). If the
+application key is missing entirely the panel reports mode `plain` rather than pretending.
+
+If the schema has not been applied yet, `admin.sms.get` still answers (defaults, empty log, no
+spend) and the tab explains that `install.php` has to run; saving returns
+`409 SMS_NOT_INSTALLED` instead of a SQL error.
+
+### 21.5 Wiring into the shop
+
+`Notifier::sendAdminOtp()` used to end in `sms_transport_not_implemented` + an outbox dump. It now
+calls `Notifier::deliverSms()`, which hands the code to `Sms::send(..., 'otp_admin')` when the panel
+is on and falls back to the secure outbox when it is off — an admin locked out of the panel still
+gets the code from `<storage>/outbox`, and the panel's budget can never lock the owner out silently.
+
+### 21.6 Verification
+
+`tests/php/sms_test.php` — 63 checks, 0 failures (`Db`, `Auth`, `Notifier` doubled; `Sms::$http`
+replaced by a closure, so no network):
+
+```
+key at rest           sodium/openssl/hmac1 · decrypts back · never returned in clear · empty field keeps it
+validation            bad provider · smsir without key · generic http:// · kavenegar without sender  → 422
+guards                event off · panel off · bad phone · budget 500 with 200/message: 2 sent, 3rd blocked
+cost                  70 chars → 1 part · 71 → 2 · 150 chars @70 → 3 parts → 300 T
+stats/log             spent 450 after 3 sends · remaining · masked phones · labels · customers 403
+test send             delivered · ignores the event switch · audited · bad phone → 422
+```
+
+`/tmp/audit/sms_admin.mjs` (jsdom, mocked API) — 30 checks green, 0 console errors: tab renders,
+stats and bar at 45%, six event switches, three log rows with the block reason, calculator reacts
+to the price and warns when a message exceeds the cap, provider switch reveals the generic URL,
+save posts provider/sender/price/switches and an empty `api_key`, malformed test number never
+reaches the API, a blocked test send is reported, and at 100% the banner, the red bar and the
+sidebar `!` all appear.
+
+All previous suites (fourteen jsdom harnesses, `check-markup`, `php -l` on 23 files, security 36,
+tickets 35, coupons 46) stay green. Tailwind rebuilt: 13 435 B gz.
+
+### 21.7 What is still "reviewed, not run"
+
+No real provider account exists in this environment, so `dispatch()` for Kavenegar/SMS.ir/generic
+was exercised only through the `$http` seam. Before going live: send one real test message from the
+panel, confirm the sender line and the per-part tariff, and decide whether OTP messages should be
+exempt from the budget (today they are blocked by it like everything else, by design).
+
+---
+
+## ۲۲. گزارش فارسی — پنل پیامک با کنترل هزینه
+
+### ۲۲.۱ چرا این‌طور ساخته شد
+
+در نقشهٔ راه، «ارسال واقعی پیامک» یک قلم بود؛ اما نگرانی اصلی فروشگاه این نیست که *می‌تواند* پیامک بفرستد، این است که یک روز شلوغ یا یک حلقهٔ خطا، اعتبار ماه را بی‌صدا بسوزاند. پس پنل حول **خرج** ساخته شد و ارسال، آخرین حلقهٔ یک زنجیرهٔ محافظ است. جای پنل هم عمداً داخل پنل مدیریت است، چون همان‌کسی که پول می‌دهد باید تصمیم بگیرد کدام پیام ارزش فرستادن دارد.
+
+### ۲۲.۲ هفت نگهبان پیش از ارسال
+
+`Sms::send($phone, $text, $event)` به این ترتیب جلو می‌رود و در اولین مانع می‌ایستد:
+
+۱. رویداد ناشناس → «آزمایشی» حساب می‌شود، نه یک رویداد هزینه‌بر.
+۲. رویداد در پنل خاموش است → مسدود، هزینه صفر.
+۳. سرویس‌دهنده روی «آزمایشی» است (پیش‌فرض) → فقط در پوشهٔ `outbox` ذخیره می‌شود، هزینه صفر.
+۴. سقف بودجهٔ ماهانه پر شده است → مسدود، هزینه صفر و ثبت در گزارش رویدادهای مدیر.
+۵. ارسال در پنل خاموش است → مسدود.
+۶. شماره با الگوی `09xxxxxxxxx` نمی‌خواند → ناموفق، هزینه صفر.
+۷. در غیر این صورت ارسال به سرویس‌دهنده؛ پاسخ موفق با هزینه ثبت می‌شود و پاسخ ناموفق با هزینهٔ صفر — یک درخواست شکست‌خورده نباید بودجه را بخورد.
+
+پیام «آزمایشی» فقط از کلید رویدادها معاف است (برای تست کلید نباید رویداد مشتری را روشن کرد) و همچنان بودجه را رعایت می‌کند.
+
+### ۲۲.۳ مدل هزینه
+
+- تعداد بخش = `ceil(mb_strlen(متن) / کاراکتر هر بخش)`؛ از `mb_strlen` استفاده می‌شود چون متن فارسی دو بایتی است و شمارش بایتی هزینه را دو برابر نشان می‌داد.
+- هزینه = تعداد بخش × تعرفهٔ هر بخش (پیش‌فرض ۱۵۰ تومان).
+- مصرف ماه فقط جمع ستون هزینه برای وضعیت «ارسال شد» از اول ماه است؛ رکوردهای مسدود و ناموفق حساب نمی‌شوند.
+- در پنل: هزینهٔ ماه، سقف، باقی‌مانده، نوار مصرف (سبز، از ۸۰٪ کهربایی، در ۱۰۰٪ قرمز)، شمارندهٔ ارسال/مسدود و یک محاسبه‌گر که پیش از ارسال تعداد بخش و تومان را نشان می‌دهد. با پر شدن سقف، کنار تب در منو یک «!» قرمز می‌آید.
+
+### ۲۲.۴ تنظیمات و کلید API
+
+یک ردیف تنظیمات: روشن/خاموش، سرویس‌دهنده (آزمایشی، کاوه‌نگار، SMS.ir، سرویس اختصاصی)، کلید رمزشده، خط فرستنده، آدرس سرویس اختصاصی (فقط https)، تعرفه، سقف ماهانه (صفر = بی‌سقف)، تعداد کاراکتر هر بخش و کلیدهای روشن/خاموش هر رویداد. اعتبارسنجی سمت سرور است؛ بنابراین درخواست دستی هم نمی‌تواند سرویس ناشناس، آدرس غیر https یا سرویس بدون کلید را ذخیره کند.
+
+کلید هرگز به مرورگر برنمی‌گردد؛ فقط «وجود دارد»، پیش‌نمایش ماسک‌شده و شیوهٔ ذخیره‌سازی. در دیتابیس با کلید مشتق‌شده از `config('key')` رمز می‌شود: اول `sodium`، بعد AES-256-GCM با OpenSSL و در نهایت یک جریان کلید HMAC-SHA256 که روی هر هاست اشتراکی کار می‌کند. اگر کلید برنامه وجود نداشته باشد، پنل صادقانه حالت `plain` را نشان می‌دهد.
+
+اگر جدول‌ها ساخته نشده باشند، پنل باز می‌شود (تنظیمات پیش‌فرض، لاگ خالی) و پیام می‌دهد که یک‌بار `install.php` اجرا شود؛ ذخیره‌سازی به‌جای خطای SQL، پیام روشن `SMS_NOT_INSTALLED` برمی‌گرداند.
+
+### ۲۲.۵ اتصال به خود فروشگاه
+
+شاخهٔ `sms_transport_not_implemented` در `Notifier::sendAdminOtp()` حذف شد. حالا کد ورود مدیر از مسیر `Notifier::deliverSms()` به پنل پیامک می‌رود؛ اگر پنل خاموش باشد، همان رفتار امن قبلی (ذخیره در `outbox`) حفظ می‌شود تا مدیر هیچ‌وقت پشت درِ بسته نماند — و بودجه هم نمی‌تواند بی‌صدا دسترسی را قطع کند.
+
+### ۲۲.۶ آزمون
+
+- `tests/php/sms_test.php`: ۶۳ بررسی، صفر خطا — رمزنگاری و بازگشتی کلید، رد اعتبارسنجی‌ها (سرویس ناشناس، نبود کلید، آدرس http، نبود خط)، همهٔ نگهبان‌ها، مدل هزینه (۷۰ کاراکتر = یک بخش، ۷۱ = دو بخش، ۱۵۰ کاراکتر = سه بخش = ۳۰۰ تومان)، آمار و ماسک شماره، دسترسی ۴۰۳ برای مشتری و ارسال آزمایشی.
+- در jsdom با API شبیه‌سازی‌شده: ۳۰ بررسی سبز و صفر خطای کنسول — تب، آمار و نوار ۴۵٪، شش کلید رویداد، سه ردیف لاگ با دلیل مسدودی، واکنش محاسبه‌گر به تعرفه و هشدار عبور از بودجه، نمایش آدرس سرویس اختصاصی با تغییر سرویس‌دهنده، محتوای درخواست ذخیره (بدون کلید)، رد شمارهٔ نامعتبر پیش از درخواست، گزارش مسدودی پیام آزمایشی و در ۱۰۰٪ بودن سقف: بنر، نوار قرمز و «!» منو.
+- آزمون‌های قبلی هم سبز ماندند: چهارده مجموعهٔ jsdom، `check-markup`، `php -l` روی ۲۳ فایل، امنیت ۳۶، تیکت ۳۵، کد تخفیف ۴۶. حجم CSS نهایی: ۱۳٬۴۳۵ بایت gzip.
+
+### ۲۲.۷ آنچه اجرا نشده
+
+هیچ حساب واقعی سرویس‌دهنده در این محیط نبود، بنابراین ارسال کاوه‌نگار/SMS.ir/سرویس اختصاصی فقط از طریق نقطهٔ تعویض HTTP آزموده شد. پیش از راه‌اندازی: یک پیام آزمایشی واقعی از پنل بفرستید، خط فرستنده و تعرفهٔ هر بخش را تأیید کنید و تصمیم بگیرید کد ورود مدیر از سقف بودجه معاف باشد یا نه (اکنون مثل بقیه مشمول است و این انتخاب عمدی است).

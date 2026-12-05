@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/includes/bootstrap.php';
 require_once __DIR__ . '/includes/notify.php';
+require_once __DIR__ . '/includes/sms.php';
 require_once __DIR__ . '/includes/otp.php';
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/catalog.php';
@@ -70,6 +71,10 @@ $routes = [
     'admin.orders.list' => [['GET'], false],
     'admin.orders.status' => [['POST'], true],
     'admin.tickets.list' => [['GET'], false],
+    'admin.sms.get' => [['GET'], false],
+    'admin.sms.log' => [['GET'], false],
+    'admin.sms.save' => [['POST'], true],
+    'admin.sms.test' => [['POST'], true],
     'admin.coupons.list' => [['GET'], false],
     'admin.coupons.save' => [['POST'], true],
     'admin.coupons.delete' => [['POST'], true],
@@ -169,6 +174,28 @@ switch ($action) {
 
     case 'orders.get':
         handle(static fn (): array => Orders::get($params));
+
+    // ── SMS panel ───────────────────────────────────────────────────────────
+    case 'admin.sms.get':
+        handle(static function (): array {
+            Auth::requireAdmin(['superadmin', 'admin']);
+            return [
+                'settings' => Sms::presentSettings(),
+                'stats' => Sms::stats(),
+                'log' => Sms::recentLog(30)['items'],
+            ];
+        });
+
+    case 'admin.sms.log':
+        handle(static function () use ($params): array {
+            return ['items' => Sms::recentLog((int) ($params['limit'] ?? 100))['items']];
+        });
+
+    case 'admin.sms.save':
+        handle(static fn (): array => Sms::saveSettings($params, Auth::admin()));
+
+    case 'admin.sms.test':
+        handle(static fn (): array => Sms::sendTest($params, Auth::admin()));
 
     // ── Coupons (FUN-08) ────────────────────────────────────────────────────
     case 'coupons.check':

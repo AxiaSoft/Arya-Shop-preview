@@ -26,27 +26,21 @@ final class Notifier
         $phone = (string) ($admin['phone'] ?? '');
         $email = (string) ($admin['email'] ?? '');
 
-        $channel = (string) config('sms.transport', 'file');
-        if ($channel === 'file' || $channel === 'none') {
-            return self::writeOutbox('admin_otp', [
-                'admin_id' => $admin['id'] ?? '',
-                'phone' => $phone,
-                'email' => $email,
-                'purpose' => $purpose,
-                'code' => $code,
-            ]);
-        }
-
-        // A real SMS provider plugs in here (Kavenegar / MeliPayamak / …).
-        // Until one is configured, fall back to the secure outbox instead of
-        // silently pretending the message was delivered.
-        log_error('sms_transport_not_implemented', ['transport' => $channel]);
-        return self::writeOutbox('admin_otp', [
+        // The admin SMS panel is authoritative: it decides whether the message is
+        // really sent, blocked by the budget, or queued in the outbox. The old
+        // `sms.transport` config value only applies when the panel is absent.
+        $fallback = [
             'admin_id' => $admin['id'] ?? '',
             'phone' => $phone,
+            'email' => $email,
             'purpose' => $purpose,
             'code' => $code,
-        ]);
+        ];
+        if (class_exists('Sms')) {
+            return self::deliverSms($phone, $message, 'otp_admin', $fallback);
+        }
+
+        return self::writeOutbox('admin_otp', $fallback);
     }
 
     /** @param array<string,mixed> $user */
@@ -239,6 +233,25 @@ final class Notifier
      *
      * @param array<string,mixed> $payload
      */
+    /** Public wrapper so the SMS panel can queue into the same outbox. */
+    public static function queueSms(array $payload): bool
+    {
+        return self::writeOutbox('sms', $payload);
+    }
+
+    /**
+     * Hands an SMS to the SMS panel when it is enabled; otherwise keeps the
+     * secure outbox behaviour so nothing is silently "sent".
+     */
+    public static function deliverSms(string $phone, string $text, string $event, array $fallback): bool
+    {
+        if (class_exists('Sms') && Sms::enabled()) {
+            $result = Sms::send($phone, $text, $event);
+            return (bool) ($result['ok'] ?? false);
+        }
+        return self::writeOutbox($event, $fallback);
+    }
+
     private static function writeOutbox(string $type, array $payload): bool
     {
         $dir = config('storage', sys_get_temp_dir()) . '/outbox';

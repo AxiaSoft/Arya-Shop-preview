@@ -164,6 +164,11 @@
       },
       overview: function () { return request('admin.overview'); },
 
+      sms: function () { return request('admin.sms.get'); },
+      saveSms: function (payload) { return request('admin.sms.save', { method: 'POST', body: payload }); },
+      testSms: function (payload) { return request('admin.sms.test', { method: 'POST', body: payload }); },
+      smsLog: function (limit) { return request('admin.sms.log', { query: { limit: limit } }); },
+
       admins: function () { return request('admin.admins'); },
       createAdmin: function (payload) { return request('admin.admins.create', { method: 'POST', body: payload }); },
       updateAdmin: function (payload) { return request('admin.admins.update', { method: 'POST', body: payload }); },
@@ -230,7 +235,10 @@
         request('admin.orders.list'),
         request('admin.overview'),
         // Needed for the "open tickets" badge on the sidebar before the tab is opened.
-        request('admin.tickets.list')
+        request('admin.tickets.list'),
+        // SMS panel: settings + this month's spend, so the "budget finished"
+        // badge is correct before the tab is ever opened.
+        request('admin.sms.get')
       ]);
 
       if (results[0].status === 'fulfilled' && results[0].value && Array.isArray(results[0].value.products)) {
@@ -251,6 +259,15 @@
       }
       if (results[3].status === 'fulfilled' && results[3].value) {
         state.adminOverview = results[3].value;
+      }
+      if (results[5] && results[5].status === 'fulfilled' && results[5].value) {
+        state.adminSms = {
+          settings: results[5].value.settings || null,
+          stats: results[5].value.stats || null,
+          log: Array.isArray(results[5].value.log) ? results[5].value.log : []
+        };
+        state._adminSmsLoaded = true;
+        out.sms = state.adminSms;
       }
 
       const failure = results.find(function (r) { return r.status === 'rejected'; });

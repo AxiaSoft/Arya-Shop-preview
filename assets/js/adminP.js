@@ -568,6 +568,7 @@ function renderAdminPanel() {
     { id: 'reviews', icon: '📝', label: 'نظرات' },
     { id: 'coupons', icon: '🎟️', label: 'کدهای تخفیف' },
     { id: 'support', icon: '💬', label: 'پشتیبانی' },
+    { id: 'sms', icon: '📱', label: 'پنل پیامک' },
     { id: 'admins', icon: '🛡️', label: 'کاربران مدیر' }
   ];
 
@@ -615,6 +616,11 @@ function renderAdminPanel() {
                          </span>`
                       : ''
                   }
+                  ${
+                    tab.id === 'sms' && smsBudgetFull()
+                      ? `<span class="absolute -top-1 -right-1 bg-rose-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full" title="سقف بودجهٔ پیامک تکمیل شده">!</span>`
+                      : ''
+                  }
                 </span>
                 <span class="font-medium">${tab.label}</span>
               </div>
@@ -653,6 +659,7 @@ function renderAdminPanel() {
         ${state.adminTab === 'reviews' ? renderAdminReviews() : ''}
         ${state.adminTab === 'coupons' ? renderAdminCouponsSafe() : ''}
         ${state.adminTab === 'support' ? renderAdminSupportSafe() : ''}
+        ${state.adminTab === 'sms' ? renderAdminSmsSafe() : ''}
         ${state.adminTab === 'admins' ? (typeof renderAdminUsersManagement === 'function' ? renderAdminUsersManagement() : '') : ''}
       </main>
 
@@ -698,6 +705,11 @@ function renderAdminPanel() {
                   ${
                     tab.id === 'reviews' && pendingReviewsCount > 0
                       ? `<span class="admin-sheet-tab-badge">${pendingReviewsCount}</span>`
+                      : ''
+                  }
+                  ${
+                    tab.id === 'sms' && smsBudgetFull()
+                      ? '<span class="admin-sheet-tab-badge">!</span>'
                       : ''
                   }
                 </button>
@@ -1769,6 +1781,510 @@ function renderAdminSupportQuickReplies() {
                 .join('')
         }
       </div>
+    </div>
+  `;
+}
+
+// ── SMS panel: provider, per-event switches, budget and delivery log ───────
+// The point of this tab is cost control: every switch and every number here
+// changes what the shop is allowed to spend before a message leaves the server.
+// The server is authoritative (includes/sms.php); the panel only mirrors it.
+
+const SMS_PROVIDER_LABELS = {
+  outbox: 'آزمایشی (بدون ارسال واقعی)',
+  kavenegar: 'کاوه‌نگار',
+  smsir: 'SMS.ir',
+  generic: 'سرویس اختصاصی (HTTP)'
+};
+
+const SMS_STATUS_STYLE = {
+  sent: { label: 'ارسال شد', cls: 'bg-emerald-500/15 text-emerald-300' },
+  failed: { label: 'ناموفق', cls: 'bg-rose-500/15 text-rose-300' },
+  blocked: { label: 'مسدود شد', cls: 'bg-amber-500/15 text-amber-300' },
+  queued: { label: 'در صف', cls: 'bg-sky-500/15 text-sky-300' }
+};
+
+const SMS_BLOCK_REASONS = {
+  event_disabled: 'رویداد خاموش است',
+  monthly_budget_exceeded: 'سقف بودجهٔ ماهانه',
+  disabled: 'ارسال خاموش است',
+  invalid_phone: 'شمارهٔ نامعتبر',
+  outbox: 'حالت آزمایشی'
+};
+
+function smsNum(n) {
+  const value = safeNumber(n, 0);
+  return String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+function smsStats() {
+  return (state.adminSms && state.adminSms.stats) || null;
+}
+
+function smsBudgetFull() {
+  const stats = smsStats();
+  return !!(stats && stats.budget > 0 && stats.usedPercent >= 100);
+}
+
+function smsFormFromSettings(settings) {
+  const s = settings || {};
+  return {
+    enabled: !!s.enabled,
+    provider: s.provider || 'outbox',
+    apiKey: '',
+    clearKey: false,
+    sender: s.sender || '',
+    genericUrl: s.genericUrl || '',
+    pricePerSms: safeNumber(s.pricePerSms, 150),
+    monthlyBudget: safeNumber(s.monthlyBudget, 0),
+    charsPerSegment: safeNumber(s.charsPerSegment, 70),
+    events: Object.assign({}, s.events || {})
+  };
+}
+
+function smsEnsureForm() {
+  if (!state.smsForm) {
+    state.smsForm = smsFormFromSettings(state.adminSms && state.adminSms.settings);
+  }
+  return state.smsForm;
+}
+
+function smsSetField(key, value) {
+  smsEnsureForm()[key] = value;
+  smsUpdatePreview();
+}
+
+function smsSetProvider(value) {
+  smsEnsureForm().provider = value;
+  smsUpdatePreview();
+  render();
+}
+
+function smsToggleEnabled(checked) {
+  smsEnsureForm().enabled = !!checked;
+  render();
+}
+
+function smsClearKeyToggle(checked) {
+  smsEnsureForm().clearKey = !!checked;
+  render();
+}
+
+function smsToggleEvent(key, checked) {
+  const form = smsEnsureForm();
+  form.events = form.events || {};
+  form.events[key] = !!checked;
+}
+
+function smsUpdatePreview() {
+  const out = document.getElementById('sms-preview-out');
+  if (out) out.innerHTML = smsPreviewHtml();
+}
+
+function smsPreview(text) {
+  state.smsPreviewText = String(text || '');
+  smsUpdatePreview();
+}
+
+function smsPreviewHtml() {
+  const form = smsEnsureForm();
+  const chars = String(state.smsPreviewText || '').trim().length;
+  const per = Math.max(1, Number(form.charsPerSegment) || 70);
+  const segments = chars === 0 ? 0 : Math.ceil(chars / per);
+  const price = Math.max(0, Number(form.pricePerSms) || 0);
+  const cost = segments * price;
+  const remaining = (Number(form.monthlyBudget) || 0) > 0 ? Number(form.monthlyBudget) - cost : null;
+
+  return `
+    <span class="px-3 py-1.5 rounded-full bg-white/5 text-xs">${smsNum(chars)} کاراکتر</span>
+    <span class="px-3 py-1.5 rounded-full bg-white/5 text-xs">${smsNum(segments)} بخش</span>
+    <span class="px-3 py-1.5 rounded-full bg-emerald-500/15 text-emerald-300 text-xs font-bold">${smsNum(cost)} تومان</span>
+    ${
+      remaining !== null && remaining < 0
+        ? '<span class="px-3 py-1.5 rounded-full bg-rose-500/15 text-rose-300 text-xs">از بودجهٔ ماهانه بیشتر است</span>'
+        : ''
+    }
+  `;
+}
+
+async function loadAdminSms() {
+  if (!window.API || !API.admin || typeof API.admin.sms !== 'function') return;
+  state.adminSmsLoading = true;
+  render();
+  try {
+    const data = await API.admin.sms();
+    if (data) {
+      state.adminSms = {
+        settings: data.settings || null,
+        stats: data.stats || null,
+        log: Array.isArray(data.log) ? data.log : []
+      };
+      state.smsForm = smsFormFromSettings(data.settings);
+      state._adminSmsLoaded = true;
+    }
+  } catch (err) {
+    toast(err.message || 'دریافت تنظیمات پیامک ناموفق بود', 'error');
+  }
+  state.adminSmsLoading = false;
+  render();
+}
+
+async function smsRefreshStats() {
+  if (!window.API || !API.admin || typeof API.admin.sms !== 'function') return;
+  try {
+    const data = await API.admin.sms();
+    if (data) {
+      state.adminSms = {
+        settings: data.settings || (state.adminSms && state.adminSms.settings) || null,
+        stats: data.stats || null,
+        log: Array.isArray(data.log) ? data.log : []
+      };
+      state._adminSmsLoaded = true;
+    }
+  } catch (err) {
+    /* the caller already reports a message */
+  }
+}
+
+async function smsSave() {
+  if (!window.API || !API.admin || state.adminSmsSaving) return;
+  const form = smsEnsureForm();
+
+  const price = Number(form.pricePerSms);
+  const budget = Number(form.monthlyBudget);
+  const chars = Number(form.charsPerSegment);
+  if (!Number.isFinite(price) || price < 0) return toast('هزینهٔ هر پیامک را درست وارد کنید', 'error');
+  if (!Number.isFinite(budget) || budget < 0) return toast('سقف بودجه را درست وارد کنید', 'error');
+  if (!Number.isFinite(chars) || chars < 1 || chars > 500) return toast('تعداد کاراکتر هر بخش باید بین ۱ تا ۵۰۰ باشد', 'error');
+
+  state.adminSmsSaving = true;
+  render();
+  try {
+    const data = await API.admin.saveSms({
+      enabled: !!form.enabled,
+      provider: form.provider,
+      api_key: String(form.apiKey || ''),
+      clear_key: !!form.clearKey,
+      sender: String(form.sender || ''),
+      generic_url: String(form.genericUrl || ''),
+      price_per_sms: Math.round(price),
+      monthly_budget: Math.round(budget),
+      chars_per_segment: Math.round(chars),
+      events: Object.assign({}, form.events)
+    });
+    state.adminSms = {
+      settings: data.settings || null,
+      stats: data.stats || (state.adminSms && state.adminSms.stats) || null,
+      log: (state.adminSms && state.adminSms.log) || []
+    };
+    state.smsForm = smsFormFromSettings(data.settings);
+    state._adminSmsLoaded = true;
+    toast('تنظیمات پیامک ذخیره شد');
+    await smsRefreshStats();
+  } catch (err) {
+    toast(err.message || 'ذخیرهٔ تنظیمات پیامک ناموفق بود', 'error');
+  }
+  state.adminSmsSaving = false;
+  render();
+}
+
+async function smsSendTest() {
+  if (!window.API || !API.admin || state.adminSmsTesting) return;
+  const phone = String(state.smsTestPhone || '').trim();
+  if (!/^09\d{9}$/.test(phone)) return toast('شمارهٔ موبایل را به شکل 09xxxxxxxxx وارد کنید', 'error');
+
+  state.adminSmsTesting = true;
+  state.smsTestResult = null;
+  render();
+  try {
+    const data = await API.admin.testSms({ phone: phone });
+    const result = (data && data.result) || {};
+    state.smsTestResult = {
+      ok: !!result.ok,
+      status: result.status || '',
+      text: result.ok ? 'پیام آزمایشی ارسال شد.' : result.message || 'پیام آزمایشی ارسال نشد.'
+    };
+    await smsRefreshStats();
+  } catch (err) {
+    state.smsTestResult = { ok: false, status: 'failed', text: err.message || 'ارسال آزمایشی ناموفق بود' };
+  }
+  state.adminSmsTesting = false;
+  render();
+}
+
+function renderAdminSmsSafe() {
+  if (!state._adminSmsLoaded) {
+    state._adminSmsLoaded = true;
+    loadAdminSms();
+  }
+
+  const form = smsEnsureForm();
+  const settings = (state.adminSms && state.adminSms.settings) || {};
+  const stats = smsStats();
+  const log = (state.adminSms && Array.isArray(state.adminSms.log)) ? state.adminSms.log : [];
+  const catalog = settings.eventsCatalog || {};
+  const events = Object.keys(catalog).length ? Object.keys(catalog) : Object.keys(form.events || {});
+
+  const used = stats && stats.usedPercent != null ? stats.usedPercent : 0;
+  const barColor = used >= 100 ? 'bg-rose-500' : used >= 80 ? 'bg-amber-400' : 'bg-emerald-500';
+  const activeProvider = form.provider || 'outbox';
+  const isLive = !!settings.enabled && activeProvider !== 'outbox';
+
+  const field = (label, id, hint, control) => `
+    <div>
+      <label for="${id}" class="block text-xs text-white/70 mb-1">${label}</label>
+      ${control}
+      ${hint ? `<p class="text-[11px] text-white/45 mt-1 leading-5">${hint}</p>` : ''}
+    </div>
+  `;
+
+  return `
+    <div class="flex items-start justify-between mb-6 flex-wrap gap-3">
+      <div>
+        <h1 class="text-2xl font-black flex items-center gap-2">📱 پنل پیامک</h1>
+        <p class="text-xs text-white/55 mt-2 leading-6 max-w-2xl">
+          هر پیامک برای فروشگاه هزینه دارد؛ این‌جا تعیین می‌کنید چه پیامکی ارسال شود، هر پیامک چقدر حساب شود و
+          سقف ماهانه چقدر باشد. وقتی بودجه تمام شود، سرور به‌جای ارسال، پیام را مسدود و ثبت می‌کند.
+        </p>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="sms-status-pill"
+          class="px-3 py-1.5 rounded-full text-xs font-bold ${
+            isLive
+              ? 'bg-emerald-500/15 text-emerald-300'
+              : settings.enabled
+                ? 'bg-sky-500/15 text-sky-300'
+                : 'bg-white/10 text-white/60'
+          }">
+          ${isLive ? 'فعال — ارسال واقعی' : settings.enabled ? 'فعال — حالت آزمایشی' : 'خاموش'}
+        </span>
+        <button type="button" onclick="loadAdminSms()" class="btn-ghost px-4 py-2.5 rounded-xl text-sm">🔄 بروزرسانی</button>
+      </div>
+    </div>
+
+    ${settings.needsSetup ? `
+      <div class="mb-4 rounded-2xl bg-amber-500/10 border border-amber-500/25 p-4 text-sm text-amber-200 leading-6">
+        جدول‌های پیامک هنوز در دیتابیس ساخته نشده‌اند. یک‌بار <span dir="ltr" class="font-mono">install.php</span>
+        را اجرا کنید تا تنظیمات ذخیره شوند؛ تا آن موقع حالت آزمایشی فعال است.
+      </div>
+    ` : ''}
+    ${smsBudgetFull() ? `
+      <div class="mb-4 rounded-2xl bg-rose-500/10 border border-rose-500/25 p-4 text-sm text-rose-200 leading-6">
+        ⚠️ سقف بودجهٔ ماهانهٔ پیامک تکمیل شده است. تا آغاز ماه بعد (یا افزایش سقف) هیچ پیامکی ارسال نمی‌شود؛
+        کد ورود مدیر در outbox ذخیره می‌شود تا دسترسی از دست نرود.
+      </div>
+    ` : ''}
+    ${activeProvider === 'outbox' ? `
+      <div class="mb-4 rounded-2xl bg-sky-500/10 border border-sky-500/25 p-4 text-sm text-sky-200 leading-6">
+        حالت آزمایشی: پیام‌ها فقط در پوشهٔ <span dir="ltr" class="font-mono">outbox</span> ذخیره می‌شوند،
+        به گوشی کسی نمی‌روند و هزینه‌ای هم ثبت نمی‌شود. برای ارسال واقعی یک سرویس‌دهنده انتخاب کنید.
+      </div>
+    ` : ''}
+    ${!settings.enabled ? `
+      <div class="mb-4 rounded-2xl bg-amber-500/10 border border-amber-500/25 p-4 text-sm text-amber-200 leading-6">
+        ارسال پیامک خاموش است: هیچ پیامکی (حتی کد ورود مدیر) به سرویس‌دهنده فرستاده نمی‌شود.
+      </div>
+    ` : ''}
+
+    <div class="grid sm:grid-cols-2 xl:grid-cols-4 gap-3 mb-5">
+      <div class="glass rounded-2xl p-4">
+        <p class="text-xs text-white/55 mb-1">هزینهٔ این ماه</p>
+        <p id="sms-spent" class="text-xl font-black">${stats ? smsNum(stats.spent) : '—'} <span class="text-xs font-normal text-white/50">تومان</span></p>
+      </div>
+      <div class="glass rounded-2xl p-4">
+        <p class="text-xs text-white/55 mb-1">سقف بودجه</p>
+        <p id="sms-budget" class="text-xl font-black">${
+          stats && stats.budget > 0 ? smsNum(stats.budget) + ' <span class="text-xs font-normal text-white/50">تومان</span>' : 'بدون سقف'
+        }</p>
+      </div>
+      <div class="glass rounded-2xl p-4">
+        <p class="text-xs text-white/55 mb-1">باقی‌ماندهٔ بودجه</p>
+        <p id="sms-remaining" class="text-xl font-black">${
+          stats && stats.remaining != null ? smsNum(stats.remaining) + ' <span class="text-xs font-normal text-white/50">تومان</span>' : '—'
+        }</p>
+      </div>
+      <div class="glass rounded-2xl p-4">
+        <p class="text-xs text-white/55 mb-1">پیامک‌های این ماه</p>
+        <p class="text-sm font-bold mt-1">
+          <span class="text-emerald-300">${stats ? smsNum((stats.counts && stats.counts.sent) || 0) : 0} ارسال</span>
+          <span class="text-white/30">·</span>
+          <span class="text-amber-300">${stats ? smsNum((stats.counts && stats.counts.blocked) || 0) : 0} مسدود</span>
+        </p>
+      </div>
+    </div>
+
+    <div class="glass rounded-2xl p-4 mb-5">
+      <div class="flex items-center justify-between text-xs text-white/60 mb-2">
+        <span>مصرف بودجهٔ ماهانه</span>
+        <span id="sms-used-percent">${stats && stats.budget > 0 ? smsNum(used) + '٪' : 'بدون سقف'}</span>
+      </div>
+      <div class="h-2 rounded-full bg-white/10 overflow-hidden">
+        <div id="sms-budget-bar" class="h-full ${barColor}" style="width:${stats && stats.budget > 0 ? Math.min(100, used) : 0}%"></div>
+      </div>
+      <p class="text-[11px] text-white/40 mt-2 leading-5">
+        با تعرفهٔ فعلی هر بخش پیامک ${smsNum(settings.pricePerSms || form.pricePerSms)} تومان حساب می‌شود
+        (هر ۷۰ کاراکتر فارسی معمولاً یک بخش است).
+      </p>
+    </div>
+
+    <div class="glass rounded-2xl p-5 mb-5">
+      <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
+        <h2 class="font-bold">تنظیمات ارسال</h2>
+        <label class="flex items-center gap-2 cursor-pointer text-sm">
+          <input type="checkbox" id="sms-enabled" class="w-4 h-4" ${form.enabled ? 'checked' : ''}
+            onchange="smsToggleEnabled(this.checked)">
+          <span>ارسال پیامک روشن باشد</span>
+        </label>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-4">
+        ${field('سرویس‌دهنده', 'sms-provider', 'برای شروع حالت آزمایشی را نگه دارید؛ هزینه‌ای ندارد.', `
+          <select id="sms-provider" class="input-style w-full" onchange="smsSetProvider(this.value)">
+            ${Object.keys(SMS_PROVIDER_LABELS).map(id => `
+              <option value="${id}" ${activeProvider === id ? 'selected' : ''}>${SMS_PROVIDER_LABELS[id]}</option>
+            `).join('')}
+          </select>
+        `)}
+
+        ${field('کلید API', 'sms-api-key', settings.hasKey
+          ? `کلید ذخیره شده است (${escapeHtml(settings.keyPreview)})؛ برای تغییر مقدار جدید را وارد کنید.`
+          : 'کلید از سرویس‌دهندهٔ پیامک گرفته می‌شود و رمزنگاری‌شده ذخیره می‌شود.', `
+          <input id="sms-api-key" type="password" autocomplete="new-password" dir="ltr"
+            class="input-style w-full text-left" placeholder="${settings.hasKey ? 'کلید ذخیره شده — برای تغییر بنویسید' : 'API key'}"
+            value="" oninput="smsSetField('apiKey', this.value)">
+          ${settings.hasKey ? `
+            <label class="flex items-center gap-2 cursor-pointer text-[11px] text-white/60 mt-2">
+              <input type="checkbox" id="sms-clear-key" class="w-3.5 h-3.5" ${form.clearKey ? 'checked' : ''}
+                onchange="smsClearKeyToggle(this.checked)">
+              <span>کلید ذخیره شده حذف شود</span>
+            </label>
+          ` : ''}
+        `)}
+
+        ${field('شمارهٔ خط فرستنده', 'sms-sender', 'همان شماره‌ای که در پنل سرویس‌دهنده ثبت شده است.', `
+          <input id="sms-sender" class="input-style w-full text-left" dir="ltr" value="${escapeHtml(form.sender)}"
+            placeholder="10004346" oninput="smsSetField('sender', this.value)">
+        `)}
+
+        ${activeProvider === 'generic' ? field('آدرس سرویس اختصاصی', 'sms-generic-url', 'فقط https پذیرفته می‌شود؛ پیام به شکل JSON با کلید در هدر ارسال می‌شود.', `
+          <input id="sms-generic-url" class="input-style w-full text-left" dir="ltr" value="${escapeHtml(form.genericUrl)}"
+            placeholder="https://sms.example.com/send" oninput="smsSetField('genericUrl', this.value)">
+        `) : ''}
+
+        ${field('هزینهٔ هر بخش پیامک (تومان)', 'sms-price', 'تعرفهٔ سرویس‌دهنده؛ مبنای محاسبهٔ هزینه و کنترل بودجه.', `
+          <input id="sms-price" type="number" min="0" max="1000000" class="input-style w-full text-left" dir="ltr"
+            value="${escapeHtml(String(form.pricePerSms))}" oninput="smsSetField('pricePerSms', this.value)">
+        `)}
+
+        ${field('سقف بودجهٔ ماهانه (تومان)', 'sms-budget-input', 'با رسیدن به سقف، ارسال به‌طور خودکار متوقف می‌شود. صفر = بدون سقف.', `
+          <input id="sms-budget-input" type="number" min="0" class="input-style w-full text-left" dir="ltr"
+            value="${escapeHtml(String(form.monthlyBudget))}" oninput="smsSetField('monthlyBudget', this.value)">
+        `)}
+
+        ${field('کاراکتر هر بخش پیامک', 'sms-chars', 'معمولاً ۷۰ برای فارسی و ۱۶۰ برای انگلیسی. پیامک بلندتر چند بخش حساب می‌شود.', `
+          <input id="sms-chars" type="number" min="1" max="500" class="input-style w-full text-left" dir="ltr"
+            value="${escapeHtml(String(form.charsPerSegment))}" oninput="smsSetField('charsPerSegment', this.value)">
+        `)}
+      </div>
+
+      <div class="mt-6">
+        <h3 class="text-sm font-bold mb-1">کدام پیامک‌ها ارسال شوند؟</h3>
+        <p class="text-[11px] text-white/45 mb-3 leading-5">هر کلید را خاموش کنید، همان پیامک ارسال نمی‌شود و هزینه‌ای هم ثبت نمی‌گردد.</p>
+        <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
+          ${events.map(key => `
+            <label class="flex items-center justify-between gap-2 rounded-xl bg-white/5 px-3 py-2.5 cursor-pointer text-sm">
+              <span>${escapeHtml(catalog[key] || key)}</span>
+              <input type="checkbox" class="sms-event-toggle w-4 h-4" data-event="${escapeHtml(key)}"
+                ${form.events && form.events[key] ? 'checked' : ''}
+                onchange="smsToggleEvent('${escapeJs(key)}', this.checked)">
+            </label>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3 mt-6 flex-wrap">
+        <button type="button" id="sms-save" onclick="smsSave()" class="btn-primary px-5 py-2.5 rounded-xl text-sm font-bold"
+          ${state.adminSmsSaving ? 'disabled' : ''}>
+          ${state.adminSmsSaving ? 'در حال ذخیره…' : 'ذخیرهٔ تنظیمات'}
+        </button>
+        <span class="text-[11px] text-white/40">ذخیره شدن تنظیمات در گزارش رویدادهای مدیر ثبت می‌شود.</span>
+      </div>
+    </div>
+
+    <div class="grid lg:grid-cols-2 gap-4 mb-5">
+      <div class="glass rounded-2xl p-5">
+        <h2 class="font-bold mb-2">محاسبه‌گر هزینه</h2>
+        <p class="text-[11px] text-white/45 mb-3 leading-5">متن پیامک را این‌جا بنویسید تا پیش از ارسال بدانید چند بخش و چند تومان می‌شود.</p>
+        <textarea id="sms-preview-text" rows="3" class="input-style w-full resize-none" placeholder="متن نمونه…"
+          oninput="smsPreview(this.value)">${escapeHtml(state.smsPreviewText || '')}</textarea>
+        <div id="sms-preview-out" class="flex flex-wrap gap-2 mt-3">${smsPreviewHtml()}</div>
+      </div>
+
+      <div class="glass rounded-2xl p-5">
+        <h2 class="font-bold mb-2">ارسال پیامک آزمایشی</h2>
+        <p class="text-[11px] text-white/45 mb-3 leading-5">یک پیام واقعی به شمارهٔ خودتان می‌فرستد تا کلید و خط را بررسی کنید. بودجه رعایت می‌شود.</p>
+        <div class="flex gap-2 flex-wrap">
+          <input id="sms-test-phone" class="input-style flex-1 min-w-[10rem] text-left" dir="ltr" placeholder="09123456789"
+            value="${escapeHtml(state.smsTestPhone || '')}" oninput="state.smsTestPhone = this.value">
+          <button type="button" id="sms-test-send" onclick="smsSendTest()" class="btn-ghost px-4 py-2.5 rounded-xl text-sm"
+            ${state.adminSmsTesting ? 'disabled' : ''}>
+            ${state.adminSmsTesting ? 'در حال ارسال…' : 'ارسال آزمایشی'}
+          </button>
+        </div>
+        ${state.smsTestResult ? `
+          <p class="mt-3 text-xs leading-6 ${state.smsTestResult.ok ? 'text-emerald-300' : 'text-rose-300'}">
+            ${state.smsTestResult.ok ? '✅' : '⚠️'} ${escapeHtml(state.smsTestResult.text)}
+          </p>
+        ` : ''}
+      </div>
+    </div>
+
+    <div class="glass rounded-2xl p-5">
+      <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
+        <h2 class="font-bold">آخرین تلاش‌های ارسال</h2>
+        <span class="text-[11px] text-white/40">حداکثر ۳۰ رکورد · شماره‌ها برای حفظ حریم خصوصی ماسک شده‌اند</span>
+      </div>
+
+      ${log.length === 0 ? `
+        <p class="text-sm text-white/50 py-6 text-center">هنوز پیامکی ثبت نشده است.</p>
+      ` : `
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="text-right text-white/50 text-xs">
+                <th class="py-2 px-2 font-medium">زمان</th>
+                <th class="py-2 px-2 font-medium">رویداد</th>
+                <th class="py-2 px-2 font-medium">گیرنده</th>
+                <th class="py-2 px-2 font-medium">وضعیت</th>
+                <th class="py-2 px-2 font-medium">بخش</th>
+                <th class="py-2 px-2 font-medium">هزینه</th>
+              </tr>
+            </thead>
+            <tbody id="sms-log-body">
+              ${log.map(row => {
+                const style = SMS_STATUS_STYLE[row.status] || { label: row.status || '—', cls: 'bg-white/10 text-white/60' };
+                const reason = row.status !== 'sent' && row.response && SMS_BLOCK_REASONS[row.response]
+                  ? ` <span class="text-[10px] text-white/35">(${SMS_BLOCK_REASONS[row.response]})</span>`
+                  : '';
+                return `
+                  <tr class="border-t border-white/5 sms-log-row" data-status="${escapeHtml(row.status || '')}">
+                    <td class="py-2.5 px-2 text-white/50 text-xs whitespace-nowrap">${escapeHtml(
+                      window.utils && typeof utils.formatDateTime === 'function' ? utils.formatDateTime(row.createdAt) : String(row.createdAt || '')
+                    )}</td>
+                    <td class="py-2.5 px-2 text-xs">${escapeHtml(row.eventLabel || row.event || '')}</td>
+                    <td class="py-2.5 px-2 font-mono text-xs" dir="ltr">${escapeHtml(row.phone || '')}</td>
+                    <td class="py-2.5 px-2">
+                      <span class="px-2 py-1 rounded-full text-[11px] ${style.cls}">${style.label}${reason}</span>
+                    </td>
+                    <td class="py-2.5 px-2 text-xs text-white/60">${smsNum(row.segments || 0)}</td>
+                    <td class="py-2.5 px-2 text-xs ${row.cost > 0 ? 'text-white/80' : 'text-white/35'}">${smsNum(row.cost || 0)}</td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      `}
     </div>
   `;
 }
