@@ -1,0 +1,19 @@
+# AryaStore — robots.txt
+# آدرس‌ها واقعی‌اند (/shop، /blog، …) و همه قابل ایندکس‌اند، جز چیزهایی که
+# نباید در نتایج جستجو بیایند.
+User-agent: *
+Allow: /
+
+# پنل مدیریت و API
+Disallow: /admin
+Disallow: /admin.html
+Disallow: /Db.php
+
+# پوشه‌های داخلی (در .htaccess اصلاً سرو نمی‌شوند؛ این لایهٔ دوم است)
+Disallow: /includes/
+Disallow: /storage/
+Disallow: /scripts/
+Disallow: /tests/
+
+# نقشهٔ سایت را بعد از تعیین دامنهٔ واقعی و پر شدن کاتالوگ بسازید:
+# Sitemap: https://shop.example.com/sitemap.xml

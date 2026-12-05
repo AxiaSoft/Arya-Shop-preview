@@ -1,0 +1,72 @@
+# ═══════════════════════════════════════════════════════════════
+# AryaStore — نمونهٔ پیکربندی nginx (همراه با PHP-FPM)
+#
+# چرا این فایل: آدرس‌های واقعی (/shop، /blog، …) به بازنویسی سمت سرور
+# نیاز دارند. بدون این بلوک، هر رفرش روی /shop یک ۴۰۴ سرور است.
+#
+# سه قاعدهٔ مهم:
+#   ۱) فایل/پوشهٔ موجود مستقیم سرو می‌شود.
+#   ۲) /admin و /admin/… به admin.html می‌رود (فایل جداگانه، noindex).
+#   ۳) فقط مسیرهای شناخته‌شدهٔ SPA به index.html می‌روند؛ هر مسیر ناشناس
+#      ۴۰۴ واقعی است — صفحهٔ سفید با کد ۲۰۰ برای سئو بد است.
+# ═══════════════════════════════════════════════════════════════
+
+server {
+    listen 443 ssl http2;
+    server_name shop.example.com;
+
+    root /var/www/arya-shop;
+    index index.html;
+
+    ssl_certificate     /etc/letsencrypt/live/shop.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/shop.example.com/privkey.pem;
+
+    # سقف بدنه (هم‌راستا با LimitRequestBody در .htaccess)
+    client_max_body_size 10m;
+
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Permissions-Policy "geolocation=(self), microphone=(), camera=()" always;
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+
+    # ── پوشه‌ها و فایل‌های داخلی ─────────────────────────────
+    location ~ ^/(includes|storage|scripts|tests|vendor)/ { return 404; }
+    location ~ /\.(git|env) { return 404; }
+    location ~* \.(sql|md|bak|log|sqlite|sqlite3|db)$ { return 404; }
+
+    # ── پنل مدیریت ───────────────────────────────────────────
+    location ~ ^/admin(/.*)?$ {
+        try_files /admin.html =404;
+        add_header X-Robots-Tag "noindex, nofollow" always;
+    }
+
+    # ── API ──────────────────────────────────────────────────
+    location = /Db.php {
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root/Db.php;
+        fastcgi_pass unix:/run/php/php8.2-fpm.sock;
+        add_header Cache-Control "no-store, max-age=0" always;
+    }
+
+    # ── مسیرهای واقعی SPA ───────────────────────────────────
+    location ~ ^/(shop|product|cart|checkout|login|profile|blog|article|about|terms|privacy|returns)(/|$) {
+        try_files $uri /index.html;
+        add_header Cache-Control "no-cache" always;
+    }
+
+    # ── استاتیک ─────────────────────────────────────────────
+    location ~* \.(css|js|mjs|webp|png|jpe?g|svg|gif|ico|woff2?|ttf|webmanifest)$ {
+        expires 1h;
+        add_header Cache-Control "public, max-age=3600" always;
+        try_files $uri =404;
+    }
+
+    # ریشه و هر چیز دیگر: فایل اگر هست، وگرنه ۴۰۴ واقعی
+    location / {
+        try_files $uri $uri/ /404.html =404;
+    }
+
+    error_page 404 /404.html;
+    location = /404.html { internal; }
+}

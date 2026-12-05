@@ -80,15 +80,25 @@ These are real features of the other line, kept in `git log` (commits `9d96947`,
 - The **audit scorecard** in `AUDIT_REPORT.md` — it scores the `api.php` line; the numbers do not
   transfer to this tree as they stand.
 
+## Ported in the fourth pass
+
+12. **Real path URLs** — the storefront now lives at `/shop`, `/product`, `/blog`, `/about`, `/terms`,
+    `/privacy`, `/returns`, … instead of `#/shop`. Old `#/` links are still read, so bookmarks and
+    anything linked before this change keep working; what gets written is always the real path. The
+    admin stays on `admin.html#/admin/<tab>` (separate document, `noindex`). `window.ARYA_BASE_PATH`
+    covers sub-folder deployments.
+13. **Server rules to match** —
+    * `.htaccess`: existing files first, `/admin…` → `admin.html`, the known SPA routes → `index.html`,
+      everything else → `ErrorDocument 404` with a real 404 status.
+    * `router.php`: same whitelist for `php -S` (previously it answered *every* unknown path with
+      `index.html`, which is a soft-404).
+    * `deploy/nginx.conf.example`: the same three rules for nginx + PHP-FPM, with the internal folders
+      denied and `Db.php` marked `no-store`.
+    * `robots.txt`: allows the real paths, disallows `/admin`, `Db.php` and the internal folders.
+
 ## What is left, and why it is not code-only
 
-1. **Real path URLs (`/shop` instead of `#/shop`).** Doable in `navigation.js` (the routing is ~120
-   lines and every link goes through `navigate()`/`goTo()`), but it is a deployment change as much as
-   a code one: every server must rewrite unknown paths to `index.html` (`.htaccess`, the nginx sample,
-   `router.php`), the admin must keep its own base, old `#/` links must keep working, and the canonical
-   URL of a product still needs the catalogue to exist. Doing it without the target host is how you
-   ship 404s, so it is deliberately the last step.
-2. **The scorecard.** `AUDIT_REPORT.md` §24 scores the `api.php` tree; those numbers do not transfer to
+1. **The scorecard.** `AUDIT_REPORT.md` §24 scores the `api.php` tree; those numbers do not transfer to
    `Db.php` line by line. What changed in this tree since that score: identity/contact settings and
    legal pages (were missing), pagination (was absent), WebP srcset (was absent), e-mail and SMS panels
    with budget/évent controls (were absent), real OTP delivery (was demo-only). What this tree already
@@ -100,7 +110,7 @@ These are real features of the other line, kept in `git log` (commits `9d96947`,
 
 `tests/php/shop_identity_test.php` 43 · `tests/php/mailer_test.php` 56 · `tests/php/sms_test.php` 64 ·
 `identity_site` 33 · `identity_admin` 22 · `pagination` 19 · `images` 18 · `email_admin` 31 ·
-`sms_admin` 31 → **317 checks**, plus main's `tests/aria-regression.test.js` (r40→r46 ALL GREEN) and
+`sms_admin` 31 · `routing` 21 → **338 checks**, plus main's `tests/aria-regression.test.js` (r40→r46 ALL GREEN) and
 `php -l` on 20 files.
 
 ## Persian summary
