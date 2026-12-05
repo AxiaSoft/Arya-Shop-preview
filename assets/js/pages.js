@@ -304,7 +304,7 @@ function renderHomePage() {
               return `
               <div class="glass ary-about-card rounded-[1.75rem] lg:rounded-[2.25rem] overflow-hidden grid md:grid-cols-2 items-stretch animate-fade hover:bg-white/[.07] transition-colors duration-500" style="animation-delay:${i * 0.12}s">
                 <div class="ab-media relative min-h-[220px] lg:min-h-[300px] ${alt ? 'md:order-2' : ''}">
-                  <img src="${img}" alt="${aryEsc(b.title || '')}" loading="lazy" class="absolute inset-0 w-full h-full object-cover"
+                  <img src="${img}"${window.aryImgAttrs ? aryImgAttrs(img, { sizes: '(max-width: 768px) 100vw, 50vw' }) : ''} alt="${aryEsc(b.title || '')}" loading="lazy" class="absolute inset-0 w-full h-full object-cover"
                     onerror="if (!this.dataset.fb) { this.dataset.fb = 1; this.src = '${IMAGE_BASE}about' + (((${i}) % 3) + 1) + '.jpg'; } else { const c = this.closest('.ary-about-card'); if (c) c.classList.add('no-img'); }">
                   <div class="absolute inset-0 bg-gradient-to-t md:bg-gradient-to-l ${alt ? 'md:to-r' : ''} from-slate-950/70 via-slate-950/10 to-transparent"></div>
                 </div>
@@ -1555,21 +1555,63 @@ function renderNotFoundPage() {
 }
 window.renderNotFoundPage = renderNotFoundPage;
 
+// ── صفحه‌بندی ویترین: ۲۴ محصول در هر مرحله (نه رندر یک‌جای همه) ──
+const ARY_SHOP_PAGE_SIZE = 24;
+window.ARY_SHOP_PAGE_SIZE = ARY_SHOP_PAGE_SIZE;
+function aryShopFaNum(n) {
+  const map = ['۰','۱','۲','۳','۴','۵','۶','۷','۸','۹'];
+  return String(n).replace(/\d/g, d => map[+d]);
+}
+function aryShopFilterKey() {
+  const f = state.productFilter || {};
+  return [f.category || '', f.search || '', f.sort || 'newest', f.minPrice || '', f.maxPrice || ''].join('|');
+}
+function aryShopPageCount(list) {
+  return Math.max(1, Math.ceil((list || []).length / ARY_SHOP_PAGE_SIZE));
+}
+function aryShopCurrentPage(list) {
+  const pages = aryShopPageCount(list);
+  const p = parseInt(state.shopPage, 10);
+  return Math.min(pages, Math.max(1, Number.isFinite(p) ? p : 1));
+}
+function aryShopVisible(list) {
+  return (list || []).slice(0, aryShopCurrentPage(list) * ARY_SHOP_PAGE_SIZE);
+}
+function aryShopLoadMore() {
+  const list = getFilteredProducts();
+  const page = aryShopCurrentPage(list);
+  if (page >= aryShopPageCount(list)) return;
+  state.shopPage = page + 1;
+  updateShopProductsOnly();
+}
+window.aryShopLoadMore = aryShopLoadMore;
+
 function renderShopProductsOnly() {
   const filteredProducts = getFilteredProducts();
+  const visible = aryShopVisible(filteredProducts);
+  const footer = filteredProducts.length > 0 ? `
+      <div class="mt-7 flex flex-col items-center gap-3" data-shop-pager>
+        <p class="text-xs text-white/45">نمایش ${aryShopFaNum(visible.length)} از ${aryShopFaNum(filteredProducts.length)} محصول</p>
+        ${visible.length < filteredProducts.length ? `
+          <button type="button" class="btn-primary px-6 py-2.5 rounded-xl text-sm font-bold" onclick="aryShopLoadMore()">
+            نمایش ${aryShopFaNum(Math.min(ARY_SHOP_PAGE_SIZE, filteredProducts.length - visible.length))} محصول بیشتر
+          </button>` : ''}
+      </div>` : '';
 
   if (filteredProducts.length > 0) {
     if (state.productView === 'list') {
       return `
         <div class="space-y-3 lg:space-y-4">
-          ${filteredProducts.map((p, i) => renderProductRow(p, i)).join('')}
+          ${visible.map((p, i) => renderProductRow(p, i)).join('')}
         </div>
+        ${footer}
       `;
     }
     return `
       <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 lg:gap-6">
-        ${filteredProducts.map((p, i) => renderProductCard(p, i)).join('')}
+        ${visible.map((p, i) => renderProductCard(p, i)).join('')}
       </div>
+      ${footer}
     `;
   }
 
@@ -1590,6 +1632,13 @@ function renderShopProductsOnly() {
 function updateShopProductsOnly(resetSliders = false) {
   const container = document.getElementById('shop-products-container');
   if (!container) return;
+
+  // تغییر فیلتر/جستجو/مرتب‌سازی → از صفحهٔ اول شروع کن
+  const fkey = aryShopFilterKey();
+  if (state.__shopFilterKey !== fkey) {
+    state.__shopFilterKey = fkey;
+    state.shopPage = 1;
+  }
 
   container.innerHTML = renderShopProductsOnly();
 
@@ -2618,6 +2667,7 @@ function renderThumbnail(img, i, idx, product, galleryLength) {
     >
       <img 
         src="${img}" 
+        ${window.aryImgAttrs ? aryImgAttrs(img, { sizes: '96px' }) : ''}
         alt="${product.title} - تصویر ${i + 1}"
         class="w-full h-full object-cover"
         loading="lazy"

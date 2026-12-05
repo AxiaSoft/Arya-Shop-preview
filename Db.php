@@ -44,6 +44,7 @@ require_once __DIR__ . '/includes/security.php';
 require_once __DIR__ . '/includes/db_engine.php';
 require_once __DIR__ . '/includes/panels.php';
 require_once __DIR__ . '/includes/shop_identity.php';
+require_once __DIR__ . '/includes/mailer.php';
 
 ary_session_start();
 ary_send_headers();
@@ -370,6 +371,52 @@ function otpResponse(string $otp, string $target): array {
 // در صورت نبود سرویس، DEMO_MODE=true تنها گزینه است و انتشار عمومی
 // با آن ممنوع است.
 
+// ── ایمیل وضعیت سفارش ────────────────────────────────────────
+// مشتری بر اساس شمارهٔ سفارش پیدا می‌شود (users.phone)؛ اگر ایمیلی نداشته
+// باشد هیچ چیزی ارسال نمی‌شود و سفارش هم دست‌نخورده می‌ماند.
+function ary_order_status_labels(): array {
+    return [
+        'pending'    => 'در انتظار پرداخت',
+        'processing' => 'در حال آماده‌سازی',
+        'shipped'    => 'ارسال شده',
+        'delivered'  => 'تحویل شده',
+        'canceled'   => 'لغو شده',
+        'returned'   => 'مرجوع شده',
+    ];
+}
+
+function ary_mail_order_status(string $orderId, string $status): void {
+    if (!defined('ARYA_GUARD') || !class_exists('Mailer')) return;
+    $labels = ary_order_status_labels();
+    $label = $labels[$status] ?? $status;
+
+    $eng = engine();
+    createSchema($eng);
+    $q = fn(string $t) => AryaDbEngine::quoteIdent($eng->driver, $t);
+
+    $st = $eng->pdo()->prepare('SELECT ' . $q('id') . ', ' . $q('user_name') . ', ' . $q('user_phone') . ', ' . $q('total')
+        . ' FROM ' . $q('orders') . ' WHERE ' . $q('id') . ' = ? LIMIT 1');
+    $st->execute([$orderId]);
+    $order = $st->fetch();
+    if (!$order) return;
+
+    $phone = (string) ($order['user_phone'] ?? '');
+    if ($phone === '') return;
+    $su = $eng->pdo()->prepare('SELECT ' . $q('email') . ' FROM ' . $q('users') . ' WHERE ' . $q('phone') . ' = ? LIMIT 1');
+    $su->execute([$phone]);
+    $email = (string) ($su->fetchColumn() ?: '');
+    if ($email === '') return;
+
+    $name = (string) ($order['user_name'] ?? '');
+    $body = "سلام" . ($name !== '' ? ' ' . $name : '') . "،\n\n"
+        . "وضعیت سفارش " . $orderId . " به «" . $label . "» تغییر کرد.\n\n"
+        . "مبلغ سفارش: " . number_format((float) ($order['total'] ?? 0)) . " تومان\n"
+        . "برای پیگیری وارد حساب کاربری خود شوید.\n\n"
+        . "با تشکر";
+
+    Mailer::send($email, 'وضعیت سفارش ' . $orderId . ' — ' . $label, $body, 'order_status');
+}
+
 // ── بدنه درخواست ──────────────────────────────────────────────
 // سقف مطلق حجم بدنه — کاهش سطح حملات DoS با بارهای حجیم.
 // اول Content-Length بررسی می‌شود و بدنه حداکثر تا «سقف+۱ بایت» خوانده می‌شود؛
@@ -427,6 +474,32 @@ if ($action === 'shop_config_save') {
     ary_setting_set('shop_config', json_encode($cfg, JSON_UNESCAPED_UNICODE));
     ary_log('admin', 'SHOP-CONFIG saved by ' . (string) currentAdminId() . ' — ' . count($cfg['shipping_options']) . ' shipping options');
     ok($cfg, 'تنظیمات ارسال و نقشه ذخیره شد.');
+}
+
+// ── پنل ایمیل: حساب SMTP، کلید هر رویداد و گزارش ارسال ──
+if ($action === 'admin_email_get') {
+    requireAdminSession(false);
+    ok(Mailer::presentSettings());
+}
+if ($action === 'admin_email_save') {
+    requireAdminSession();
+    $in = is_array($rawBody['settings'] ?? null) ? (array) $rawBody['settings'] : (is_array($rawBody) ? $rawBody : []);
+    Mailer::saveSettings($in);
+    ary_log('admin', 'EMAIL settings saved by ' . (string) currentAdminId());
+    ok(Mailer::presentSettings(), 'تنظیمات ایمیل ذخیره شد.');
+}
+if ($action === 'admin_email_test') {
+    requireAdminSession();
+    $to = trim((string) ($rawBody['to'] ?? ''));
+    if ($to === '') {
+        $st = engine()->pdo()->prepare('SELECT email FROM admins WHERE id = ? LIMIT 1');
+        $st->execute([(string) currentAdminId()]);
+        $to = (string) ($st->fetchColumn() ?: '');
+    }
+    if ($to === '') fail('نشانی گیرنده مشخص نیست؛ یک ایمیل برای حساب مدیر ثبت نشده است.');
+    $res = Mailer::send($to, 'پیام آزمایشی فروشگاه آریا', "این یک پیام آزمایشی است.\n\nاگر آن را دریافت کردید، تنظیمات ایمیل درست کار می‌کند.", 'test');
+    if (!$res['ok']) fail($res['message'], 422);
+    ok(['status' => $res['status'], 'masked' => Mailer::maskEmail($to), 'settings' => Mailer::presentSettings()], $res['message']);
 }
 
 // ── هویت و اطلاعات تماس فروشگاه: خواندن عمومی / نوشتن فقط مدیر ──
@@ -1708,6 +1781,13 @@ switch ($action) {
             ary_log('upsert', $e->getMessage());
             fail('ذخیره‌سازی ناموفق بود. نام فیلدها را با ساختار جدول مطابقت دهید.', 422);
         }
+
+        // ایمیل وضعیت سفارش: بعد از COMMIT، و هرگز باعث شکست ذخیره نمی‌شود
+        if ($table === 'orders' && $isAdmin && !empty($toInsert['status'])) {
+            try { ary_mail_order_status($rid, (string) $toInsert['status']); }
+            catch (Throwable $e) { ary_log('mail_order_status', $e->getMessage()); }
+        }
+
         ok(['id' => $rid]);
     }
 

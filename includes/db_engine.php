@@ -291,6 +291,14 @@ final class AryaDbEngine
                 'cols' => [['key','str',191,'pk'], ['value','long']],
                 'indexes' => [],
             ],
+            'mail_log' => [
+                'cols' => [
+                    ['id','str',64,'pk'], ['event','str',40], ['to_address','str',190],
+                    ['subject','str',190], ['transport','str',20], ['status','str',20],
+                    ['detail','str',300], ['created_at','ts'],
+                ],
+                'indexes' => ['idx_mail_log_created' => ['created_at'], 'idx_mail_log_status' => ['status']],
+            ],
         ];
     }
 
