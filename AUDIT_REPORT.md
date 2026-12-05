@@ -7,6 +7,13 @@
 **Codebase size:** 27 files · 11,881 lines of JavaScript · 992 lines of CSS · 670 lines of PHP · 8 PNG assets (5.2 MB)
 **Nature of audit:** defensive, non-destructive, read-only. No production system, order, payment, or customer record was touched.
 
+> **Scope note (added after the merge with the `Db.php` line).** This report audits commit `108180c`
+> and then follows the server rewrite that lived on `api.php` + `includes/*.php`. `main` took a
+> parallel route (`Db.php` with a multi-driver engine), so only selected pieces of that rewrite were
+> carried over — see `PORT-ON-MAIN.md` for what was ported and what is still waiting. The findings in
+> §1–§12 describe the original code and remain valid; the scorecard in §13/§24 scored the `api.php`
+> tree and should be read in that light.
+
 ---
 
 ## 0. How to read this report

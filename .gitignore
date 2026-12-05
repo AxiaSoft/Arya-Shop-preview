@@ -1,17 +1,15 @@
-# Secrets — the installer writes these outside the web root by default
+# فایل تنظیمات واقعی سایت — هرگز در ریپو نباید قرار بگیرد
 config.php
-arya-config/
-arya-storage/
+config.local.php
+
+# داده‌های محلی و نرخ‌محدودساز
+storage/*
+!storage/.gitkeep
+!storage/.htaccess
+
+# فایل‌های موقت
 *.log
-
-# Dependencies / build output
-node_modules/
-vendor/
-dist/
-.cache/
-
-# Editor / OS
+*.sql.bak
 .DS_Store
-.idea/
-.vscode/
-*.swp
+node_modules/
+node_modules
