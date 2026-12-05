@@ -259,8 +259,8 @@
                   <div class="rounded-2xl p-3 min-w-[260px] shadow-2xl bg-gray-900/95 border border-white/15">
                     ${(state.categories || []).map(cat => `
                       <button onclick="state.productFilter.category='${cat.id}'; navigate('shop')" class="w-full text-right px-4 py-2.5 rounded-xl text-sm hover:bg-white/10 flex items-center gap-3 transition-colors" type="button">
-                        <span class="text-lg">${cat.icon||''}</span>
-                        <span>${cat.title}</span>
+                        <span class="text-lg">${utils.escapeHtml(cat.icon || '')}</span>
+                        <span>${utils.escapeHtml(cat.title)}</span>
                       </button>
                     `).join('')}
                   </div>
@@ -349,7 +349,7 @@
             <div id="mobileCats" class="gpt5-dd">
               <div class="gpt5-dd-inner">
                 ${(state.categories || []).map(cat => `
-                  <button onclick="state.productFilter.category='${cat.id}'; navigate('shop'); toggleMenu();" class="gpt5-dd-item" type="button">${cat.title}</button>
+                  <button onclick="state.productFilter.category='${utils.escapeHtml(cat.id)}'; navigate('shop'); toggleMenu();" class="gpt5-dd-item" type="button">${utils.escapeHtml(cat.title)}</button>
                 `).join('')}
               </div>
             </div>
@@ -454,7 +454,7 @@
                       class="text-white/60 hover:text-white text-sm transition-colors"
                       type="button"
                     >
-                      ${cat.title}
+                      ${utils.escapeHtml(cat.title)}
                     </button>
                   </li>
                 `).join('')}
@@ -594,12 +594,12 @@ function renderProductCard(product, index = 0) {
       <div class="p-4 lg:p-5">
         ${product.category ? `
           <span class="text-[10px] lg:text-xs text-violet-400 font-medium mb-2 block">
-            ${state.categories.find(c => c.id === product.category)?.title || product.category}
+            ${utils.escapeHtml(state.categories.find(c => c.id === product.category)?.title || product.category)}
           </span>
         ` : ''}
         
         <h3 class="font-bold text-sm lg:text-base mb-2 line-clamp-2 min-h-[2.5rem] lg:min-h-[3rem]">
-          ${product.title || 'بدون عنوان'}
+          ${utils.escapeHtml(product.title || 'بدون عنوان')}
         </h3>
         
         <div class="flex items-center gap-2 mb-3">

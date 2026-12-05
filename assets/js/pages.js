@@ -188,12 +188,12 @@ function renderHomePage() {
               .map(
                 (cat, i) => `
               <button 
-                onclick="state.productFilter.category='${cat.id}'; goTo('shop')"
+                onclick="state.productFilter.category='${utils.escapeHtml(cat.id)}'; goTo('shop')"
                 class="glass rounded-2xl p-5 lg:p-6 text-center card animate-fade hover:shadow-lg hover:shadow-violet-500/10 transition-shadow group"
                 style="animation-delay:${i * 0.06}s"
               >
-                ${cat.icon ? `<div class="text-2xl lg:text-3xl mb-2 transition-transform group-hover:scale-110">${cat.icon}</div>` : ''}
-                <h3 class="font-semibold text-xs lg:text-sm">${cat.title}</h3>
+                ${cat.icon ? `<div class="text-2xl lg:text-3xl mb-2 transition-transform group-hover:scale-110">${utils.escapeHtml(cat.icon || "")}</div>` : ''}
+                <h3 class="font-semibold text-xs lg:text-sm">${utils.escapeHtml(cat.title)}</h3>
               </button>
             `
               )
@@ -265,7 +265,7 @@ function renderHomePage() {
                   ` : ''}
                 </div>
                 <div class="p-3">
-                  <h3 class="text-xs font-medium line-clamp-2 min-h-[2rem] mb-2">${p.title}</h3>
+                  <h3 class="text-xs font-medium line-clamp-2 min-h-[2rem] mb-2">${utils.escapeHtml(p.title)}</h3>
                   <div class="flex items-center gap-1.5 mb-1">
                     ${p.original_price > p.price ? `<span class="text-white/40 text-[10px] line-through">${utils.formatPrice(p.original_price)}</span>` : ''}
                   </div>
@@ -1040,8 +1040,8 @@ function renderShopPage() {
                 .map(
                   cat => `
                 <button 
-                  data-category="${cat.id}"
-                  onclick="state.productFilter.category='${cat.id}'; updateShopProductsOnly(true); updateCategoryButtonsUI()"
+                  data-category="${utils.escapeHtml(cat.id)}"
+                  onclick="state.productFilter.category='${utils.escapeHtml(cat.id)}'; updateShopProductsOnly(true); updateCategoryButtonsUI()"
                   class="cat-btn px-4 py-2.5 rounded-xl text-sm font-medium flex items-center gap-2 ${
                     state.productFilter.category === cat.id
                       ? 'bg-violet-500 text-white shadow-lg'
@@ -1049,8 +1049,8 @@ function renderShopPage() {
                   }"
                   type="button"
                 >
-                  <span>${cat.icon || cat.title}</span>
-                  <span class="hidden sm:inline">${cat.title}</span>
+                  <span>${utils.escapeHtml(cat.icon || cat.title)}</span>
+                  <span class="hidden sm:inline">${utils.escapeHtml(cat.title)}</span>
                 </button>
               `
                 )
@@ -1648,10 +1648,10 @@ function renderReviewItem(review, depth, productId, options) {
       <div class="flex items-center justify-between mb-2">
         <div class="flex items-center gap-2">
           <div class="w-8 h-8 rounded-full bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center text-sm font-bold text-white" aria-hidden="true">
-            ${(review.user_name || 'ک')[0]}
+            ${utils.escapeHtml((review.user_name || 'ک')[0])}
           </div>
           <div>
-            <div class="text-sm font-semibold">${review.user_name}</div>
+            <div class="text-sm font-semibold">${utils.escapeHtml(review.user_name)}</div>
             <div class="text-[11px] text-white/40">${utils.formatDateTime(review.created_at)}</div>
           </div>
         </div>
@@ -1666,7 +1666,7 @@ function renderReviewItem(review, depth, productId, options) {
         }
       </div>
 
-      <p class="text-sm text-white/80 mb-3 leading-relaxed">${review.text}</p>
+      <p class="text-sm text-white/80 mb-3 leading-relaxed">${utils.escapeHtml(review.text)}</p>
 
       <div class="flex items-center justify-between text-xs text-white/50 mb-2">
         <div class="flex items-center gap-2">
@@ -1863,7 +1863,7 @@ function renderThumbnail(img, i, idx, product, galleryLength) {
     >
       <img 
         src="${img}" 
-        alt="${product.title} - تصویر ${i + 1}"
+        alt="${utils.escapeHtml(product.title)} - تصویر ${i + 1}"
         class="w-full h-full object-cover"
         loading="lazy"
         onerror="this.onerror=null; this.parentElement.innerHTML='<div class=\\'w-full h-full flex items-center justify-center text-xl\\'>📦</div>';"
@@ -1889,7 +1889,7 @@ function renderProductGalleryLightbox(product, gallery) {
         
         <div class="flex items-center justify-between mb-3 text-white px-2">
           <span class="text-sm text-white/70 truncate max-w-[200px] md:max-w-md">
-            ${product.title}
+            ${utils.escapeHtml(product.title)}
           </span>
           <div class="flex items-center gap-3">
             <span class="text-xs bg-white/20 px-2 py-1 rounded-full gallery-counter">
@@ -1910,7 +1910,7 @@ function renderProductGalleryLightbox(product, gallery) {
           ${currentImage ? `
             <img 
               src="${currentImage}" 
-              alt="${product.title}"
+              alt="${utils.escapeHtml(product.title)}"
               data-gallery-main
               class="max-h-full max-w-full object-contain transition-opacity duration-200"
               style="opacity: 1;"
@@ -2268,7 +2268,7 @@ function renderProductArticle(article) {
                         prose-blockquote:border-r-violet-500 prose-blockquote:bg-white/5 prose-blockquote:py-2 prose-blockquote:px-4 prose-blockquote:rounded-lg
                         prose-hr:border-white/10
                         prose-img:rounded-xl prose-img:shadow-lg">
-              ${article}
+              ${utils.sanitizeHtml(article)}
             </div>
             
             <div class="mt-8 pt-6 border-t border-white/10 flex items-center justify-between">
@@ -2380,11 +2380,11 @@ function renderProductPage() {
         <button onclick="goTo('shop')" class="hover:text-white" type="button">فروشگاه</button>
         ${
           category
-            ? `<span>←</span><button onclick="state.productFilter.category='${category.id}'; goTo('shop')" class="hover:text-white" type="button">${category.title}</button>`
+            ? `<span>←</span><button onclick="state.productFilter.category='${utils.escapeHtml(category.id)}'; goTo('shop')" class="hover:text-white" type="button">${utils.escapeHtml(category.title)}</button>`
             : ''
         }
         <span>←</span>
-        <span class="text-white truncate max-w-[150px] lg:max-w-xs" title="${product.title}">${product.title}</span>
+        <span class="text-white truncate max-w-[150px] lg:max-w-xs" title="${utils.escapeHtml(product.title)}">${utils.escapeHtml(product.title)}</span>
       </nav>
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 mb-16 items-start">
@@ -2400,7 +2400,7 @@ function renderProductPage() {
                 ? `
                   <img 
                     src="${mainImage}" 
-                    alt="${product.title}" 
+                    alt="${utils.escapeHtml(product.title)}" 
                     class="w-full h-full object-contain"
                   >
                 `
@@ -2423,7 +2423,7 @@ function renderProductPage() {
                 >
                   ${
                     img
-                      ? `<img src="${img}" alt="${product.title}" class="w-full h-full object-cover">`
+                      ? `<img src="${img}" alt="${utils.escapeHtml(product.title)}" class="w-full h-full object-cover">`
                       : `<div class="w-full h-full flex items-center justify-center text-2xl">📦</div>`
                   }
                 </button>
@@ -2454,11 +2454,11 @@ function renderProductPage() {
         <div class="space-y-6">
           ${category ? `
             <span class="inline-block bg-violet-500/20 text-violet-400 px-4 py-1.5 rounded-full text-sm font-medium">
-              ${category.title}
+              ${utils.escapeHtml(category.title)}
             </span>
           ` : ''}
 
-          <h1 class="text-2xl md:text-3xl lg:text-4xl font-black leading-snug">${product.title}</h1>
+          <h1 class="text-2xl md:text-3xl lg:text-4xl font-black leading-snug">${utils.escapeHtml(product.title)}</h1>
 
           <div class="flex flex-wrap items-center gap-3 text-sm">
             <div class="flex items-center gap-2">
@@ -2474,7 +2474,7 @@ function renderProductPage() {
           </div>
 
           <p class="text-white/70 leading-relaxed text-sm md:text-base">
-            ${product.description || ''}
+            ${utils.sanitizeHtml(product.description || '')}
           </p>
 
           <!-- Price & stock & wishlist -->
@@ -2522,12 +2522,7 @@ function renderProductPage() {
               id="main-add-to-cart"
               type="button"
               class="btn-primary w-full mt-2 py-3 rounded-2xl text-sm font-bold disabled:opacity-60 disabled:cursor-not-allowed transition-all hover:scale-[1.02] active:scale-[0.98]"
-              onclick="addToCartFromProduct(${JSON.stringify({
-                id: product.id,
-                title: product.title,
-                price: product.price,
-                image: product.image || product.main_image || ''
-              })})"
+              onclick="addToCartFromProduct({ id: '${utils.escapeHtml(product.id)}' })"
               ${inStock ? '' : 'disabled'}
             >
               ${inStock ? 'افزودن به سبد خرید' : 'ناموجود'}
@@ -2761,11 +2756,11 @@ function renderProductPage() {
               <div class="w-full aspect-[4/3] rounded-xl overflow-hidden bg-black/30 mb-3 flex items-center justify-center">
                 ${
                   p.image || p.main_image
-                    ? `<img src="${p.image || p.main_image}" alt="${p.title}" class="w-full h-full object-contain">`
+                    ? `<img src="${p.image || p.main_image}" alt="${utils.escapeHtml(p.title)}" class="w-full h-full object-contain">`
                     : `<div class="text-4xl">📦</div>`
                 }
               </div>
-              <div class="text-xs text-white/70 line-clamp-2 mb-1">${p.title}</div>
+              <div class="text-xs text-white/70 line-clamp-2 mb-1">${utils.escapeHtml(p.title)}</div>
               <div class="text-sm font-bold text-emerald-400">${utils.formatPrice(p.price)}</div>
             </button>
           `
@@ -2795,12 +2790,7 @@ function renderProductPage() {
           <button
             type="button"
             class="btn-primary flex-1 py-2.5 rounded-2xl text-sm font-bold disabled:opacity-60 disabled:cursor-not-allowed transition-all hover:scale-[1.02] active:scale-[0.98]"
-            onclick="addToCartFromProduct(${JSON.stringify({
-              id: product.id,
-              title: product.title,
-              price: product.price,
-              image: product.image || product.main_image || ''
-            })})"
+            onclick="addToCartFromProduct({ id: '${utils.escapeHtml(product.id)}' })"
             ${inStock ? '' : 'disabled'}
           >
             ${inStock ? 'افزودن به سبد خرید' : 'ناموجود'}
@@ -3926,7 +3916,7 @@ function renderProductPage() {
                   <div class="flex items-center justify-between text-sm py-2 border-b border-white/5">
                     <div class="flex items-center gap-3">
                       <span class="text-xl">${item.image || '📦'}</span>
-                      <span class="text-white/80">${item.title}</span>
+                      <span class="text-white/80">${utils.escapeHtml(item.title)}</span>
                       <span class="text-white/40">× ${item.qty}</span>
                     </div>
                     <span>${utils.formatPrice(item.price * item.qty)}</span>
@@ -4164,7 +4154,7 @@ function renderCartPage() {
                     ${item.image || '📦'}
                   </div>
                   <div class="flex-1 min-w-0">
-                    <h3 class="font-bold text-sm lg:text-base truncate mb-1">${item.title}</h3>
+                    <h3 class="font-bold text-sm lg:text-base truncate mb-1">${utils.escapeHtml(item.title)}</h3>
                     <div class="flex items-center gap-2 mb-3">
                       <span class="text-emerald-400 font-bold">${utils.formatPrice(item.price)}</span>
                       ${item.original_price && item.original_price > item.price ? `

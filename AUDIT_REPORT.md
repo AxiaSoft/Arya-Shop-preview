@@ -913,7 +913,7 @@ Everything below is a code change in this repository. Scores in §13 describe th
 | SEC-09 | HIGH | **Fixed** | HttpOnly / SameSite=Strict / Secure-on-HTTPS cookies, `session_regenerate_id` on privilege change, 2 h idle timeout |
 | SEC-10 | HIGH | **Fixed** | 64-hex CSRF token, `X-CSRF-Token` header or `_csrf` body, `419` + automatic refresh/retry in the client |
 | SEC-11 | HIGH | **Fixed** | Explicit origin allow-list from `app.url` + `app.allowed_origins`; credentialed CORS never uses `*` |
-| SEC-12 | HIGH | **Open (P1)** | XSS in admin tables is *not* fixed; the data behind it is now server-side and validated, but `escapeHtml` still has to be applied to `adminP.js` review/ticket/user sinks |
+| SEC-12 | HIGH | **Fixed** | `escapeHtml` applied to every review/ticket/order/user sink in `adminP.js`; new `utils.escapeHtml` + `utils.sanitizeHtml` (tag/attr allow-list) used for storefront titles, reviews and rich text; inline `JSON.stringify(product)` handlers replaced by ids |
 | SEC-13 | HIGH | **Fixed** | `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, CSP, HSTS (config) + `deploy/{apache,nginx}.conf.example`, root `.htaccess` |
 | SEC-14 | HIGH | **Fixed** | Config outside web root, `0600`; installer creates `arya-storage/` `0700` |
 | SEC-15 | HIGH | **Fixed** | `RateLimit::guard()` (MySQL fixed window, fail-closed) on login, OTP, reset, admin login; account lockout after 10 failures / 15 min |
@@ -969,17 +969,18 @@ tests/php/security_test.php 32 assertions (no DB required)
 | Checkout + sandbox payment | jsdom, cart of 2 × 120 000 with a falsified client price of 1 | server payload contained only `{id, qty}`; sandbox confirm → capture → cart cleared → profile/orders |
 | Admin 3-step login | jsdom against `admin.html` | step 1 → masked target, step 2 → panel mounted, `adminVerified === true`, no OTP in the DOM |
 | Password reset page | jsdom, `#/reset/<token>` | token hidden when present in the URL, 12+ char policy enforced server-side |
+| Stored XSS (admin + storefront) | jsdom, payload `<img src=x onerror=…><script>…` injected into review, ticket, product title, description, article, category | no raw `<img onerror>` or `<script>` in the rendered HTML; `window.__xss` stayed `undefined`; legitimate `<strong>`/`<p>` in articles still rendered |
 
 **Not executed (and therefore not claimed):** anything requiring MySQL — no MySQL driver exists in this sandbox (`PDO::getAvailableDrivers()` returns `pgsql` only). The SQL schema, the transaction logic and the Zarinpal calls are **reviewed, not run**. Run `php tests/php/security_test.php` and a full checkout against a staging database before release.
 
 ### 15.5 Still required before public launch
 
 1. **Run the installer on staging** and execute a full order → payment → admin status change cycle.
-2. **SEC-12** — escape the admin tables (`adminP.js:1134`, `:1668`, user rows) and add a CSP report-only pass.
-3. **Migrate the catalogue** from the old IndexedDB/JSON copies; the new shop starts empty.
-4. **SMS provider + SMTP credentials** — otherwise OTPs land in `arya-storage/outbox`.
-5. **Legal pages** (terms, privacy, returns) and real contact details; the footer still shows placeholders.
-6. **Performance work** from §8 is untouched (Tailwind runtime, 5.2 MB images, `adminP.js` shipped to shoppers).
+2. **Migrate the catalogue** from the old IndexedDB/JSON copies; the new shop starts empty.
+3. **SMS provider + SMTP credentials** — otherwise OTPs land in `arya-storage/outbox`.
+4. **Legal pages** (terms, privacy, returns) and real contact details; the footer still shows placeholders.
+5. **Performance work** from §8 is untouched (Tailwind runtime, 5.2 MB images, `adminP.js` shipped to shoppers).
+6. **Tickets and coupons** still have no server-side implementation (FUN-08, FUN-12).
 
 *No production data, credentials, tokens, or customer records were accessed, reproduced, or modified. All values quoted in this report are placeholders committed to this repository.*
 
@@ -1008,6 +1009,7 @@ tests/php/security_test.php 32 assertions (no DB required)
 - سینتکس هر ۱۷ فایل PHP با PHP 8.4 بررسی شد: **همه سالم**.
 - ۳۲ آزمون امنیتی (هش رمز، رد هش‌های قدیمی، توکن، CSRF، اعتبارسنجی شمارهٔ فارسی، ماسک کد، اسلاگ) اجرا شد: **۳۲ از ۳۲ موفق**.
 - ثبت‌نام، تسویه‌حساب، پرداخت آزمایشی و ورود سه‌مرحله‌ای مدیر در محیط jsdom و روی همان HTML واقعی اجرا شد: **همه بدون خطا**؛ در ثبت‌نام دیگر هیچ داده‌ای در `localStorage` نوشته نمی‌شود و در تسویه‌حساب فقط `{id, qty}` به سرور می‌رود.
+- **آزمون XSS:** یک حملهٔ نمونه (`<img onerror>` و `<script>`) در عنوان محصول، توضیحات، مقاله، نام دسته، نظر و پیام تیکت تزریق شد؛ در خروجی هیچ تگ مخربی اجرا نشد و متن فارسی و تگ‌های مجاز مقاله سالم ماندند.
 
 ### ۱۶.۴ آنچه هنوز تست نشده
 
@@ -1015,12 +1017,12 @@ tests/php/security_test.php 32 assertions (no DB required)
 
 ### ۱۶.۵ کارهای باقی‌مانده (به ترتیب اولویت)
 
-۱. **رفع XSS جدول‌های پنل مدیریت** (SEC-12) — داده‌ها الان معتبرند، اما escape خروجی هنوز اعمال نشده است.
-۲. **انتقال دادهٔ محصولات** از نسخهٔ قبلی؛ فروشگاه جدید خالی شروع می‌شود.
-۳. **اتصال پیامک و ایمیل واقعی**؛ در غیر این صورت کدهای تأیید در پوشهٔ `outbox` ذخیره می‌شوند.
-۴. **صفحات حقوقی و اطلاعات تماس واقعی**؛ فوتر هنوز مقادیر نمونه دارد.
-۵. **بهینه‌سازی سرعت** (Tailwind، تصاویر ۵ مگابایتی، حذف `adminP.js` از بستهٔ فروشگاه) که در این مرحله دست نخورده است.
+۱. **انتقال دادهٔ محصولات** از نسخهٔ قبلی؛ فروشگاه جدید خالی شروع می‌شود.
+۲. **اتصال پیامک و ایمیل واقعی**؛ در غیر این صورت کدهای تأیید در پوشهٔ `outbox` ذخیره می‌شوند.
+۳. **صفحات حقوقی و اطلاعات تماس واقعی**؛ فوتر هنوز مقادیر نمونه دارد.
+۴. **بهینه‌سازی سرعت** (Tailwind، تصاویر ۵ مگابایتی، حذف `adminP.js` از بستهٔ فروشگاه) که در این مرحله دست نخورده است.
+۵. **تیکت‌های پشتیبانی و کد تخفیف** هنوز سمت سرور پیاده نشده‌اند (FUN-08 و FUN-12).
 
 ### ۱۶.۶ جمع‌بندی
 
-با این تغییرات، سه ریسک اصلی گزارش — **افشای داده، تسخیر حساب مدیر و عدم امکان ثبت سفارش** — برطرف شده است. امتیازهای بخش ۱۳ مربوط به کد **قبل از اصلاح** است و بازامتیازدهی نیازمند یک ارزیابی تازه روی نسخهٔ مستقر است. توصیه: پیش از انتشار عمومی، موارد ۱۶.۴ و ۱۶.۵ (به‌ویژه رفع XSS پنل) تکمیل شود.
+با این تغییرات، چهار ریسک اصلی گزارش — **افشای داده، تسخیر حساب مدیر، تزریق اسکریپت (XSS) و عدم امکان ثبت سفارش** — برطرف شده است. امتیازهای بخش ۱۳ مربوط به کد **قبل از اصلاح** است و بازامتیازدهی نیازمند یک ارزیابی تازه روی نسخهٔ مستقر است. توصیه: پیش از انتشار عمومی، موارد ۱۶.۴ و ۱۶.۵ (به‌ویژه رفع XSS پنل) تکمیل شود.

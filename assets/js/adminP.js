@@ -69,7 +69,7 @@ function renderAdminDashboard() {
                   .map(
                     p => `
                   <div class="glass rounded-xl p-4 flex items-center justify-between">
-                    <span class="text-sm font-medium">${p.title}</span>
+                    <span class="text-sm font-medium">${escapeHtml(p.title)}</span>
                     <span class="text-emerald-400 font-bold">${p.qty} عدد</span>
                   </div>
                 `
@@ -106,7 +106,7 @@ function renderAdminDashboard() {
                         return `
                           <tr class="border-b border-white/5 hover:bg-white/5 transition-colors">
                             <td class="py-4 px-3 font-mono text-xs">#${(o.id || "").slice(-6)}</td>
-                            <td class="py-4 px-3 hidden sm:table-cell">${o.user_name || o.user_phone}</td>
+                            <td class="py-4 px-3 hidden sm:table-cell">${escapeHtml(o.user_name || o.user_phone)}</td>
                             <td class="py-4 px-3 text-emerald-400 font-bold">${utils.formatPrice(o.total)}</td>
                             <td class="py-4 px-3"><span class="badge ${statusInfo.badge}">${statusInfo.label}</span></td>
                             <td class="py-4 px-3 text-white/60 hidden lg:table-cell">${utils.formatDate(o.created_at)}</td>
@@ -366,13 +366,13 @@ function renderAdminOrders() {
                 <div class="grid md:grid-cols-3 gap-4">
                   <div class="glass rounded-xl p-4">
                     <p class="text-xs text-white/60 mb-2">مشتری</p>
-                    <p class="font-semibold">${order.user_name || 'بدون نام'}</p>
-                    <p class="text-sm font-mono text-white/70">${order.user_phone}</p>
+                    <p class="font-semibold">${escapeHtml(order.user_name || 'بدون نام')}</p>
+                    <p class="text-sm font-mono text-white/70">${escapeHtml(order.user_phone)}</p>
                   </div>
                   
                   <div class="glass rounded-xl p-4 hidden md:block">
                     <p class="text-xs text-white/60 mb-2">آدرس</p>
-                    <p class="text-sm line-clamp-2">${order.address || '-'}</p>
+                    <p class="text-sm line-clamp-2">${escapeHtml(order.address || '-')}</p>
                   </div>
                   
                   <div class="glass rounded-xl p-4">
@@ -795,7 +795,7 @@ function deleteCategoryWithConfirm(id) {
   state.confirmModal = {
     type: 'delete-category',
     title: 'حذف دسته',
-    message: `آیا از حذف «${cat.title}» مطمئن هستید؟`,
+    message: `آیا از حذف «${escapeHtml(cat.title)}» مطمئن هستید؟`,
     icon: '🗑️',
     confirmText: 'حذف',
     confirmClass: 'btn-danger',
@@ -834,7 +834,7 @@ function renderCategoryModal() {
             <input 
               type="text"
               class="w-full input-style"
-              value="${m.title}"
+              value="${escapeHtml(m.title)}"
               oninput="state.categoryModal.title=this.value"
               placeholder="نام دسته را وارد کنید"
             >
@@ -874,7 +874,7 @@ function renderCategoryModal() {
                             render();
                           "
                         >
-                        <span class="text-xs line-clamp-2">${p.title}</span>
+                        <span class="text-xs line-clamp-2">${escapeHtml(p.title)}</span>
                       </div>
                     </label>
                   `
@@ -940,7 +940,7 @@ function renderAdminCategoriesEditor() {
           <div class="glass rounded-xl p-4 flex items-center justify-between animate-fade" style="animation-delay:${i *
             0.05}s">
             <div>
-              <div class="font-semibold">${c.title}</div>
+              <div class="font-semibold">${escapeHtml(c.title)}</div>
               <div class="text-xs text-white/40">${c.id}</div>
             </div>
             <div class="flex gap-2">
@@ -1071,7 +1071,7 @@ function renderAdminReviews() {
                         class="w-full text-right px-3 py-2 rounded-xl text-xs mb-1 flex items-center justify-between ${activeProductId === pid ? 'bg-white/10' : 'glass hover:bg-white/10'}"
                         onclick="state.adminReviewsSelectedProductId='${pid}'; render()"
                       >
-                        <span class="line-clamp-1">${p.title}</span>
+                        <span class="line-clamp-1">${escapeHtml(p.title)}</span>
                         <span class="flex items-center gap-1 text-[10px] text-white/60">
                           <span>${p.reviews.length} نظر</span>
                           ${
@@ -1098,7 +1098,7 @@ function renderAdminReviews() {
             <div class="flex items-center justify-between mb-4">
               <div>
                 <h1 class="text-xl lg:text-2xl font-black mb-1">نظرات محصول</h1>
-                <p class="text-xs text-white/60 line-clamp-1">${activeProduct.title}</p>
+                <p class="text-xs text-white/60 line-clamp-1">${escapeHtml(activeProduct.title)}</p>
               </div>
               <div class="text-xs text-white/60">
                 <span>کل نظرات: ${activeReviews.length}</span>
@@ -1122,7 +1122,7 @@ function renderAdminReviews() {
                       <div class="glass rounded-2xl p-4 text-sm">
                         <div class="flex items-center justify-between mb-2">
                           <div>
-                            <div class="font-semibold text-sm">${r.user_name || r.userName || 'کاربر ناشناس'}</div>
+                            <div class="font-semibold text-sm">${escapeHtml(r.user_name || r.userName || 'کاربر ناشناس')}</div>
                             <div class="text-[11px] text-white/50">${utils.formatDateTime(created)}</div>
                           </div>
                           <div class="text-xs text-amber-300 font-mono">
@@ -1131,7 +1131,7 @@ function renderAdminReviews() {
                           </div>
                         </div>
 
-                        <p class="text-sm text-white/80 whitespace-pre-line mb-3">${r.text || r.comment || ''}</p>
+                        <p class="text-sm text-white/80 whitespace-pre-line mb-3">${escapeHtml(r.text || r.comment || '')}</p>
 
                         <div class="flex items-center justify-between gap-3">
                           <div class="flex items-center gap-2 text-[11px]">
@@ -1310,16 +1310,16 @@ function renderOrderCard(order) {
         <!-- CUSTOMER -->
         <div class="glass rounded-xl p-4">
           <p class="text-xs text-white/60 mb-2">مشتری</p>
-          <p class="font-semibold">${order.user_name || "بدون نام"}</p>
+          <p class="font-semibold">${escapeHtml(order.user_name || "بدون نام")}</p>
           <p class="text-sm font-mono text-white/70">
-            ${order.user_phone || order.userPhone || ""}
+            ${escapeHtml(order.user_phone || order.userPhone || "")}
           </p>
         </div>
 
         <!-- ADDRESS -->
         <div class="glass rounded-xl p-4 hidden md:block">
           <p class="text-xs text-white/60 mb-2">آدرس</p>
-          <p class="text-sm line-clamp-2">${order.address || "-"}</p>
+          <p class="text-sm line-clamp-2">${escapeHtml(order.address || "-")}</p>
         </div>
 
         <!-- TOTAL -->
@@ -1475,7 +1475,7 @@ function renderAdminSupportQuickReplies() {
               <div class="glass rounded-xl p-3 flex items-start justify-between gap-3">
                 <div class="flex-1 min-w-0">
                   <div class="font-semibold text-sm mb-1">${q.label}</div>
-                  <div class="text-xs text-white/70 whitespace-pre-line">${q.text}</div>
+                  <div class="text-xs text-white/70 whitespace-pre-line">${escapeHtml(q.text)}</div>
                 </div>
                 <button type="button" class="btn-ghost text-rose-400 text-xs px-3 py-1 rounded-lg" onclick="deleteQuickReply('${q.id}')">حذف</button>
               </div>
@@ -1592,7 +1592,7 @@ function renderAdminSupportSafe() {
                         onclick="state.adminSupportSelectedTicketId='${t.id}'; render()"
                       >
                         <div class="flex items-center justify-between mb-1">
-                          <span class="font-semibold line-clamp-1">${t.subject || 'بدون عنوان'}</span>
+                          <span class="font-semibold line-clamp-1">${escapeHtml(t.subject || 'بدون عنوان')}</span>
                           ${
                             isUrgent
                               ? `<span class="px-1.5 py-0.5 rounded-full bg-rose-500/30 text-rose-100 text-[10px]">فوری</span>`
@@ -1600,7 +1600,7 @@ function renderAdminSupportSafe() {
                           }
                         </div>
                         <div class="flex items-center justify-between text-[10px] text-white/60">
-                          <span>${t.user_name || t.userName || 'کاربر'}</span>
+                          <span>${escapeHtml(t.user_name || t.userName || 'کاربر')}</span>
                           <span>${utils.formatDateTime(t.created_at || t.createdAt || '')}</span>
                           <span>${statusLabel}</span>
                         </div>
@@ -1621,9 +1621,9 @@ function renderAdminSupportSafe() {
               : `
             <div class="border-b border-white/10 pb-3 mb-3 flex items-center justify-between">
               <div>
-                <h2 class="text-sm font-bold mb-1 line-clamp-1">${activeTicket.subject || 'بدون عنوان'}</h2>
+                <h2 class="text-sm font-bold mb-1 line-clamp-1">${escapeHtml(activeTicket.subject || 'بدون عنوان')}</h2>
                 <p class="text-[11px] text-white/60">
-                  ${activeTicket.user_name || activeTicket.userName || 'کاربر'} •
+                  ${escapeHtml(activeTicket.user_name || activeTicket.userName || 'کاربر')} •
                   ${utils.formatDateTime(activeTicket.created_at || activeTicket.createdAt || '')}
                 </p>
               </div>
@@ -1662,10 +1662,10 @@ function renderAdminSupportSafe() {
                               isAdmin ? 'bg-white/10 text-white' : 'bg-violet-500 text-white'
                             }">
                               <div class="mb-1 text-[10px] opacity-70">
-                                ${isAdmin ? 'پشتیبانی' : (activeTicket.user_name || activeTicket.userName || 'کاربر')}
+                                ${isAdmin ? 'پشتیبانی' : escapeHtml(activeTicket.user_name || activeTicket.userName || 'کاربر')}
                                 • ${utils.formatDateTime(m.at || '')}
                               </div>
-                              <div class="whitespace-pre-line">${m.text}</div>
+                              <div class="whitespace-pre-line">${escapeHtml(m.text)}</div>
                             </div>
                           </div>
                         `;
@@ -2847,7 +2847,7 @@ function confirmDeleteProduct(id, title) {
   state.confirmModal = {
     type: 'delete-product', 
     title: 'حذف محصول', 
-    message: `آیا از حذف «${title}» مطمئن هستید؟`, 
+    message: `آیا از حذف «${escapeHtml(title)}» مطمئن هستید؟`, 
     icon: '🗑️',
     confirmText: 'حذف', 
     confirmClass: 'btn-danger',
@@ -2872,7 +2872,7 @@ function confirmDeleteProductFromModal(id, title) {
   state.confirmModal = {
     type: 'delete-product', 
     title: 'حذف محصول', 
-    message: `آیا از حذف «${title}» مطمئن هستید؟`, 
+    message: `آیا از حذف «${escapeHtml(title)}» مطمئن هستید؟`, 
     icon: '🗑️',
     confirmText: 'حذف', 
     confirmClass: 'btn-danger',
@@ -3873,9 +3873,9 @@ function renderAdminUsersManagement() {
           <tbody>
             ${list.map(u => `
               <tr class="border-b border-white/5 hover:bg-white/5">
-                <td class="p-3">${u.name || ''}</td>
-                <td class="p-3 text-white/60">${u.email || ''}</td>
-                <td class="p-3 text-white/60">${u.phone || '-'}</td>
+                <td class="p-3">${escapeHtml(u.name || '')}</td>
+                <td class="p-3 text-white/60">${escapeHtml(u.email || '')}</td>
+                <td class="p-3 text-white/60">${escapeHtml(u.phone || '-')}</td>
                 <td class="p-3">${u.role === 'superadmin' ? '👑 مدیر اصلی' : 'مدیر'}</td>
                 <td class="p-3">${Number(u.two_factor_enabled) === 1 ? '✅ فعال' : '—'}</td>
                 <td class="p-3">
@@ -3930,11 +3930,11 @@ function openEditAdminUserModal(id) {
       <div class="space-y-3 text-right text-sm">
         <div>
           <label class="block text-white/60 mb-1 text-xs">نام</label>
-          <input id="edit-admin-name" class="input-style w-full" value="${u.name || ''}">
+          <input id="edit-admin-name" class="input-style w-full" value="${escapeHtml(u.name || '')}">
         </div>
         <div>
           <label class="block text-white/60 mb-1 text-xs">شماره موبایل</label>
-          <input id="edit-admin-phone" class="input-style w-full" dir="ltr" value="${u.phone || ''}">
+          <input id="edit-admin-phone" class="input-style w-full" dir="ltr" value="${escapeHtml(u.phone || '')}">
         </div>
         <div>
           <label class="block text-white/60 mb-1 text-xs">رمز عبور جدید (اختیاری)</label>
@@ -3982,7 +3982,7 @@ function deleteAdminUserConfirm(id, name) {
   state.confirmModal = {
     title: 'حذف حساب مدیر',
     icon: '🗑️',
-    message: `آیا از حذف حساب «${name}» مطمئن هستید؟`,
+    message: `آیا از حذف حساب «${escapeHtml(name)}» مطمئن هستید؟`,
     confirmText: 'حذف',
     confirmClass: 'btn-danger',
     onConfirm: async () => {

@@ -43,6 +43,66 @@ const utils = {
     } catch { return ''; }
   },
 
+  // ── Output encoding (SEC-12) ──────────────────────────────────────────
+  // Every dynamic string that is interpolated into innerHTML must pass through
+  // one of these two helpers: escapeHtml for plain text, sanitizeHtml for the
+  // admin-authored rich text (product description / article).
+  escapeHtml: (value) => {
+    if (value === null || value === undefined) return '';
+    return String(value).replace(/[&<>"']/g, (ch) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[ch]));
+  },
+
+  sanitizeHtml: (html) => {
+    const raw = String(html || '');
+    if (!raw) return '';
+    try {
+      const doc = new DOMParser().parseFromString('<div id="arya-root">' + raw + '</div>', 'text/html');
+      const root = doc.getElementById('arya-root');
+      if (!root) return '';
+
+      const ALLOWED = new Set([
+        'A', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'P', 'BR', 'HR', 'SPAN', 'DIV',
+        'UL', 'OL', 'LI', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE',
+        'CODE', 'PRE', 'TABLE', 'THEAD', 'TBODY', 'TFOOT', 'TR', 'TD', 'TH',
+        'IMG', 'FIGURE', 'FIGCAPTION', 'VIDEO', 'SOURCE'
+      ]);
+      const SAFE_URL = /^(https?:|mailto:|tel:|\/|\.|#|data:image\/(png|jpe?g|gif|webp|avif);)/i;
+
+      const clean = (node) => {
+        Array.from(node.children).forEach((el) => {
+          if (!ALLOWED.has(el.tagName)) {
+            el.replaceWith.apply(el, Array.from(el.childNodes));
+            return;
+          }
+          Array.from(el.attributes).forEach((attr) => {
+            const name = attr.name.toLowerCase();
+            if (name.startsWith('on') || name === 'srcdoc' || name === 'style' || name === 'formaction') {
+              el.removeAttribute(attr.name);
+              return;
+            }
+            if ((name === 'href' || name === 'src' || name === 'poster') && !SAFE_URL.test(attr.value.trim())) {
+              el.removeAttribute(attr.name);
+            }
+          });
+          if (el.tagName === 'A') {
+            el.setAttribute('rel', 'noopener noreferrer');
+          }
+          clean(el);
+        });
+      };
+
+      clean(root);
+      return root.innerHTML;
+    } catch (e) {
+      // Fail closed: show the text, not the markup.
+      return String(raw).replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[ch]));
+    }
+  },
+
   // IDs & tokens
   generateId: () => Date.now().toString(36) + Math.random().toString(36).substring(2, 10),
 
