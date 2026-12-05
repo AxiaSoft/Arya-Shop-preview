@@ -1,0 +1,14 @@
+# Arya Shop
+User-agent: *
+Allow: /
+Disallow: /admin.html
+Disallow: /install.php
+Disallow: /api.php
+Disallow: /includes/
+Disallow: /schema/
+Disallow: /tests/
+Disallow: /bin/
+Disallow: /deploy/
+
+# Sitemap
+Sitemap: https://shop.example.com/sitemap.xml

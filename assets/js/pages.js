@@ -102,7 +102,7 @@ function renderHomePage() {
   return `
     ${renderHeader()}
     
-    <main class="overflow-x-hidden">
+    <main id="main-content" class="overflow-x-hidden">
       
       <!-- Hero Section -->
       <section class="relative overflow-hidden">
@@ -267,13 +267,13 @@ function renderHomePage() {
                 <div class="p-3">
                   <h3 class="text-xs font-medium line-clamp-2 min-h-[2rem] mb-2">${utils.escapeHtml(p.title)}</h3>
                   <div class="flex items-center gap-1.5 mb-1">
-                    ${p.original_price > p.price ? `<span class="text-white/40 text-[10px] line-through">${utils.formatPrice(p.original_price)}</span>` : ''}
+                    ${p.original_price > p.price ? `<span class="text-white/60 text-[10px] line-through">${utils.formatPrice(p.original_price)}</span>` : ''}
                   </div>
                   <div class="text-emerald-400 font-bold text-sm mb-2">${utils.formatPrice(p.price)}</div>
                   <div class="h-1.5 bg-white/10 rounded-full overflow-hidden mb-1">
                     <div class="h-full bg-gradient-to-r from-rose-500 to-orange-400 rounded-full transition-all duration-700" style="width:${soldPct}%"></div>
                   </div>
-                  <p class="text-[10px] text-white/40">${soldPct}٪ فروخته شده</p>
+                  <p class="text-[10px] text-white/60">${soldPct}٪ فروخته شده</p>
                 </div>
               </div>
             `;
@@ -636,7 +636,7 @@ function renderHomePage() {
               <input id="login-pass" name="password" type="password" class="input-style w-full pl-12"
                 placeholder="رمز عبور" autocomplete="current-password" required ${dis}>
               <button type="button" onclick="togglePassVis('login-pass', this)" aria-label="نمایش رمز عبور"
-                class="absolute left-3 top-1/2 -translate-y-1/2 text-white/40 hover:text-white text-lg">👁</button>
+                class="absolute left-3 top-1/2 -translate-y-1/2 text-white/60 hover:text-white text-lg">👁</button>
             </div>
           </div>
           ${messages}
@@ -671,12 +671,12 @@ function renderHomePage() {
                 placeholder="حداقل ۸ کاراکتر" required minlength="8" autocomplete="new-password"
                 oninput="onPassInput(this.value)" ${dis}>
               <button type="button" onclick="togglePassVis('reg-pass', this)" aria-label="نمایش رمز عبور"
-                class="absolute left-3 top-1/2 -translate-y-1/2 text-white/40 hover:text-white text-lg">👁</button>
+                class="absolute left-3 top-1/2 -translate-y-1/2 text-white/60 hover:text-white text-lg">👁</button>
             </div>
             <div class="flex gap-1 mt-2">
               ${[1, 2, 3, 4, 5].map(function () { return '<div class="auth-strength-bar flex-1 h-1.5 rounded-full bg-white/10"></div>'; }).join('')}
             </div>
-            <span id="auth-strength-label" class="text-xs mt-1 text-white/40"></span>
+            <span id="auth-strength-label" class="text-xs mt-1 text-white/60"></span>
           </div>
           <div>
             <label class="block text-sm text-white/70 mb-2" for="reg-pass2">تکرار رمز عبور</label>
@@ -684,7 +684,7 @@ function renderHomePage() {
               <input id="reg-pass2" name="password2" type="password" class="input-style w-full pl-12"
                 placeholder="تکرار رمز" required autocomplete="new-password" ${dis}>
               <button type="button" onclick="togglePassVis('reg-pass2', this)" aria-label="نمایش تکرار رمز"
-                class="absolute left-3 top-1/2 -translate-y-1/2 text-white/40 hover:text-white text-lg">👁</button>
+                class="absolute left-3 top-1/2 -translate-y-1/2 text-white/60 hover:text-white text-lg">👁</button>
             </div>
           </div>
           <div class="glass rounded-xl p-3 text-xs text-white/50 space-y-0.5">
@@ -755,7 +755,7 @@ function renderHomePage() {
 
     return `
       ${typeof renderHeader === 'function' ? renderHeader() : ''}
-      <main class="max-w-md mx-auto px-4 py-12 lg:py-20">
+      <main id="main-content" class="max-w-md mx-auto px-4 py-12 lg:py-20">
         <div class="text-center mb-8">
           <div class="w-20 h-20 rounded-3xl bg-gradient-to-br from-violet-500 to-purple-700 flex items-center justify-center text-4xl mx-auto mb-4 shadow-2xl shadow-violet-500/30 animate-float">🔐</div>
           <h1 class="text-2xl font-black mb-1">${titles[tab]}</h1>
@@ -771,6 +771,116 @@ function renderHomePage() {
   window.renderLoginPage = renderLoginPage;
 })();
 
+
+
+// ═══════════════════════════════════════════════════════════════
+// STATIC / LEGAL PAGES — terms, privacy, returns, about, contact
+// ═══════════════════════════════════════════════════════════════
+
+function renderLegalPage(kind) {
+  const info = (typeof legalInfo !== 'undefined' && legalInfo) ? legalInfo : {};
+  const hasPlaceholders = ['company', 'email', 'phone', 'address', 'nationalId']
+    .some((key) => !info[key] || String(info[key]).startsWith('TODO'));
+
+  const sections = {
+    terms: {
+      title: 'قوانین و مقررات',
+      intro: 'استفاده از فروشگاه اینترنتی آریا به معنای پذیرش قوانین زیر است. لطفاً پیش از ثبت سفارش آن‌ها را مطالعه کنید.',
+      body: [
+        ['ثبت سفارش', 'سفارش شما پس از ثبت، توسط فروشگاه بررسی و در صورت تایید پردازش می‌شود. قیمت‌ها و موجودی در لحظهٔ ثبت سفارش از سرور خوانده می‌شوند و ملاک نهایی همان مبلغی است که در صفحهٔ پرداخت نمایش داده می‌شود.'],
+        ['قیمت و پرداخت', 'همهٔ قیمت‌ها به تومان است. پرداخت آنلاین از طریق درگاه بانکی معتبر انجام می‌شود و فروشگاه هیچ‌گاه اطلاعات کارت شما را دریافت یا ذخیره نمی‌کند.'],
+        ['ارسال سفارش', 'زمان‌بندی ارسال در صفحهٔ محصول و هنگام تسویه‌حساب اعلام می‌شود. تاخیرهای ناشی از حوادث غیرمترقبه یا اختلال شرکت‌های پستی از تعهدات فروشگاه خارج است.'],
+        ['مسئولیت کاربر', 'کاربر موظف است اطلاعات صحیح (نام، شمارهٔ تماس و نشانی) وارد کند. مسئولیت ارسال به نشانی اشتباه بر عهدهٔ خریدار است.'],
+        ['تغییر قوانین', 'فروشگاه می‌تواند این قوانین را به‌روزرسانی کند؛ نسخهٔ معتبر همیشه همین صفحه است.']
+      ]
+    },
+    privacy: {
+      title: 'حریم خصوصی',
+      intro: 'ما فقط اطلاعاتی را جمع‌آوری می‌کنیم که برای پردازش سفارش و پشتیبانی لازم است.',
+      body: [
+        ['چه اطلاعاتی ذخیره می‌شود', 'نام، شمارهٔ موبایل، ایمیل، نشانی و کد پستی، تاریخ سفارش‌ها و سابقهٔ پرداخت. رمز عبور تنها به‌صورت هش‌شده (Argon2id) نگهداری می‌شود و قابل بازیابی نیست.'],
+        ['چرا جمع‌آوری می‌شود', 'برای تحویل سفارش، پشتیبانی، جلوگیری از تقلب و انجام تعهدات قانونی (نگهداری اسناد مالی).'],
+        ['اشتراک‌گذاری', 'اطلاعات شما تنها با شرکت حمل برای تحویل مرسوله و با درگاه پرداخت برای تایید تراکنش به اشتراک گذاشته می‌شود؛ فروش اطلاعات به اشخاص ثالث انجام نمی‌شود.'],
+        ['حقوق شما', 'می‌توانید اطلاعات حساب خود را در بخش «حساب کاربری» ببینید و اصلاح کنید. حذف کامل حساب از همان بخش و با تایید رمز عبور انجام می‌شود؛ سوابق مالی سفارش‌ها بر اساس الزام قانونی نگهداری می‌شود.'],
+        ['کوکی‌ها', 'تنها از کوکی‌های ضروری برای نگه‌داشتن نشست ورود و توکن امنیتی فرم‌ها استفاده می‌شود.']
+      ]
+    },
+    returns: {
+      title: 'بازگشت و تعویض کالا',
+      intro: `تا ${info.returnWindowDays || 7} روز پس از تحویل، در صورت سالم بودن بسته‌بندی و استفاده‌نشدن کالا، امکان بازگشت یا تعویض وجود دارد.`,
+      body: [
+        ['شرایط پذیرش', 'کالا باید در بسته‌بندی اصلی، همراه با همهٔ متعلقات و برچسب‌ها باشد. کالاهای بهداشتی و سفارشی قابل بازگشت نیستند.'],
+        ['مراحل درخواست', 'از بخش «حساب کاربری ← سفارش‌ها» شمارهٔ سفارش را به پشتیبانی اعلام کنید. کارشناس پشتیبانی هماهنگی ارسال را انجام می‌دهد.'],
+        ['هزینهٔ ارسال', 'در صورت ایراد کالا یا ارسال اشتباه، هزینهٔ ارسال برگشت با فروشگاه است. در انصراف از خرید، هزینهٔ ارسال برگشت بر عهدهٔ خریدار است.'],
+        ['بازگشت وجه', 'پس از دریافت و بررسی کالا، مبلغ حداکثر تا ۷۲ ساعت کاری به حساب پرداخت‌کننده بازگردانده می‌شود.']
+      ]
+    },
+    about: {
+      title: 'درباره ما',
+      intro: 'آریا شاپ فروشگاه اینترنتی کفش، پوشاک و اکسسوری است؛ با تمرکز بر انتخاب محدود اما باکیفیت، قیمت شفاف و ارسال سریع.',
+      body: [
+        ['چه می‌فروشیم', 'محصولات انتخاب‌شده با ضمانت اصالت و امکان بازگشت، همراه با توضیحات کامل و تصاویر واقعی.'],
+        ['پشتیبانی', 'تیم پشتیبانی در ساعات کاری پاسخگوی سوالات مربوط به سفارش، ارسال و بازگشت کالا است.'],
+        ['تماس', 'راه‌های ارتباطی در صفحهٔ «تماس با ما» آمده است.']
+      ]
+    },
+    contact: {
+      title: 'تماس با ما',
+      intro: 'برای پیگیری سفارش یا هر پرسش دیگری از راه‌های زیر با ما در ارتباط باشید.',
+      body: []
+    }
+  };
+
+  const page = sections[kind] || sections.about;
+
+  const contactRows = kind === 'contact' ? `
+    <ul class="space-y-4 text-sm">
+      <li class="flex items-start gap-3"><span class="text-lg">✉️</span><div><div class="text-white/50 text-xs mb-1">ایمیل</div><div dir="ltr" class="font-mono">${utils.escapeHtml(info.email || '')}</div></div></li>
+      <li class="flex items-start gap-3"><span class="text-lg">☎️</span><div><div class="text-white/50 text-xs mb-1">تلفن</div><div dir="ltr" class="font-mono">${utils.escapeHtml(info.phone || '')}</div></div></li>
+      <li class="flex items-start gap-3"><span class="text-lg">📍</span><div><div class="text-white/50 text-xs mb-1">نشانی</div><div>${utils.escapeHtml(info.address || '')}</div></div></li>
+      <li class="flex items-start gap-3"><span class="text-lg">🕘</span><div><div class="text-white/50 text-xs mb-1">ساعات پاسخگویی</div><div>${utils.escapeHtml(info.workingHours || '')}</div></div></li>
+    </ul>
+    <div class="mt-6">
+      <button type="button" onclick="goTo('profile'); state.profileTab='tickets'; render();"
+        class="btn-primary px-6 py-3 rounded-xl text-sm font-bold">ارسال تیکت به پشتیبانی</button>
+    </div>
+  ` : '';
+
+  return `
+    ${typeof renderHeader === 'function' ? renderHeader() : ''}
+    <main id="main-content" class="max-w-3xl mx-auto px-4 lg:px-8 py-10 lg:py-16">
+      <nav class="flex items-center gap-2 text-sm text-white/60 mb-6" aria-label="مسیر صفحه">
+        <button onclick="goTo('home')" class="hover:text-white" type="button">خانه</button>
+        <span>←</span>
+        <span class="text-white">${page.title}</span>
+      </nav>
+
+      <h1 class="text-2xl lg:text-4xl font-black mb-4">${page.title}</h1>
+      <p class="text-white/70 leading-relaxed mb-8">${page.intro}</p>
+
+      ${hasPlaceholders ? `
+        <div class="glass rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 mb-8 text-sm text-amber-200" role="status">
+          ⚠️ اطلاعات حقوقی این صفحه هنوز با مقادیر واقعی جایگزین نشده است. پیش از انتشار، <code dir="ltr" class="font-mono">legalInfo</code> را در
+          <code dir="ltr" class="font-mono">assets/js/configuration.js</code> تکمیل کنید.
+        </div>` : ''}
+
+      <div class="space-y-6">
+        ${page.body.map(([heading, text]) => `
+          <section class="glass rounded-2xl p-5">
+            <h2 class="font-bold mb-2">${heading}</h2>
+            <p class="text-sm text-white/70 leading-relaxed">${text}</p>
+          </section>
+        `).join('')}
+        ${contactRows}
+      </div>
+
+      <p class="text-xs text-white/60 mt-10">
+        آخرین به‌روزرسانی: ${utils.escapeHtml(info.updatedAt || '')} · ${utils.escapeHtml(info.company || '')}
+      </p>
+    </main>
+    ${typeof renderFooter === 'function' ? renderFooter() : ''}
+  `;
+}
 
 // ═══════════════════════════════════════════════════════════════
 // SHOP PAGE
@@ -979,7 +1089,7 @@ function renderShopPage() {
   const html = `
     ${renderHeader()}
     
-    <main class="max-w-7xl mx-auto px-4 lg:px-8 py-8 lg:py-12">
+    <main id="main-content" class="max-w-7xl mx-auto px-4 lg:px-8 py-8 lg:py-12">
       <div class="mb-8">
         <nav class="flex items-center gap-2 text-sm text-white/60 mb-4">
           <button onclick="goTo('home')" class="hover:text-white transition-colors" type="button">خانه</button>
@@ -1017,7 +1127,7 @@ function renderShopPage() {
 
           <div class="mb-6" style="padding: 0 1.5rem;">
             <div class="relative">
-              <span class="absolute right-4 top-1/2 -translate-y-1/2 text-white/40 text-xl">🔍</span>
+              <span class="absolute right-4 top-1/2 -translate-y-1/2 text-white/60 text-xl">🔍</span>
               <input 
                 type="text"
                 placeholder="جستجوی محصول..."
@@ -1324,10 +1434,10 @@ function setReviewRating(formId, productId, value) {
     const v = Number(star.getAttribute('data-star'));
     if (v <= value) {
       star.classList.add('text-amber-400');
-      star.classList.remove('text-white/30');
+      star.classList.remove('text-white/50');
     } else {
       star.classList.remove('text-amber-400');
-      star.classList.add('text-white/30');
+      star.classList.add('text-white/50');
     }
   });
 }
@@ -1550,7 +1660,7 @@ function renderReviewRepliesModal(productId) {
               <div class="bg-white/5 rounded-2xl rounded-bl-sm px-3 py-2 text-xs sm:text-sm text-white/90 shadow-sm">
                 <div class="flex items-center justify-between gap-2 mb-1">
                   <span class="font-semibold text-[11px] sm:text-xs">${root.user_name}</span>
-                  <span class="text-[10px] text-white/40">${utils.formatDateTime(root.created_at)}</span>
+                  <span class="text-[10px] text-white/60">${utils.formatDateTime(root.created_at)}</span>
                 </div>
                 ${
                   root.rating
@@ -1659,7 +1769,7 @@ function renderReviewItem(review, depth, productId, options) {
           </div>
           <div>
             <div class="text-sm font-semibold">${utils.escapeHtml(review.user_name)}</div>
-            <div class="text-[11px] text-white/40">${utils.formatDateTime(review.created_at)}</div>
+            <div class="text-[11px] text-white/60">${utils.formatDateTime(review.created_at)}</div>
           </div>
         </div>
 
@@ -2194,7 +2304,7 @@ function renderProductVideos(product) {
               
               <div class="p-2">
                 <h3 class="font-semibold text-xs truncate">${videoTitle}</h3>
-                <p class="text-white/40 text-[10px] mt-0.5">برای پخش کلیک کنید</p>
+                <p class="text-white/60 text-[10px] mt-0.5">برای پخش کلیک کنید</p>
               </div>
             </div>
           `;
@@ -2249,7 +2359,7 @@ function renderProductArticle(article) {
           <div class="h-2 bg-gradient-to-l from-violet-500 via-purple-500 to-pink-500"></div>
           
           <div class="p-6 lg:p-10">
-            <div class="flex items-center gap-3 mb-6 text-sm text-white/40 border-b border-white/10 pb-4">
+            <div class="flex items-center gap-3 mb-6 text-sm text-white/60 border-b border-white/10 pb-4">
               <span class="flex items-center gap-1">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -2279,7 +2389,7 @@ function renderProductArticle(article) {
             </div>
             
             <div class="mt-8 pt-6 border-t border-white/10 flex items-center justify-between">
-              <div class="flex items-center gap-2 text-sm text-white/40">
+              <div class="flex items-center gap-2 text-sm text-white/60">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
                 </svg>
@@ -2379,7 +2489,7 @@ function renderProductPage() {
   return `
     ${renderHeader()}
 
-    <main class="max-w-7xl mx-auto px-4 lg:px-8 py-8 lg:py-12 pb-28 lg:pb-16">
+    <main id="main-content" class="max-w-7xl mx-auto px-4 lg:px-8 py-8 lg:py-12 pb-28 lg:pb-16">
 
       <nav class="flex flex-wrap items-center gap-2 text-sm text-white/60 mb-6 lg:mb-8" aria-label="مسیر صفحه">
         <button onclick="goTo('home')" class="hover:text-white" type="button">خانه</button>
@@ -2472,7 +2582,7 @@ function renderProductPage() {
               ${utils.renderStars(Number(avgRating), 'text-base')}
               <span class="text-white/60 text-sm">(${avgRating})</span>
             </div>
-            <span class="text-white/40 text-xs">| ${filteredReviews.length} نظر</span>
+            <span class="text-white/60 text-xs">| ${filteredReviews.length} نظر</span>
             ${discount > 0 ? `
               <span class="text-xs px-2 py-1 rounded-full bg-rose-500/20 text-rose-300">
                 -${discount}% تخفیف
@@ -2685,7 +2795,7 @@ function renderProductPage() {
                       data-star="${v}"
                       onclick="setReviewRating('${reviewFormId}', '${product.id}', ${v})"
                       class="text-2xl transition-all hover:scale-110 ${
-                        currentDraftRating >= v ? 'text-amber-400' : 'text-white/30'
+                        currentDraftRating >= v ? 'text-amber-400' : 'text-white/50'
                       }"
                     >
                       ★
@@ -2696,17 +2806,17 @@ function renderProductPage() {
               </div>
 
               <div>
-                <label class="block text-sm text-white/70 mb-2">متن نظر:</label>
+                <label class="block text-sm text-white/70 mb-2" for="field-text">متن نظر:</label>
                 <textarea
                   name="text"
                   rows="5"
                   class="input-style w-full text-sm resize-none"
                   placeholder="تجربه خود از این محصول را بنویسید..."
                   required
-                ></textarea>
+                 id="field-text"></textarea>
               </div>
 
-              <div class="flex items-center gap-2 text-xs text-white/40 bg-white/5 p-3 rounded-lg">
+              <div class="flex items-center gap-2 text-xs text-white/60 bg-white/5 p-3 rounded-lg">
                 <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
@@ -3106,29 +3216,29 @@ function renderProductPage() {
         <form id="edit-address-form" class="space-y-4">
           <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div>
-              <label class="block text-sm text-white/70 mb-1">عنوان</label>
+              <label class="block text-sm tex for="edit-title"t-white/70 mb-1">عنوان</label>
               <input id="edit-title" class="input-style w-full" value="${addr.title}" placeholder="خانه، محل کار...">
             </div>
             <div>
-              <label class="block text-sm text-white/70 mb-1">کد پستی (۱۰ رقمی) *</label>
+              <label class="block text-sm tex for="edit-postal"t-white/70 mb-1">کد پستی (۱۰ رقمی) *</label>
               <input id="edit-postal" class="input-style w-full text-left" dir="ltr" maxlength="10"
                 value="${addr.postal}" oninput="numericMask(this,10)">
             </div>
             <div class="grid grid-cols-2 gap-3">
               <div>
-                <label class="block text-sm text-white/70 mb-1">پلاک</label>
+                <label class="block text-sm tex for="edit-plaque"t-white/70 mb-1">پلاک</label>
                 <input id="edit-plaque" class="input-style w-full text-left" dir="ltr" maxlength="6"
                   value="${addr.plaque}" oninput="numericMask(this,6)">
               </div>
               <div>
-                <label class="block text-sm text-white/70 mb-1">واحد</label>
+                <label class="block text-sm tex for="edit-unit"t-white/70 mb-1">واحد</label>
                 <input id="edit-unit" class="input-style w-full text-left" dir="ltr" maxlength="6"
                   value="${addr.unit}" oninput="numericMask(this,6)">
               </div>
             </div>
           </div>
           <div>
-            <label class="block text-sm text-white/70 mb-1">آدرس کامل *</label>
+            <label class="block text-sm tex for="edit-full"t-white/70 mb-1">آدرس کامل *</label>
             <textarea id="edit-full" class="input-style w-full resize-none" rows="3">${addr.full}</textarea>
           </div>
         </form>
@@ -3328,28 +3438,28 @@ function renderProductPage() {
             class="space-y-4 text-sm"
           >
             <div>
-              <label class="block text-xs text-white/70 mb-1">موضوع تیکت *</label>
+              <label class="block text-xs tex for="field-subject"t-white/70 mb-1">موضوع تیکت *</label>
               <input 
                 name="subject" 
                 class="input-style w-full" 
                 placeholder="مثال: مشکل در ثبت سفارش" 
                 required
-              >
+               id="field-subject">
             </div>
             <div>
-              <label class="block text-xs text-white/70 mb-1">شرح مشکل *</label>
+              <label class for="field-message"="block text-xs text-white/70 mb-1">شرح مشکل *</label>
               <textarea 
                 name="message" 
                 class="input-style w-full resize-none" 
                 rows="4" 
                 placeholder="توضیحات کامل مشکل را بنویسید..." 
                 required
-              ></textarea>
+               id="field-message"></textarea>
             </div>
             <div class="flex items-center justify-between gap-3">
-              <div class="flex items-center gap-2">
+              <div class="flex items-center gap-2"> for="field-priority"
                 <label class="text-xs text-white/70">اولویت:</label>
-                <select name="priority" class="input-style text-xs w-32">
+                <select name="priority" class="input-style text-xs w-32" id="field-priority">
                   <option value="normal">عادی</option>
                   <option value="urgent">فوری</option>
                 </select>
@@ -3405,7 +3515,7 @@ function renderProductPage() {
     return `
       ${typeof renderHeader === 'function' ? renderHeader() : ''}
 
-      <main class="max-w-5xl mx-auto px-4 lg:px-8 py-8 lg:py-12">
+      <main id="main-content" class="max-w-5xl mx-auto px-4 lg:px-8 py-8 lg:py-12">
 
         <!-- Hero Profile Card -->
         <div class="glass rounded-3xl p-5 sm:p-6 mb-6 relative overflow-hidden">
@@ -3417,7 +3527,7 @@ function renderProductPage() {
             <div class="flex-1 min-w-0 text-center sm:text-right w-full">
               <h1 class="text-xl sm:text-2xl font-black mb-1 truncate">${user.name || 'کاربر'}</h1>
               <p class="text-white/50 text-sm font-mono mb-1 break-all">${user.email || ''}</p>
-              <p class="text-white/40 text-sm font-mono mb-3">${user.phone || ''}</p>
+              <p class="text-white/60 text-sm font-mono mb-3">${user.phone || ''}</p>
               <div class="flex flex-wrap gap-2 justify-center sm:justify-start">
                 <span class="glass px-3 py-1 rounded-full text-xs"><span class="text-violet-400 font-bold">${userOrders.length}</span> سفارش</span>
                 <span class="glass px-3 py-1 rounded-full text-xs"><span class="text-rose-400 font-bold">${wishlist.length}</span> علاقه‌مندی</span>
@@ -3457,11 +3567,11 @@ function renderProductPage() {
         <div class="glass rounded-2xl p-4 sm:p-6 mb-8">
           <h2 class="text-lg sm:text-xl font-bold mb-6 flex items-center gap-2"><span>👤</span><span>ویرایش پروفایل کاربری</span></h2>
           <form onsubmit="event.preventDefault(); updateUserProfile();" class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
-            <div>
+       for="profile-name"      <div>
               <label class="block text-sm text-white/70 mb-1">نام و نام خانوادگی *</label>
               <input id="profile-name" class="input-style w-full" value="${user.name || ''}" placeholder="مثال: آرین علوی">
             </div>
-            <div>
+       for="profile-phone"      <div>
               <label class="block text-sm text-white/70 mb-1">شماره موبایل *</label>
               <input id="profile-phone" class="input-style w-full text-left" dir="ltr" inputmode="tel"
                 value="${user.phone || ''}" placeholder="09123456789">
@@ -3470,7 +3580,7 @@ function renderProductPage() {
               <button type="submit" class="btn-primary w-full py-3 rounded-xl font-bold">ذخیره تغییرات</button>
             </div>
           </form>
-          <p class="text-xs text-white/40 mt-4">
+          <p class="text-xs text-white/60 mt-4">
             برای ویرایش کد ملی یا حذف دائمی حساب، به بخش «تنظیمات» مراجعه کنید.
           </p>
         </div>
@@ -3488,27 +3598,27 @@ function renderProductPage() {
 
           <form class="space-y-4 mb-6" onsubmit="event.preventDefault(); addAddressFromForm();">
             <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div>
+           for="addr-title"    <div>
                 <label class="block text-sm text-white/70 mb-1">عنوان آدرس</label>
                 <input id="addr-title" class="input-style w-full" placeholder="خانه، محل کار... (خالی = خودکار)">
               </div>
-              <div>
+           for="addr-postal"    <div>
                 <label class="block text-sm text-white/70 mb-1">کد پستی (۱۰ رقمی) *</label>
                 <input id="addr-postal" class="input-style w-full text-left" dir="ltr" inputmode="numeric" maxlength="10" placeholder="1234567890" oninput="numericMask(this, 10)">
-                <p class="text-xs text-white/40 mt-1">فقط عدد، دقیقاً ۱۰ رقم</p>
+                <p class="text-xs text-white/60 mt-1">فقط عدد، دقیقاً ۱۰ رقم</p>
               </div>
               <div class="grid grid-cols-2 gap-3">
-                <div>
+               for="addr-plaque"  <div>
                   <label class="block text-sm text-white/70 mb-1">پلاک</label>
                   <input id="addr-plaque" class="input-style w-full text-left" dir="ltr" inputmode="numeric" maxlength="6" placeholder="12" oninput="numericMask(this, 6)">
                 </div>
-                <div>
+               for="addr-unit"  <div>
                   <label class="block text-sm text-white/70 mb-1">واحد</label>
                   <input id="addr-unit" class="input-style w-full text-left" dir="ltr" inputmode="numeric" maxlength="6" placeholder="4" oninput="numericMask(this, 6)">
                 </div>
               </div>
             </div>
-            <div>
+       for="addr-full"      <div>
               <label class="block text-sm text-white/70 mb-1">آدرس کامل *</label>
               <textarea id="addr-full" class="input-style w-full resize-none" rows="3" placeholder="استان، شهر، خیابان، کوچه..."></textarea>
             </div>
@@ -3530,7 +3640,7 @@ function renderProductPage() {
                       <div class="flex items-center gap-2">
                         <span class="text-xl">🏷️</span>
                         <span class="font-bold line-clamp-1">${addr.title || autoTitle(i)}</span>
-                        <span class="text-white/40 text-xs md:ml-2">کد پستی: ${addr.postal || '—'}</span>
+                        <span class="text-white/60 text-xs md:ml-2">کد پستی: ${addr.postal || '—'}</span>
                       </div>
                       <div class="flex items-center gap-2">
                         <button class="btn-ghost px-3 py-1 rounded-lg" onclick="openEditAddressModal(${i})">ویرایش</button>
@@ -3714,7 +3824,7 @@ function renderProductPage() {
                               }:
                             </span>
                             <span>${m.text}</span>
-                            <span class="text-white/30">
+                            <span class="text-white/50">
                               - ${
                                 window.utils && utils.formatDateTime
                                   ? utils.formatDateTime(m.at)
@@ -3758,25 +3868,25 @@ function renderProductPage() {
             <h2 class="text-lg font-bold mb-5 flex items-center gap-2"><span>👤</span><span>مشخصات حساب</span></h2>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm mb-6">
               <div class="glass rounded-xl p-3">
-                <div class="text-white/40 text-xs mb-1">نام</div>
+                <div class="text-white/60 text-xs mb-1">نام</div>
                 <div class="font-medium">${user.name || '—'}</div>
               </div>
               <div class="glass rounded-xl p-3">
-                <div class="text-white/40 text-xs mb-1">ایمیل</div>
+                <div class="text-white/60 text-xs mb-1">ایمیل</div>
                 <div class="font-medium break-all">${user.email || '—'}</div>
               </div>
               <div class="glass rounded-xl p-3">
-                <div class="text-white/40 text-xs mb-1">شماره موبایل</div>
+                <div class="text-white/60 text-xs mb-1">شماره موبایل</div>
                 <div class="font-medium" dir="ltr">${user.phone || '—'}</div>
               </div>
               <div class="glass rounded-xl p-3">
-                <div class="text-white/40 text-xs mb-1">شناسه کاربری</div>
+                <div class="text-white/60 text-xs mb-1">شناسه کاربری</div>
                 <div class="font-mono text-xs text-white/60">${user.id || '—'}</div>
               </div>
             </div>
 
             <form onsubmit="event.preventDefault(); updateUserNationalId();" class="flex flex-col sm:flex-row items-stretch sm:items-end gap-3">
-              <div class="flex-1">
+              <div class= for="settings-nid""flex-1">
                 <label class="block text-sm text-white/70 mb-1">کد ملی (۱۰ رقمی)</label>
                 <input id="settings-nid" class="input-style w-full text-left" dir="ltr" inputmode="numeric" maxlength="10"
                   value="${user.nationalId || ''}" placeholder="1234567890" oninput="numericMask(this, 10)">
@@ -3846,7 +3956,7 @@ function renderProductPage() {
     return `
       ${typeof renderHeader === 'function' ? renderHeader() : ''}
 
-      <main class="max-w-3xl mx-auto px-4 lg:px-8 py-8 lg:py-12">
+      <main id="main-content" class="max-w-3xl mx-auto px-4 lg:px-8 py-8 lg:py-12">
         <h1 class="text-2xl lg:text-4xl font-black mb-8">تکمیل سفارش</h1>
 
         <form id="checkout-form" onsubmit="event.preventDefault(); handleCheckoutSubmit(${finalTotal})">
@@ -3858,13 +3968,13 @@ function renderProductPage() {
                 <span>👤</span> اطلاعات خریدار
               </h2>
               <div class="grid gap-4 grid-cols-1 lg:grid-cols-2">
-                <div>
+               for="co-name"  <div>
                   <label class="block text-sm text-white/70 mb-2">نام و نام خانوادگی *</label>
                   <input type="text" id="co-name" name="name" required minlength="3"
                     class="w-full input-style" placeholder="نام کامل"
                     value="${user.name || ''}">
                 </div>
-                <div>
+               for="co-phone"  <div>
                   <label class="block text-sm text-white/70 mb-2">شماره موبایل *</label>
                   <input type="tel" id="co-phone" name="phone" required pattern="09[0-9]{9}"
                     class="w-full input-style text-left" dir="ltr" placeholder="09123456789"
@@ -3884,8 +3994,8 @@ function renderProductPage() {
                   <div class="text-sm text-white/60 mb-2">انتخاب از آدرس‌های ذخیره‌شده:</div>
                   <div class="space-y-2">
                     ${user.addresses.map((addr, i) => `
-                      <label class="flex items-center gap-3 glass rounded-xl p-3 cursor-pointer hover:bg-white/5">
-                        <input type="radio" name="savedAddress" value="${i}" ${i === 0 ? 'checked' : ''}>
+                      <label class="fle for="field-savedAddress"x items-center gap-3 glass rounded-xl p-3 cursor-pointer hover:bg-white/5">
+                        <input type="radio" name="savedAddress" value="${i}" ${i === 0 ? 'checked' : ''} id="field-savedAddress">
                         <span class="text-sm">${addr}</span>
                         <button type="button" class="ml-auto btn-ghost text-rose-400 px-2 py-1 rounded-lg"
                           onclick="removeSavedAddress(${i})">حذف</button>
@@ -3897,7 +4007,7 @@ function renderProductPage() {
                 <div class="text-sm text-white/60 mb-4">هیچ آدرس ذخیره‌شده‌ای ندارید. لطفاً آدرس خود را وارد کنید.</div>
               `}
 
-              <div class="grid gap-4">
+              <div class="grid for="co-address" gap-4">
                 <div>
                   <label class="block text-sm text-white/70 mb-2">${user.addresses.length > 0 ? 'یا آدرس جدید' : 'آدرس کامل *'}</label>
                   <textarea id="co-address" name="address" ${user.addresses.length > 0 ? '' : 'required'} rows="3"
@@ -3924,7 +4034,7 @@ function renderProductPage() {
                     <div class="flex items-center gap-3">
                       <span class="text-xl">${item.image || '📦'}</span>
                       <span class="text-white/80">${utils.escapeHtml(item.title)}</span>
-                      <span class="text-white/40">× ${item.qty}</span>
+                      <span class="text-white/60">× ${item.qty}</span>
                     </div>
                     <span>${utils.formatPrice(item.price * item.qty)}</span>
                   </div>
@@ -4129,7 +4239,7 @@ function renderCartPage() {
 
   return `
     ${renderHeader()}
-    <main class="max-w-4xl mx-auto px-4 lg:px-8 py-8 lg:py-12">
+    <main id="main-content" class="max-w-4xl mx-auto px-4 lg:px-8 py-8 lg:py-12">
       <h1 class="text-2xl lg:text-4xl font-black mb-8">سبد خرید</h1>
       
       ${state.cart.length === 0 ? `
@@ -4165,7 +4275,7 @@ function renderCartPage() {
                     <div class="flex items-center gap-2 mb-3">
                       <span class="text-emerald-400 font-bold">${utils.formatPrice(item.price)}</span>
                       ${item.original_price && item.original_price > item.price ? `
-                        <span class="text-white/40 line-through text-xs">${utils.formatPrice(item.original_price)}</span>
+                        <span class="text-white/60 line-through text-xs">${utils.formatPrice(item.original_price)}</span>
                       ` : ''}
                       ${itemDiscountPercent > 0 ? `<span class="badge badge-discount text-xs">${itemDiscountPercent}%</span>` : ''}
                     </div>
@@ -4178,7 +4288,7 @@ function renderCartPage() {
                         class="w-9 h-9 glass rounded-xl flex items-center justify-center transition-all text-lg font-bold ${disablePlus ? 'opacity-50 cursor-not-allowed' : 'hover:bg-white/10'}"
                         ${disablePlus ? 'disabled' : ''}>+</button>
                     </div>
-                    ${product?.stock ? `<div class="mt-2 text-[11px] text-white/40">موجودی: ${product.stock} عدد</div>` : ''}
+                    ${product?.stock ? `<div class="mt-2 text-[11px] text-white/60">موجودی: ${product.stock} عدد</div>` : ''}
                   </div>
                   <div class="flex flex-col items-end justify-between">
                     <button onclick="removeFromCart('${item.id}')" class="p-2 text-rose-400 hover:bg-rose-500/20 rounded-xl transition-all">🗑️</button>

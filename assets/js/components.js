@@ -440,6 +440,11 @@
                 <li><button onclick="navigate('home')" class="text-white/60 hover:text-white text-sm transition-colors" type="button">صفحه اصلی</button></li>
                 <li><button onclick="navigate('shop')" class="text-white/60 hover:text-white text-sm transition-colors" type="button">فروشگاه</button></li>
                 <li><button onclick="navigate('cart')" class="text-white/60 hover:text-white text-sm transition-colors" type="button">سبد خرید</button></li>
+                <li><button onclick="navigate('about')" class="text-white/60 hover:text-white text-sm transition-colors" type="button">درباره ما</button></li>
+                <li><button onclick="navigate('contact')" class="text-white/60 hover:text-white text-sm transition-colors" type="button">تماس با ما</button></li>
+                <li><button onclick="navigate('terms')" class="text-white/60 hover:text-white text-sm transition-colors" type="button">قوانین و مقررات</button></li>
+                <li><button onclick="navigate('privacy')" class="text-white/60 hover:text-white text-sm transition-colors" type="button">حریم خصوصی</button></li>
+                <li><button onclick="navigate('returns')" class="text-white/60 hover:text-white text-sm transition-colors" type="button">بازگشت کالا</button></li>
               </ul>
             </div>
             
@@ -475,7 +480,7 @@
           
           <!-- Bottom Bar -->
           <div class="border-t border-white/10 mt-10 pt-8 flex flex-col md:flex-row items-center justify-between gap-4">
-            <p class="text-white/40 text-xs text-center md:text-right">
+            <p class="text-white/60 text-xs text-center md:text-right">
               © ${currentYear} ${config.store_name} - تمامی حقوق محفوظ است
             </p>
             <div class="flex flex-wrap items-center gap-3">
@@ -596,7 +601,7 @@ function renderProductCard(product, index = 0) {
         
         <div class="flex items-center gap-2 mb-3">
           <div class="flex">${utils.renderStars(product.rating, 'text-xs')}</div>
-          <span class="text-white/40 text-xs">(${product.sales || 0})</span>
+          <span class="text-white/60 text-xs">(${product.sales || 0})</span>
         </div>
         
         <div class="flex items-center justify-between mb-4">

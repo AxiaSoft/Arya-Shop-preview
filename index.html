@@ -3,7 +3,39 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>وب سایت فروشگاهی آریا</title>
+  <title>آریا شاپ | فروشگاه اینترنتی</title>
+  <meta name="description" content="آریا شاپ — فروشگاه اینترنتی کفش، پوشاک و اکسسوری با ارسال سریع، ضمانت اصالت کالا و پرداخت امن.">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="robots" content="index,follow,max-image-preview:large">
+  <link rel="canonical" href="https://shop.example.com/">
+
+  <!-- Open Graph / Twitter -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="آریا شاپ">
+  <meta property="og:locale" content="fa_IR">
+  <meta property="og:title" content="آریا شاپ | فروشگاه اینترنتی">
+  <meta property="og:description" content="فروشگاه اینترنتی آریا — کفش، پوشاک و اکسسوری با ارسال سریع و پرداخت امن.">
+  <meta property="og:image" content="assets/img/logo/logo-256.webp">
+  <meta property="og:url" content="https://shop.example.com/">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="آریا شاپ | فروشگاه اینترنتی">
+  <meta name="twitter:description" content="فروشگاه اینترنتی آریا — کفش، پوشاک و اکسسوری با ارسال سریع و پرداخت امن.">
+
+  <!-- Structured data: the shop itself -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "OnlineStore",
+    "name": "آریا شاپ",
+    "url": "https://shop.example.com/",
+    "logo": "https://shop.example.com/assets/img/logo/logo-256.webp",
+    "potentialAction": {
+      "@type": "SearchAction",
+      "target": "https://shop.example.com/#/shop?q={search_term_string}",
+      "query-input": "required name=search_term_string"
+    }
+  }
+  </script>
   
   <!-- SDK ها (با try/catch در کد مدیریت می‌شوند) -->
   <script src="/_sdk/data_sdk.js"></script>
@@ -47,10 +79,10 @@
 <body class="bg-main text-white overflow-auto">
   <!-- Shown only when the backend reports that the shop is not installed yet.
        No credentials are ever entered here: run install.php from the shell. -->
-  <div id="not-installed-screen" style="display:none; min-height:100vh; align-items:center; justify-content:center; padding:1rem;">
+  <div id="not-installed-screen" hidden style="display:none; min-height:100vh; align-items:center; justify-content:center; padding:1rem;">
     <div style="width:100%; max-width:560px; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); border-radius:24px; padding:2rem; text-align:center;">
       <div style="font-size:2.5rem; margin-bottom:.75rem;">🛠️</div>
-      <h1 style="font-size:1.35rem; font-weight:900; margin-bottom:.5rem;">فروشگاه هنوز نصب نشده است</h1>
+      <h2 style="font-size:1.35rem; font-weight:900; margin-bottom:.5rem;">فروشگاه هنوز نصب نشده است</h2>
       <p style="color:rgba(255,255,255,.6); font-size:.9rem; line-height:1.9;">
         برای راه‌اندازی، دستور نصب را روی سرور اجرا کنید:
       </p>
@@ -62,9 +94,10 @@
     </div>
   </div>
 
-  <div id="app" class="min-h-screen w-full"></div>
+  <a href="#main-content" class="skip-link">رفتن به محتوای اصلی</a>
+  <div id="app" class="min-h-screen w-full" tabindex="-1"></div>
   
-  <div id="toast-container" class="fixed top-4 left-4 right-4 md:left-auto md:right-6 md:w-96 z-[200] flex flex-col gap-3 pointer-events-none"></div>
+  <div id="toast-container" role="status" aria-live="polite" aria-atomic="false" class="fixed top-4 left-4 right-4 md:left-auto md:right-6 md:w-96 z-[200] flex flex-col gap-3 pointer-events-none"></div>
   
   <script>
     // ============================================================
@@ -129,7 +162,7 @@
         return `
           <footer class="glass border-t border-white/5 mt-auto">
             <div class="max-w-7xl mx-auto px-4 lg:px-8 py-8">
-              <div class="text-center text-white/40 text-sm">
+              <div class="text-center text-white/60 text-sm">
                 © ${new Date().getFullYear()} ${config?.store_name || 'فروشگاه'} - تمامی حقوق محفوظ است
               </div>
             </div>
@@ -213,7 +246,7 @@
         if (err && err.code === 'NOT_INSTALLED') {
           const el = document.getElementById('not-installed-screen');
           const app = document.getElementById('app');
-          if (el) el.style.display = 'flex';
+          if (el) { el.hidden = false; el.style.display = 'flex'; }
           if (app) app.style.display = 'none';
           return false;
         }

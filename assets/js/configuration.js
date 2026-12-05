@@ -20,6 +20,20 @@ const socialLinks = {
   whatsapp: "https://wa.me/YOUR_NUMBER"
 };
 
+// ── اطلاعات حقوقی و تماس ────────────────────────────────────────────────
+// مقادیر زیر باید با اطلاعات واقعی کسب‌وکار جایگزین شوند؛ تا زمانی که با
+// TODO شروع شوند، در صفحه‌های حقوقی یک هشدار «محتوای نمونه» نمایش داده می‌شود.
+const legalInfo = {
+  company: 'TODO نام رسمی شرکت / فروشگاه',
+  nationalId: 'TODO شناسه ملی',
+  email: 'TODO info@example.com',
+  phone: 'TODO 021-00000000',
+  address: 'TODO نشانی دفتر',
+  workingHours: 'شنبه تا پنجشنبه، ۹ تا ۱۸',
+  returnWindowDays: 7,
+  updatedAt: 'TODO ۱۴۰۴/۰۹/۱۴'
+};
+
 const trustBadges = [
   //{ img: "assets/img/badges/enamad.png", alt: "نماد اعتماد الکترونیکی" },
   //{ img: "assets/img/badges/samandehi.png", alt: "نماد ساماندهی" },

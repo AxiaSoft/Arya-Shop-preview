@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>پنل مدیریت آریا</title>
+  <title>پنل مدیریت | آریا شاپ</title>
+  <meta name="robots" content="noindex,nofollow">
 
   <!-- استایل بحرانی: بلافاصله پس‌زمینه تیره را نمایش می‌دهد تا صفحه قبلی
        (سایت اصلی) در حین بارگذاری اسکریپت‌های سنگین به چشم نیاید (رفع مشکل
@@ -84,8 +85,9 @@
 
   <!-- PANEL SCREEN (full admin panel rendered here) -->
   <div id="admin-panel-screen" class="min-h-screen w-full">
-    <div id="app" class="min-h-screen w-full"></div>
-    <div id="toast-container" class="fixed top-4 left-4 right-4 md:left-auto md:right-6 md:w-96 z-[200] flex flex-col gap-3 pointer-events-none"></div>
+    <a href="#main-content" class="skip-link">رفتن به محتوای اصلی</a>
+  <div id="app" class="min-h-screen w-full" tabindex="-1"></div>
+    <div id="toast-container" role="status" aria-live="polite" aria-atomic="false" class="fixed top-4 left-4 right-4 md:left-auto md:right-6 md:w-96 z-[200] flex flex-col gap-3 pointer-events-none"></div>
   </div>
 
   <script src="assets/js/api_client.js"></script>

@@ -473,6 +473,11 @@ function logout() {
         case 'checkout':return renderCheckoutPage();
         case 'login':   return renderLoginPage();
         case 'reset':   return renderLoginPage();
+        case 'terms':   return renderLegalPage('terms');
+        case 'privacy': return renderLegalPage('privacy');
+        case 'returns': return renderLegalPage('returns');
+        case 'about':   return renderLegalPage('about');
+        case 'contact': return renderLegalPage('contact');
         case 'profile': return renderProfilePage();
         default:        return renderHomePage();
       }
@@ -503,6 +508,96 @@ function logout() {
   }
 
   // ---------- Core render (batched with rAF) ----------
+  // ── SEO: title, description, canonical and Product structured data ──────
+  // A hash-routed SPA still needs per-view metadata: Google renders the app,
+  // social crawlers read the static tags in index.html.
+  const PAGE_META = {
+    home:     { title: 'آریا شاپ | فروشگاه اینترنتی', desc: 'فروشگاه اینترنتی آریا — کفش، پوشاک و اکسسوری با ارسال سریع و پرداخت امن.' },
+    shop:     { title: 'فروشگاه | آریا شاپ', desc: 'همه محصولات آریا شاپ با قیمت و موجودی به‌روز.' },
+    cart:     { title: 'سبد خرید | آریا شاپ', desc: 'بازبینی سبد خرید و ادامه فرآیند پرداخت.' },
+    checkout: { title: 'تسویه حساب | آریا شاپ', desc: 'ثبت اطلاعات ارسال و پرداخت امن سفارش.' },
+    login:    { title: 'ورود و ثبت‌نام | آریا شاپ', desc: 'ورود به حساب کاربری یا ایجاد حساب جدید در آریا شاپ.' },
+    reset:    { title: 'بازیابی رمز عبور | آریا شاپ', desc: 'تعیین رمز عبور جدید برای حساب کاربری.' },
+    profile:  { title: 'حساب کاربری | آریا شاپ', desc: 'سفارش‌ها، آدرس‌ها و تنظیمات حساب شما.' },
+    terms:    { title: 'قوانین و مقررات | آریا شاپ', desc: 'شرایط استفاده از فروشگاه اینترنتی آریا.' },
+    privacy:  { title: 'حریم خصوصی | آریا شاپ', desc: 'نحوه جمع‌آوری، استفاده و نگهداری اطلاعات شما.' },
+    returns:  { title: 'بازگشت و تعویض کالا | آریا شاپ', desc: 'شرایط و مراحل بازگشت یا تعویض کالا.' },
+    about:    { title: 'درباره ما | آریا شاپ', desc: 'درباره فروشگاه اینترنتی آریا.' },
+    contact:  { title: 'تماس با ما | آریا شاپ', desc: 'راه‌های ارتباط با پشتیبانی آریا شاپ.' }
+  };
+
+  function setMeta(selector, attr, value) {
+    const el = document.head.querySelector(selector);
+    if (el) el.setAttribute(attr, value);
+  }
+
+  function applyPageMeta() {
+    const page = state.page || 'home';
+    const product = page === 'product'
+      ? (state.selectedProduct || (state.products || []).find(p => p.id === state.selectedProductId))
+      : null;
+
+    const meta = PAGE_META[page] || PAGE_META.home;
+    const title = product
+      ? (product.title + ' | آریا شاپ')
+      : meta.title;
+    const description = product
+      ? String(product.description || meta.desc).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160)
+      : meta.desc;
+
+    document.title = title;
+    setMeta('meta[name="description"]', 'content', description);
+    setMeta('meta[property="og:title"]', 'content', title);
+    setMeta('meta[property="og:description"]', 'content', description);
+    setMeta('meta[name="twitter:title"]', 'content', title);
+    setMeta('meta[name="twitter:description"]', 'content', description);
+
+    const origin = location.origin + location.pathname;
+    setMeta('link[rel="canonical"]', 'href', origin + '#/' + page);
+    setMeta('meta[property="og:url"]', 'content', origin + '#/' + page);
+
+    const image = product && product.image ? String(product.image) : 'assets/img/logo/logo-256.webp';
+    const absoluteImage = /^https?:/i.test(image) ? image : origin.replace(/[^/]*$/, '') + image.replace(/^\//, '');
+    setMeta('meta[property="og:image"]', 'content', absoluteImage);
+
+    // Product structured data (only on the product view)
+    let script = document.getElementById('product-jsonld');
+    if (product) {
+      if (!script) {
+        script = document.createElement('script');
+        script.type = 'application/ld+json';
+        script.id = 'product-jsonld';
+        document.head.appendChild(script);
+      }
+      const price = Number(product.price || 0);
+      script.textContent = JSON.stringify({
+        '@context': 'https://schema.org',
+        '@type': 'Product',
+        name: String(product.title || ''),
+        image: [absoluteImage],
+        description: description,
+        sku: String(product.id || ''),
+        brand: { '@type': 'Brand', name: 'آریا شاپ' },
+        aggregateRating: Number(product.rating) > 0 ? {
+          '@type': 'AggregateRating',
+          ratingValue: Number(product.rating),
+          reviewCount: Math.max(1, Number(product.sales) || 1)
+        } : undefined,
+        offers: {
+          '@type': 'Offer',
+          priceCurrency: 'IRR',
+          price: price * 10, // prices are stored in Toman
+          availability: Number(product.stock) > 0
+            ? 'https://schema.org/InStock'
+            : 'https://schema.org/OutOfStock',
+          url: origin + '#/product'
+        }
+      });
+    } else if (script) {
+      script.remove();
+    }
+  }
+
   function doRender() {
     isScheduled = false;
 
@@ -529,6 +624,8 @@ function logout() {
     if (state.prevPage !== state.page) {
       try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch {}
     }
+
+    try { applyPageMeta(); } catch (e) { console.warn('[SEO] meta update failed', e); }
   }
 
   // ---------- Public render (schedule) ----------

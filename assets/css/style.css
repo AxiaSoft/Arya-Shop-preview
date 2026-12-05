@@ -993,3 +993,52 @@ form select option {
 }
 /* Responsive image wrapper — the <picture> must not affect layout */
 picture.contents { display: contents; }
+
+/* ── Accessibility ─────────────────────────────────────────────────────── */
+/* Skip link: hidden until focused */
+.skip-link {
+  position: absolute;
+  top: -100px;
+  right: 1rem;
+  z-index: 300;
+  background: #7c3aed;
+  color: #fff;
+  padding: 0.75rem 1.25rem;
+  border-radius: 0 0 0.75rem 0.75rem;
+  font-weight: 700;
+  transition: top 0.2s ease;
+}
+.skip-link:focus { top: 0; }
+
+/* Visible keyboard focus everywhere (the old reset removed the outline) */
+a:focus-visible,
+button:focus-visible,
+[role="button"]:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 3px solid #a78bfa;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Respect the OS "reduce motion" setting */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .animate-float,
+  .animate-fade,
+  .animate-fade-up,
+  .animate-scale,
+  .animate-pulse,
+  .animate-shimmer {
+    animation: none !important;
+  }
+}

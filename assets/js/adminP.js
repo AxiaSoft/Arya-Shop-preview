@@ -845,7 +845,7 @@ function renderCategoryModal() {
             <div class="flex gap-3 overflow-x-auto pb-2">
               ${
                 uncategorized.length === 0
-                  ? `<p class="text-white/40 text-sm">محصول بدون دسته وجود ندارد</p>`
+                  ? `<p class="text-white/60 text-sm">محصول بدون دسته وجود ندارد</p>`
                   : uncategorized
                       .map(
                         p => `
@@ -941,7 +941,7 @@ function renderAdminCategoriesEditor() {
             0.05}s">
             <div>
               <div class="font-semibold">${escapeHtml(c.title)}</div>
-              <div class="text-xs text-white/40">${c.id}</div>
+              <div class="text-xs text-white/60">${c.id}</div>
             </div>
             <div class="flex gap-2">
               <button class="p-2 glass rounded-xl" type="button" onclick="openCategoryModal('edit', '${c.id}')">✏️</button>
@@ -2648,7 +2648,7 @@ function renderAdminProductsEditor() {
                 <div class="flex-1 min-w-0">
                   <h3 class="font-bold truncate">${escapeHtml(product.title)}</h3>
                   <p class="text-white/60 text-sm">${state.categories.find(c => c.id === product.category)?.title || 'بدون دسته'}</p>
-                  ${product.slug ? `<p class="text-white/40 text-xs mt-1">/${product.slug}</p>` : ''}
+                  ${product.slug ? `<p class="text-white/60 text-xs mt-1">/${product.slug}</p>` : ''}
                 </div>
 
                 <div class="text-left hidden sm:block">
@@ -2746,7 +2746,7 @@ function renderProductModal() {
                   onfocus="if(this.value == 0) this.value=''"
                   onblur="if(this.value === '') { this.value = ''; state.productDraft.original_price = ''; }"
                   oninput="state.productDraft.original_price = Number(this.value)">
-                ${ hasDiscount ? `<p class="text-xs text-emerald-400 mt-1">${discountPercent}% تخفیف</p>` : `<p class="text-xs text-white/40 mt-1">در صورت وارد کردن قیمت اصلی بالاتر، تخفیف محاسبه می‌شود.</p>` }
+                ${ hasDiscount ? `<p class="text-xs text-emerald-400 mt-1">${discountPercent}% تخفیف</p>` : `<p class="text-xs text-white/60 mt-1">در صورت وارد کردن قیمت اصلی بالاتر، تخفیف محاسبه می‌شود.</p>` }
               </div>
             </div>
 
@@ -2784,7 +2784,7 @@ function renderProductModal() {
             <div>
               <label class="block text-sm text-white/70 mb-2">گالری تصاویر</label>
               <div class="flex gap-3 overflow-x-auto pb-2">
-                ${ d.gallery.length === 0 ? `<p class="text-white/40 text-sm">هنوز تصویری اضافه نشده.</p>` : d.gallery.map((img, i) => `
+                ${ d.gallery.length === 0 ? `<p class="text-white/60 text-sm">هنوز تصویری اضافه نشده.</p>` : d.gallery.map((img, i) => `
                   <div class="glass rounded-xl p-2 flex-shrink-0 w-32">
                     <div class="w-full h-24 rounded-lg overflow-hidden mb-2"><img src="${img}" class="w-full h-full object-cover"></div>
                     <div class="flex items-center justify-between gap-1">
@@ -2803,13 +2803,13 @@ function renderProductModal() {
             <div>
               <label class="block text-sm text-white/70 mb-2">مقاله محصول</label>
               <button type="button" onclick="openArticleEditor()" class="btn-primary w-full py-3 rounded-xl font-semibold flex items-center justify-center gap-2"><span>✏️</span><span>افزودن / ویرایش مقاله</span></button>
-              ${ d.article ? `<p class="text-xs text-emerald-400 mt-2 truncate">مقاله ثبت شده ✔</p>` : `<p class="text-xs text-white/40 mt-2">مقاله‌ای ثبت نشده.</p>` }
+              ${ d.article ? `<p class="text-xs text-emerald-400 mt-2 truncate">مقاله ثبت شده ✔</p>` : `<p class="text-xs text-white/60 mt-2">مقاله‌ای ثبت نشده.</p>` }
             </div>
 
             <div>
               <label class="block text-sm text-white/70 mb-2">ویدیوهای محصول</label>
               <div class="flex flex-col gap-3">
-                ${ d.videos.length === 0 ? `<p class="text-white/40 text-sm">ویدیویی اضافه نشده.</p>` : d.videos.map((vid, i) => `
+                ${ d.videos.length === 0 ? `<p class="text-white/60 text-sm">ویدیویی اضافه نشده.</p>` : d.videos.map((vid, i) => `
                   <div class="glass rounded-xl p-3 flex items-center justify-between gap-3">
                     <div class="flex items-center gap-3 min-w-0 flex-1">
                       <div class="w-10 h-10 bg-black/10 rounded overflow-hidden flex items-center justify-center text-[10px] shrink-0">${escapeHtml((vid.name||'ویدیو').slice(0,10))}</div>
@@ -3443,12 +3443,12 @@ function renderArticleEditor() {
                 <div>
                   <label class="block text-xs text-white/70 mb-1">عنوان سئو (Title)</label>
                   <input type="text" class="input-style w-full text-sm" value="${escapeHtml(seo.title || '')}" placeholder="حداکثر ۶۰ کاراکتر" maxlength="60" oninput="updateSeoField('title', this.value)">
-                  <p class="text-[10px] text-white/40 mt-1">${(seo.title || '').length}/60 کاراکتر</p>
+                  <p class="text-[10px] text-white/60 mt-1">${(seo.title || '').length}/60 کاراکتر</p>
                 </div>
                 <div>
                   <label class="block text-xs text-white/70 mb-1">توضیحات متا (Meta Description)</label>
                   <textarea class="input-style w-full text-sm" rows="2" placeholder="حداکثر ۱۶۰ کاراکتر" maxlength="160" oninput="updateSeoField('description', this.value)">${escapeHtml(seo.description || '')}</textarea>
-                  <p class="text-[10px] text-white/40 mt-1">${(seo.description || '').length}/160 کاراکتر</p>
+                  <p class="text-[10px] text-white/60 mt-1">${(seo.description || '').length}/160 کاراکتر</p>
                 </div>
                 <div>
                   <label class="block text-xs text-white/70 mb-1">کلمات کلیدی (Keywords)</label>
@@ -3525,7 +3525,7 @@ function renderArticleEditor() {
                 <div>
                   <label class="block text-xs text-white/70 mb-1">ریدایرکت ۳۰۱ (آدرس قدیمی)</label>
                   <input type="url" class="input-style w-full text-sm" value="${escapeHtml(seo.redirect_old_url || '')}" placeholder="/old-product" dir="ltr" oninput="updateSeoField('redirect_old_url', this.value)">
-                  <p class="text-[10px] text-white/40 mt-1">آدرس قدیمی به این آدرس جدید هدایت می‌شود</p>
+                  <p class="text-[10px] text-white/60 mt-1">آدرس قدیمی به این آدرس جدید هدایت می‌شود</p>
                 </div>
                 <div>
                   <label class="block text-xs text-white/70 mb-1">اسکیمای JSON-LD (تولید خودکار)</label>
