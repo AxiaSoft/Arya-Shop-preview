@@ -98,13 +98,11 @@ These are real features of the other line, kept in `git log` (commits `9d96947`,
 
 ## What is left, and why it is not code-only
 
-1. **The scorecard.** `AUDIT_REPORT.md` §24 scores the `api.php` tree; those numbers do not transfer to
-   `Db.php` line by line. What changed in this tree since that score: identity/contact settings and
-   legal pages (were missing), pagination (was absent), WebP srcset (was absent), e-mail and SMS panels
-   with budget/évent controls (were absent), real OTP delivery (was demo-only). What this tree already
-   had and the old line did not: server-side reviews, a multi-driver engine, hosting-panel setup,
-   blog/editor/refund flows. A fresh audit of *this* tree — not a subtraction from the other one — is
-   the honest way to put a number on it.
+1. **The scorecard — done.** `AUDIT_REPORT.md` §26 (EN) and ۲۶ (FA) score *this* tree on the same seven
+   dimensions and weights: weighted **75** (security 82, e-commerce 68, performance 72, UI/UX 85, SEO
+   62, code 74, data 76), with the method, the evidence behind each number and the four things that
+   would move it. The biggest single gap it names is the missing payment gateway: orders stay pending
+   because this line has no gateway integration.
 
 ## Test totals
 

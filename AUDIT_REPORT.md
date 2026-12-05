@@ -2109,3 +2109,131 @@ on every push.
 ۴. دامنهٔ واقعی را در `robots.txt` و `sitemap.xml` بگذارید و پس از پر شدن کاتالوگ، آدرس محصولات را در نقشهٔ سایت تولید کنید.
 
 بعد از آن، کارهای باقی‌مانده «بهبود» است نه «تعمیر»: ۲FA برای مدیران، انتقال نظرات به سرور، شکستن `adminP.js` و راه‌اندازی CI که شش مجموعهٔ PHP و هجده هارنس jsdom را روی هر push اجرا کند.
+
+---
+
+## 26. The score that applies to this tree (`Db.php` line)
+
+§13 and §24 score the code **as audited** and then the `api.php` rewrite. Neither describes what is in
+`main` today: that line took a different route (`Db.php`, a multi-driver engine, blog, refunds, map
+picker) and then received the port documented in `PORT-ON-MAIN.md`. This section puts one number on
+the tree that actually ships, using the same seven dimensions and weights as §13.1 so the three tables
+can be read side by side.
+
+**Method.** File-level verification of the code in this repository (not a line-by-line external
+audit): the auth/session path, the request pipeline, the schema map, the render paths for the pages
+that matter, the 338 automated checks, `php -l` on 20 files, and main's own regression suite. Anything
+that needs a live host, a provider or a real dataset is scored conservatively and said so.
+
+### 26.1 Scorecard
+
+| # | Dimension | §13 (as audited) | §24 (`api.php` line) | **Now (`Db.php` line)** | Weight | Weighted |
+|---|---|---:|---:|---:|---:|---:|
+| 1 | Security | 14 | 88 | **82** | 30% | 24.6 |
+| 2 | E-commerce functionality | 19 | 80 | **68** | 25% | 17.0 |
+| 3 | Performance | 28 | 85 | **72** | 15% | 10.8 |
+| 4 | UI/UX | 54 | 82 | **85** | 12% | 10.2 |
+| 5 | SEO | 12 | 77 | **62** | 8% | 5.0 |
+| 6 | Code quality | 33 | 81 | **74** | 6% | 4.4 |
+| 7 | Scalability / data | 10 | 76 | **76** | 4% | 3.0 |
+| | **Weighted overall** | 23 | 83 | **75** | 100% | — |
+| | *Holistic impression* | 31 | 84 | **78** | — | — |
+
+### 26.2 Why each number, with the evidence
+
+**Security 82.** `ary_password_hash()` uses Argon2id where available and bcrypt cost 11 otherwise;
+three-step admin login (password → OTP → second password); server sessions with hardened cookies and
+rotation; CSRF required on every mutating action; per-IP throttling; `ary_log` audit trail; strict
+response headers in `.htaccess`/`router.php`; the installer refuses to run once `config.php` exists;
+SMTP and SMS credentials are now encrypted with `Secret` (sodium → AES-GCM → HMAC ladder) instead of
+sitting in the database in clear text. Held back by: the CSP still needs `'unsafe-inline'` for the
+inline handlers the UI is built on; 2FA is a second *password*, not a TOTP app; there is no
+dependency/CVE scanning and no external pentest; product images travel as base64 inside the database
+rather than through a validated upload path.
+
+**E-commerce 68.** Catalogue with real filtering and now pagination, server-priced orders with atomic
+stock reservation in one transaction, coupons, server-side reviews with moderation, support tickets
+with a refund flow, blog/articles, profile and address management, and — new in this port — working
+e-mail and SMS notifications plus the identity/legal data a shop legally needs. The big deduction is
+structural: **there is no payment gateway** in this line (orders carry a `payment_method` string and
+stay "pending"), so a real sale cannot be completed end to end. Also missing: invoices/receipts, a
+carrier integration, and server-side media storage.
+
+**Performance 72.** The port added WebP variants with `srcset`/`width`/`height` on product cards,
+about blocks and thumbs, and 24-per-step pagination, both measurable wins on the heaviest pages. It is
+held at 72 by three things: Tailwind is generated **in the browser** (`tailwind-cdn.js`) on every
+cold load, images are stored as base64 in the database, and nothing has been measured on a real host
+(TTFB/LCP still unknown). `Cache-Control` for static files is set in `.htaccess`, so at least repeat
+visits are cheap.
+
+**UI/UX 85.** This is the strongest part of the tree and the reason the holistic number is higher than
+the weighted one: a coherent design system, RTL-correct typography, mobile sheet navigation, icon
+registry (no icon fonts), toasts, confirm modals, empty states, and 40+ rounds of header/hero polish.
+Deductions: one dark theme, spinners where skeletons would be calmer, and the admin panel is a very
+long single file that is easy to get lost in.
+
+**SEO 62.** The port is what moved this off the floor: `/shop`, `/blog`, `/about`, `/terms`,
+`/privacy`, `/returns` are real URLs now, `/admin` is a separate noindexed document, unknown paths
+return a real 404 status, and `robots.txt` disallows the panel, the API and the internal folders.
+What still caps it: no per-page `<title>`/description/canonical, no JSON-LD, no sitemap, and the
+content is client-rendered, so a crawler that does not execute JavaScript sees an empty shell.
+
+**Code quality 74.** The backend is genuinely modular for a project with no framework: one router,
+an engine abstraction with per-driver DDL, shared helpers, 20 files that all pass `php -l`, five PHP
+test suites that run without a database (163 assertions) plus eight jsdom harnesses and main's own
+regression suite (338 checks in total). Deductions: no CI, no static analyser, `adminP.js` is ~6.5k
+lines, and `navigate()` exists in three separate component files.
+
+**Scalability / data 76.** MySQL, PostgreSQL, SQLite and SQL Server are all supported through one
+declarative schema map, logs for mail and SMS are first-class tables, settings are a key/value store.
+Deductions: schema changes are applied idempotently at boot rather than through versioned migrations
+(no rollback, no ordering record), media lives in the database, and there is no backup/restore drill.
+
+### 26.3 What would move each number next
+
+1. **Payment gateway** (Zarinpal/IDPay) behind the existing pending order → the single biggest win:
+   e-commerce 68 → 85+, and it unlocks "order paid" mail/SMS that are already wired.
+2. **Per-page meta + JSON-LD + sitemap generated from the catalogue** → SEO 62 → 80.
+3. **Build the CSS once instead of `tailwind-cdn.js`, move media out of the database** → performance
+   72 → 85 and data 76 → 82.
+4. **CI running the five PHP suites + eight jsdom harnesses, and a TOTP second factor** → code
+   quality 74 → 85 and security 82 → 88.
+5. **Measure on the target host** (Lighthouse, TTFB): until then the performance number is a code
+   reading, not a measurement.
+
+---
+
+## ۲۶. گزارش فارسی — امتیاز همین درخت (`Db.php`)
+
+بندهای ۱۳ و ۲۴ کدِ **همان زمانِ آدیت** و بعد بازنویسی `api.php` را امتیاز داده بودند. هیچ‌کدام
+وضعیت امروز `main` را توصیف نمی‌کنند؛ آن خط مسیر دیگری رفت (`Db.php`، موتور چنددرایوری، بلاگ،
+بازگشت وجه) و بعد کارهای این شاخه طبق `PORT-ON-MAIN.md` روی آن منتقل شد. این بخش یک عدد روی
+همان درختی می‌گذارد که واقعاً منتشر می‌شود.
+
+**روش:** بازبینی فایل‌به‌فایل کدِ همین ریپو (نه آدیت بیرونی خط‌به‌خط): مسیر احراز هویت/نشست، خط
+لولهٔ درخواست، نقشهٔ اسکیما، مسیر رندر صفحه‌های مهم، ۳۳۸ بررسی خودکار، `php -l` روی ۲۰ فایل و
+مجموعهٔ رگرسیون خودِ main. هر چیزی که به هاست واقعی یا سرویس بیرونی نیاز دارد محتاطانه امتیاز
+گرفته و همان‌جا گفته شده.
+
+| # | بُعد | بند ۱۳ | بند ۲۴ (`api.php`) | **اکنون (`Db.php`)** | وزن |
+|---|---|---:|---:|---:|---:|
+| ۱ | امنیت | ۱۴ | ۸۸ | **۸۲** | ۳۰٪ |
+| ۲ | کارکرد فروشگاهی | ۱۹ | ۸۰ | **۶۸** | ۲۵٪ |
+| ۳ | کارایی | ۲۸ | ۸۵ | **۷۲** | ۱۵٪ |
+| ۴ | رابط و تجربهٔ کاربری | ۵۴ | ۸۲ | **۸۵** | ۱۲٪ |
+| ۵ | سئو | ۱۲ | ۷۷ | **۶۲** | ۸٪ |
+| ۶ | کیفیت کد | ۳۳ | ۸۱ | **۷۴** | ۶٪ |
+| ۷ | مقیاس‌پذیری و داده | ۱۰ | ۷۶ | **۷۶** | ۴٪ |
+| | **وزنی کل** | ۲۳ | ۸۳ | **۷۵** | ۱۰۰٪ |
+| | *برداشت کلی* | ۳۱ | ۸۴ | **۷۸** | — |
+
+**چه چیزی عدد را نگه داشته:** نبود **درگاه پرداخت** (سفارش‌ها با `payment_method` و وضعیت
+«در انتظار» می‌مانند) بزرگ‌ترین کسر کارکرد است؛ در سئو، نبود `<title>`/description/canonical
+به‌ازای هر صفحه، JSON-LD و نقشهٔ سایت و رندر سمت کلاینت؛ در کارایی، ساخت Tailwind **داخل مرورگر**
+و نگهداری تصاویر به‌صورت base64 در دیتابیس و نبود اندازه‌گیری واقعی؛ در کیفیت کد، نبود CI و
+`adminP.js` حدود ۶٬۵۰۰ خط؛ در داده، نبود مایگریشن نسخه‌دار و تمرین بازیابی.
+
+**چه چیزی عدد را بالا می‌برد:** ۱) درگاه پرداخت روی همان سفارش «در انتظار» — بزرگ‌ترین جهش
+(کارکرد ۶۸ → ۸۵+)؛ ۲) متای هر صفحه + JSON-LD + نقشهٔ سایت از کاتالوگ (سئو ۶۲ → ۸۰)؛ ۳) ساخت
+یک‌بارهٔ CSS و انتقال مدیا از دیتابیس (کارایی ۷۲ → ۸۵)؛ ۴) CI + ۲FA با اپلیکیشن authenticator
+(کیفیت ۷۴ → ۸۵، امنیت ۸۲ → ۸۸)؛ ۵) اندازه‌گیری روی هاست هدف.
