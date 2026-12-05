@@ -45,6 +45,7 @@ require_once __DIR__ . '/includes/db_engine.php';
 require_once __DIR__ . '/includes/panels.php';
 require_once __DIR__ . '/includes/shop_identity.php';
 require_once __DIR__ . '/includes/mailer.php';
+require_once __DIR__ . '/includes/sms.php';
 
 ary_session_start();
 ary_send_headers();
@@ -322,6 +323,8 @@ function ary_shop_config_validate(array $in): array {
 }
 
 function rememberPendingOtp(string $key, string $id, string $otp, string $target): void {
+    // ارسال واقعی کد: پیامک برای شماره، ایمیل برای نشانی — هرگز باعث شکست ورود نمی‌شود
+    ary_deliver_otp($key, $otp, $target);
     $_SESSION["pending_{$key}_id"]   = $id;
     $_SESSION["pending_{$key}_otp"] = ary_otp_hash($otp);
     $_SESSION["pending_{$key}_at"]  = time();
@@ -417,6 +420,26 @@ function ary_mail_order_status(string $orderId, string $status): void {
     Mailer::send($email, 'وضعیت سفارش ' . $orderId . ' — ' . $label, $body, 'order_status');
 }
 
+// ── تحویل کد یک‌بارمصرف از کانال موجود ────────────────────────
+// کد در DEMO_MODE همچنان در پاسخ برمی‌گردد (otpResponse)؛ اینجا فقط تلاش
+// ارسال واقعی است. هر خطایی لاگ می‌شود و ورود را متوقف نمی‌کند.
+function ary_deliver_otp(string $key, string $otp, string $target): void {
+    $target = trim($target);
+    if ($target === '') return;
+    $isPhone = (bool) preg_match('/^0?9\d{9}$/', Sms::normalizePhone($target));
+    $event = $key === 'admin' ? 'otp_admin' : ($key === 'user' ? 'otp_user' : 'password_reset');
+    $text = 'کد تأیید فروشگاه آریا: ' . $otp . '\nاین کد را در اختیار دیگران نگذارید.';
+    try {
+        if ($isPhone) {
+            if (Sms::enabled() || Sms::settings()['provider'] === 'outbox') Sms::send($target, $text, $event);
+        } elseif (filter_var($target, FILTER_VALIDATE_EMAIL)) {
+            Mailer::send($target, 'کد تأیید فروشگاه آریا', $text, $event === 'password_reset' ? 'password_reset' : 'test');
+        }
+    } catch (Throwable $e) {
+        ary_log('otp_delivery', $e->getMessage());
+    }
+}
+
 // ── بدنه درخواست ──────────────────────────────────────────────
 // سقف مطلق حجم بدنه — کاهش سطح حملات DoS با بارهای حجیم.
 // اول Content-Length بررسی می‌شود و بدنه حداکثر تا «سقف+۱ بایت» خوانده می‌شود؛
@@ -474,6 +497,33 @@ if ($action === 'shop_config_save') {
     ary_setting_set('shop_config', json_encode($cfg, JSON_UNESCAPED_UNICODE));
     ary_log('admin', 'SHOP-CONFIG saved by ' . (string) currentAdminId() . ' — ' . count($cfg['shipping_options']) . ' shipping options');
     ok($cfg, 'تنظیمات ارسال و نقشه ذخیره شد.');
+}
+
+// ── پنل پیامک: سرویس، هزینه/بخش، سقف بودجه و گزارش ارسال ──
+if ($action === 'admin_sms_get') {
+    requireAdminSession(false);
+    ok(Sms::presentSettings());
+}
+if ($action === 'admin_sms_save') {
+    requireAdminSession();
+    $in = is_array($rawBody['settings'] ?? null) ? (array) $rawBody['settings'] : (is_array($rawBody) ? $rawBody : []);
+    Sms::saveSettings($in);
+    ary_log('admin', 'SMS settings saved by ' . (string) currentAdminId());
+    ok(Sms::presentSettings(), 'تنظیمات پیامک ذخیره شد.');
+}
+if ($action === 'admin_sms_test') {
+    requireAdminSession();
+    $to = trim((string) ($rawBody['to'] ?? ''));
+    if ($to === '') $to = (string) ($_SESSION['admin_phone'] ?? '');
+    if ($to === '') {
+        $st = engine()->pdo()->prepare('SELECT phone FROM admins WHERE id = ? LIMIT 1');
+        $st->execute([(string) currentAdminId()]);
+        $to = (string) ($st->fetchColumn() ?: '');
+    }
+    if ($to === '') fail('شماره‌ای برای حساب مدیر ثبت نشده است؛ ابتدا شماره را در پروفایل مدیر وارد کنید.');
+    $res = Sms::send($to, 'پیام آزمایشی فروشگاه آریا — اگر این را دریافت کردید، تنظیمات پیامک درست است.', 'test');
+    if (!$res['ok']) fail($res['message'], 422);
+    ok(['status' => $res['status'], 'segments' => $res['segments'], 'cost' => $res['cost'], 'masked' => Sms::maskPhone($to), 'settings' => Sms::presentSettings()], $res['message']);
 }
 
 // ── پنل ایمیل: حساب SMTP، کلید هر رویداد و گزارش ارسال ──

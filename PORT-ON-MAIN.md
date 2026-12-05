@@ -57,13 +57,23 @@ implementation is the one that stays.
    order's status sends «وضعیت سفارش» to the customer (looked up by phone) **after** the commit and
    inside try/catch, so a mail failure can never undo the order.
 
+## Ported in the third pass
+
+10. **SMS panel** — `includes/sms.php` (settings JSON in `settings`, key encrypted with `Secret`, per-event
+    switches, segment/cost model, hard monthly budget that blocks **before** any network call) plus
+    `admin_sms_get/save/test` and the «پیامک» tab: provider (kavenegar / sms.ir / generic webhook),
+    masked key, sender line, price per segment, budget bar with this month's spend, six event switches,
+    test send and a masked log. `sms_log` was added to the declarative schema.
+11. **One-time codes are finally delivered for real** — `ary_deliver_otp()` is called from
+    `rememberPendingOtp()`, so admin login, customer login, password reset and password change all
+    attempt an SMS (for a phone) or an e-mail (for an address). The attempt is logged, never thrown:
+    a provider outage cannot lock anyone out, and demo mode still shows the code in the UI.
+
 ## Still on the branch history, not yet ported
 
 These are real features of the other line, kept in `git log` (commits `9d96947`, `e87c507`,
 `c33086e`) for the next port:
 
-- **SMS panel** — cost per segment, hard server-side budget cap, per-event toggles, outbox log
-  (the e-mail panel above is the template: same guard order, same logging shape).
 
 - **Real path URLs** instead of `#/` — needs `.htaccess`/nginx rewrite, so it is a deployment change
   as much as a code one.
@@ -72,9 +82,10 @@ These are real features of the other line, kept in `git log` (commits `9d96947`,
 
 ## Test totals
 
-`tests/php/shop_identity_test.php` 43 · `tests/php/mailer_test.php` 56 · `identity_site` 33 ·
-`identity_admin` 22 · `pagination` 19 · `images` 18 · `email_admin` 31 → **222 checks**, plus main's
-`tests/aria-regression.test.js` (r40→r46 ALL GREEN) and `php -l` on 18 files.
+`tests/php/shop_identity_test.php` 43 · `tests/php/mailer_test.php` 56 · `tests/php/sms_test.php` 64 ·
+`identity_site` 33 · `identity_admin` 22 · `pagination` 19 · `images` 18 · `email_admin` 31 ·
+`sms_admin` 31 → **317 checks**, plus main's `tests/aria-regression.test.js` (r40→r46 ALL GREEN) and
+`php -l` on 20 files.
 
 ## Persian summary
 

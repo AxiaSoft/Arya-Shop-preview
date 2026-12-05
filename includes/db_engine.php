@@ -291,6 +291,14 @@ final class AryaDbEngine
                 'cols' => [['key','str',191,'pk'], ['value','long']],
                 'indexes' => [],
             ],
+            'sms_log' => [
+                'cols' => [
+                    ['id','str',64,'pk'], ['event','str',40], ['phone','str',20],
+                    ['segments','small'], ['cost','int'], ['status','str',20],
+                    ['detail','str',300], ['provider','str',20], ['created_at','ts'],
+                ],
+                'indexes' => ['idx_sms_log_created' => ['created_at'], 'idx_sms_log_status' => ['status']],
+            ],
             'mail_log' => [
                 'cols' => [
                     ['id','str',64,'pk'], ['event','str',40], ['to_address','str',190],
