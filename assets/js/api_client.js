@@ -1,0 +1,255 @@
+// ═══════════════════════════════════════════════════════════════
+// API CLIENT — talks to the hardened PHP backend (api.php)
+// File: assets/js/api_client.js
+//
+// * same-origin cookies (server-side sessions)
+// * automatic CSRF token handling
+// * typed errors with a Persian message from the server
+// ═══════════════════════════════════════════════════════════════
+
+(function () {
+  'use strict';
+
+  const ENDPOINT = 'api.php';
+  let csrfToken = null;
+  let csrfPromise = null;
+
+  class ApiError extends Error {
+    constructor(message, status, code, field) {
+      super(message || 'خطای نامشخص');
+      this.name = 'ApiError';
+      this.status = status || 0;
+      this.code = code || 'ERROR';
+      this.field = field || null;
+    }
+  }
+
+  function buildUrl(action, query) {
+    let url = ENDPOINT + '?action=' + encodeURIComponent(action);
+    if (query && typeof query === 'object') {
+      Object.keys(query).forEach(function (key) {
+        const value = query[key];
+        if (value === undefined || value === null || value === '') return;
+        url += '&' + encodeURIComponent(key) + '=' + encodeURIComponent(String(value));
+      });
+    }
+    return url;
+  }
+
+  async function ensureCsrf(force) {
+    if (csrfToken && !force) return csrfToken;
+    if (csrfPromise) return csrfPromise;
+
+    csrfPromise = fetch(buildUrl('csrf'), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (res) { return res.json(); })
+      .then(function (json) {
+        if (json && json.data && json.data.csrfToken) {
+          csrfToken = json.data.csrfToken;
+        }
+        return csrfToken;
+      })
+      .catch(function () { return null; })
+      .finally(function () { csrfPromise = null; });
+
+    return csrfPromise;
+  }
+
+  async function request(action, options) {
+    const opts = options || {};
+    const method = (opts.method || 'GET').toUpperCase();
+    const headers = { Accept: 'application/json' };
+    const init = { method: method, credentials: 'same-origin', headers: headers };
+
+    if (method !== 'GET') {
+      const token = await ensureCsrf(opts.refreshCsrf === true);
+      if (token) headers['X-CSRF-Token'] = token;
+      if (opts.body !== undefined) {
+        headers['Content-Type'] = 'application/json';
+        init.body = JSON.stringify(opts.body || {});
+      }
+    }
+
+    let response;
+    try {
+      response = await fetch(buildUrl(action, opts.query), init);
+    } catch (networkError) {
+      throw new ApiError('ارتباط با سرور برقرار نشد. اتصال اینترنت را بررسی کنید.', 0, 'NETWORK');
+    }
+
+    let json = null;
+    try { json = await response.json(); } catch (parseError) { json = null; }
+
+    if (json && json.data && json.data.csrfToken) {
+      csrfToken = json.data.csrfToken;
+    }
+
+    // Expired CSRF token: refresh once and retry transparently.
+    if (response.status === 419 && !opts.__retried) {
+      csrfToken = null;
+      await ensureCsrf(true);
+      return request(action, Object.assign({}, opts, { __retried: true }));
+    }
+
+    if (!response.ok || !json || json.ok === false) {
+      const message = (json && json.msg) || 'خطا در ارتباط با سرور (' + response.status + ')';
+      throw new ApiError(message, response.status, (json && json.code) || 'HTTP_' + response.status, json && json.field);
+    }
+
+    return json.data;
+  }
+
+  // ── Public API surface ────────────────────────────────────────────────────
+
+  const API = {
+    ApiError: ApiError,
+    request: request,
+
+    auth: {
+      me: function () { return request('auth.me'); },
+      register: function (payload) { return request('auth.register', { method: 'POST', body: payload }); },
+      login: function (payload) { return request('auth.login', { method: 'POST', body: payload }); },
+      logout: function () { return request('auth.logout', { method: 'POST', body: {} }); },
+      forgot: function (payload) { return request('auth.password.forgot', { method: 'POST', body: payload }); },
+      reset: function (payload) { return request('auth.password.reset', { method: 'POST', body: payload }); },
+      updateProfile: function (payload) { return request('auth.profile.update', { method: 'POST', body: payload }); },
+      deleteAccount: function (payload) { return request('auth.account.delete', { method: 'POST', body: payload }); }
+    },
+
+    catalog: {
+      products: function (query) { return request('catalog.products', { query: query }); },
+      product: function (id) { return request('catalog.product', { query: { id: id } }); },
+      categories: function () { return request('catalog.categories'); }
+    },
+
+    orders: {
+      create: function (payload) { return request('orders.create', { method: 'POST', body: payload }); },
+      mine: function () { return request('orders.mine'); },
+      get: function (id) { return request('orders.get', { query: { id: id } }); },
+      sandboxCapture: function (orderId) {
+        return request('payments.sandbox.capture', { method: 'POST', body: { orderId: orderId } });
+      }
+    },
+
+    admin: {
+      session: function () { return request('admin.session'); },
+      loginStart: function (payload) { return request('admin.login.start', { method: 'POST', body: payload, refreshCsrf: true }); },
+      loginVerify: function (payload) { return request('admin.login.verify', { method: 'POST', body: payload }); },
+      loginSecondary: function (payload) { return request('admin.login.secondary', { method: 'POST', body: payload }); },
+      logout: function () { return request('admin.logout', { method: 'POST', body: {} }); },
+
+      products: function () { return request('admin.products.list'); },
+      saveProduct: function (payload) { return request('admin.products.save', { method: 'POST', body: payload }); },
+      deleteProduct: function (id) { return request('admin.products.delete', { method: 'POST', body: { id: id } }); },
+      saveCategory: function (payload) { return request('admin.categories.save', { method: 'POST', body: payload }); },
+      deleteCategory: function (id) { return request('admin.categories.delete', { method: 'POST', body: { id: id } }); },
+
+      orders: function (query) { return request('admin.orders.list', { query: query }); },
+      bootstrap: function () { return API.adminBootstrap(); },
+      setOrderStatus: function (id, status) {
+        return request('admin.orders.status', { method: 'POST', body: { id: id, status: status } });
+      },
+      overview: function () { return request('admin.overview'); },
+
+      admins: function () { return request('admin.admins'); },
+      createAdmin: function (payload) { return request('admin.admins.create', { method: 'POST', body: payload }); },
+      updateAdmin: function (payload) { return request('admin.admins.update', { method: 'POST', body: payload }); },
+      deleteAdmin: function (id) { return request('admin.admins.delete', { method: 'POST', body: { id: id } }); }
+    },
+
+    // ── Bootstrapping ──────────────────────────────────────────────────────
+    /**
+     * Restores the server session and loads the catalogue from MySQL.
+     * Falls back to the local cache silently when the API is unreachable.
+     */
+    bootstrapStorefront: async function () {
+      const result = { user: null, online: true };
+
+      try {
+        const me = await request('auth.me');
+        if (me && me.user) {
+          result.user = me.user;
+          if (typeof state !== 'undefined' && state) {
+            state.user = me.user;
+            state.currentUser = me.user;
+            state.loggedIn = true;
+          }
+        }
+      } catch (e) {
+        if (e && e.code === 'NOT_INSTALLED') throw e;
+        if (e && e.status === 0) result.online = false;
+      }
+
+      if (!result.online) return result;
+
+      try {
+        const products = await request('catalog.products', { query: { limit: 50 } });
+        if (products && Array.isArray(products.products) && typeof state !== 'undefined' && state) {
+          state.products = products.products;
+          state.catalogTotal = products.total || products.products.length;
+        }
+        const categories = await request('catalog.categories');
+        if (categories && Array.isArray(categories.categories) && typeof state !== 'undefined' && state) {
+          state.categories = categories.categories;
+        }
+      } catch (e) {
+        if (e && e.code === 'NOT_INSTALLED') throw e;
+        console.warn('[API] catalogue unavailable:', e.message);
+      }
+
+      return result;
+    },
+
+    /**
+     * Loads everything the admin panel needs from MySQL.
+     * IndexedDB is only a cache, so a fresh browser still shows real data.
+     */
+    adminBootstrap: async function () {
+      if (typeof state === 'undefined' || !state) return {};
+      const out = {};
+
+      const results = await Promise.allSettled([
+        request('admin.products.list'),
+        request('catalog.categories'),
+        request('admin.orders.list'),
+        request('admin.overview')
+      ]);
+
+      if (results[0].status === 'fulfilled' && results[0].value && Array.isArray(results[0].value.products)) {
+        state.products = results[0].value.products;
+        out.products = state.products;
+      }
+      if (results[1].status === 'fulfilled' && results[1].value && Array.isArray(results[1].value.categories)) {
+        state.categories = results[1].value.categories;
+      }
+      if (results[2].status === 'fulfilled' && results[2].value && Array.isArray(results[2].value.orders)) {
+        state.orders = results[2].value.orders;
+        out.orders = state.orders;
+      }
+      if (results[3].status === 'fulfilled' && results[3].value) {
+        state.adminOverview = results[3].value;
+      }
+
+      const failure = results.find(function (r) { return r.status === 'rejected'; });
+      if (failure && failure.reason && failure.reason.status === 401) {
+        throw failure.reason;
+      }
+      return out;
+    },
+
+    /** Loads the current user's orders into state.myOrders. */
+    loadMyOrders: async function () {
+      try {
+        const data = await request('orders.mine');
+        if (typeof state !== 'undefined' && state) {
+          state.myOrders = (data && data.orders) || [];
+          if (typeof render === 'function') render();
+        }
+        return data;
+      } catch (e) {
+        return { orders: [] };
+      }
+    }
+  };
+
+  window.API = API;
+})();

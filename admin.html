@@ -87,35 +87,23 @@
     <div id="toast-container" class="fixed top-4 left-4 right-4 md:left-auto md:right-6 md:w-96 z-[200] flex flex-col gap-3 pointer-events-none"></div>
   </div>
 
+  <script src="assets/js/api_client.js"></script>
+
   <script>
   // ══════════════════════════════════════════════════════════
-  // ADMIN AUTH — مبتنی بر Db.php (بدون ثبت‌نام عمومی)
-  // فقط حساب‌هایی که از قبل در دیتابیس (به‌صورت دستی) تعریف شده‌اند
-  // اجازه ورود دارند. ورود ۳ مرحله‌ای: رمز عبور → کد ۶ رقمی → رمز
+  // ADMIN AUTH — سروری (api.php)
+  // ورود ۳ مرحله‌ای: رمز عبور → کد ۶ رقمی (SMS/ایمیل) → رمز
   // دومرحله‌ای (در صورت فعال بودن برای آن حساب)
+  // هیچ کدی در پاسخ سرور بازگردانده نمی‌شود.
   // ══════════════════════════════════════════════════════════
 
-  const ADMIN_API = 'Db.php';
-
-  async function adminApi(action, body) {
-    const res = await fetch(ADMIN_API + '?action=' + action, {
-      method: body ? 'POST' : 'GET',
-      credentials: 'same-origin',
-      headers: body ? { 'Content-Type': 'application/json' } : {},
-      body: body ? JSON.stringify(body) : undefined
-    });
-    let json;
-    try { json = await res.json(); }
-    catch (e) { json = { ok: false, msg: 'پاسخ نامعتبر از سرور دریافت شد.' }; }
-    json._status = res.status;
-    return json;
-  }
+  // All admin auth goes through api.php (session cookie + CSRF).
+  // The previous Db.php transport echoed the OTP back in the response.
 
   // ── Auth state ──
   var AUTH = {
     step: 'login',   // login | otp | twofactor | db_not_ready | server_unreachable
     error: '',
-    otpDemo: '',
     otpTarget: '',
     loading: false
   };
@@ -240,12 +228,6 @@
         <div style="text-align:center;margin-bottom:1rem;color:rgba(255,255,255,.6);font-size:.85rem">
           کد ۶ رقمی ارسال‌شده به <b style="color:#c4b5fd">${AUTH.otpTarget}</b> را وارد کنید
         </div>
-        ${AUTH.otpDemo ? `
-          <div style="background:rgba(99,102,241,.12);border:1px solid rgba(99,102,241,.3);border-radius:10px;padding:.6rem 1rem;color:#c4b5fd;font-size:.78rem;margin-bottom:1rem;text-align:center">
-            🧪 حالت آزمایشی — کد تایید: <b style="letter-spacing:2px">${AUTH.otpDemo}</b><br>
-            <span style="font-size:.7rem;opacity:.8">(پیش از انتشار واقعی، باید به سرویس پیامک/ایمیل واقعی وصل شود)</span>
-          </div>
-        ` : ''}
         <form onsubmit="handleAdminLoginStep2(event)" style="display:flex;flex-direction:column;gap:1rem">
           <input name="otp" inputmode="numeric" maxlength="6" required autofocus
             class="input-auth" dir="ltr" style="text-align:center;letter-spacing:.5em;font-size:1.3rem;font-weight:700"
@@ -305,38 +287,28 @@
   // ── Handlers ──
   async function handleAdminLoginStep1(e) {
     e.preventDefault();
-    const identifier = e.target.identifier.value.trim();
-    const password = e.target.password.value;
+    const identifier = e.target.elements.identifier.value.trim();
+    const password = e.target.elements.password.value;
 
     AUTH.loading = true; AUTH.error = ''; authRender();
 
     try {
-      const json = await adminApi('admin_login_step1', { identifier, password });
+      const data = await API.admin.loginStart({ identifier: identifier, password: password });
       AUTH.loading = false;
-
-      if (isDbNotReadyResponse(json)) { AUTH.step = 'db_not_ready'; authRender(); return; }
-
-      if (!json.ok) {
-        AUTH.error = json.msg || 'ورود ناموفق بود.';
-        authRender();
-        return;
-      }
-
       AUTH.step = 'otp';
-      AUTH.error = '';
-      AUTH.otpTarget = json.data.target_masked || '';
-      AUTH.otpDemo = json.data.otp_demo || '';
+      AUTH.otpTarget = (data && data.targetMasked) || '';
       authRender();
     } catch (err) {
       AUTH.loading = false;
-      AUTH.error = 'ارتباط با سرور برقرار نشد.';
+      if (err && err.code === 'NOT_INSTALLED') { AUTH.step = 'db_not_ready'; authRender(); return; }
+      AUTH.error = (err && err.message) || 'ورود ناموفق بود.';
       authRender();
     }
   }
 
   async function handleAdminLoginStep2(e) {
     e.preventDefault();
-    const otp = normalizeDigits(e.target.otp.value);
+    const otp = normalizeDigits(e.target.elements.otp.value).replace(/\D+/g, '');
 
     if (!/^\d{6}$/.test(otp)) {
       AUTH.error = 'کد تایید باید دقیقاً ۶ رقم باشد.';
@@ -347,52 +319,38 @@
     AUTH.loading = true; AUTH.error = ''; authRender();
 
     try {
-      const json = await adminApi('admin_login_step2', { otp });
+      const data = await API.admin.loginVerify({ otp: otp });
       AUTH.loading = false;
 
-      if (!json.ok) {
-        AUTH.error = json.msg || 'کد تایید اشتباه است.';
-        authRender();
-        return;
-      }
-
-      if (json.data.two_factor_required) {
+      if (data && data.twoFactorRequired) {
         AUTH.step = 'twofactor';
-        AUTH.error = '';
         authRender();
         return;
       }
 
       showToastAuth('✅ ورود موفق! در حال بارگذاری پنل...', 'success');
-      setTimeout(() => startAdminPanel(json.data.admin), 400);
+      setTimeout(() => startAdminPanel(data.admin), 300);
     } catch (err) {
       AUTH.loading = false;
-      AUTH.error = 'ارتباط با سرور برقرار نشد.';
+      AUTH.error = (err && err.message) || 'کد تایید اشتباه است.';
       authRender();
     }
   }
 
   async function handleAdminLoginStep3(e) {
     e.preventDefault();
-    const two_factor_password = e.target.two_factor_password.value;
+    const secondaryPassword = e.target.elements.two_factor_password.value;
 
     AUTH.loading = true; AUTH.error = ''; authRender();
 
     try {
-      const json = await adminApi('admin_login_step3', { two_factor_password });
+      const data = await API.admin.loginSecondary({ secondaryPassword: secondaryPassword });
       AUTH.loading = false;
-
-      if (!json.ok) {
-        AUTH.error = json.msg || 'رمز دومرحله‌ای اشتباه است.';
-        authRender();
-        return;
-      }
-
       showToastAuth('✅ ورود موفق! در حال بارگذاری پنل...', 'success');
-      setTimeout(() => startAdminPanel(json.data.admin), 400);
+      setTimeout(() => startAdminPanel(data.admin), 300);
     } catch (err) {
       AUTH.loading = false;
-      AUTH.error = 'ارتباط با سرور برقرار نشد.';
+      AUTH.error = (err && err.message) || 'رمز دومرحله‌ای اشتباه است.';
       authRender();
     }
   }
@@ -400,10 +358,9 @@
   function cancelAdminLoginFlow() {
     AUTH.step = 'login';
     AUTH.error = '';
-    AUTH.otpDemo = '';
     AUTH.otpTarget = '';
     authRender();
-    adminApi('admin_logout').catch(() => {}); // لغو best-effort مرحله نیمه‌کاره در سرور
+    if (window.API) { API.admin.logout().catch(() => {}); }
   }
 
   // ── Start admin panel (after successful login) ──
@@ -415,6 +372,7 @@
       try {
         if (typeof state !== 'undefined') {
           state.isAdmin    = true;
+          state.adminVerified = true;
           state.page       = 'admin';
           state.adminTab   = state.adminTab || 'dashboard';
           state.user       = { phone: adminInfo.phone, name: adminInfo.name, email: adminInfo.email, role: adminInfo.role };
@@ -448,9 +406,10 @@
     waitAndRender(40); // up to 4 seconds
 
     window.adminLogout = function() {
-      adminApi('admin_logout').catch(() => {});
+      if (window.API) API.admin.logout().catch(() => {});
       if (typeof state !== 'undefined') {
         state.isAdmin = false;
+        state.adminVerified = false;
         state.user = null;
         state.page = 'home';
         state.adminTab = 'dashboard';
@@ -472,18 +431,15 @@
     AUTH.error = '';
     authRender();
 
+    if (!window.API) { AUTH.step = 'server_unreachable'; authRender(); return; }
+
     try {
-      const json = await adminApi('admin_session');
-
-      if (isDbNotReadyResponse(json)) { AUTH.step = 'db_not_ready'; authRender(); return; }
-
-      if (json.ok && json.data && json.data.loggedIn) {
-        startAdminPanel(json.data.admin);
-        return;
-      }
-      // لاگین نبود — صفحه ورود که بالا نمایش داده شد باقی می‌ماند
+      const data = await API.admin.session();
+      if (data && data.loggedIn) { startAdminPanel(data.admin); return; }
     } catch (err) {
-      AUTH.step = 'server_unreachable';
+      if (err && err.code === 'NOT_INSTALLED') { AUTH.step = 'db_not_ready'; authRender(); return; }
+      if (err && err.status === 0) { AUTH.step = 'server_unreachable'; authRender(); return; }
+      AUTH.error = (err && err.message) || '';
       authRender();
     }
   }

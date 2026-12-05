@@ -10,6 +10,8 @@
   <script src="/_sdk/element_sdk.js"></script>
   
   <!-- ====== DATABASE ====== -->
+  <!-- Server API client (sessions, CSRF, catalogue, orders) -->
+  <script src="assets/js/api_client.js"></script>
   <script src="assets/js/Arya_db.js"></script>
 
   <!-- ====== CORE ====== -->
@@ -40,40 +42,20 @@
   
 </head>
 <body class="bg-main text-white overflow-auto">
-  <!-- صفحه اتصال دیتابیس (فقط وقتی Db.php در دسترس باشد ولی هنوز پیکربندی نشده باشد نمایش داده می‌شود) -->
-  <div id="db-setup-screen" style="display:none; min-height:100vh; align-items:center; justify-content:center; padding:1rem;">
-    <div style="width:100%; max-width:460px;">
-      <div style="text-align:center; margin-bottom:2rem;">
-        <div style="width:80px;height:80px;border-radius:24px;background:linear-gradient(135deg,#2a8dff,#005aff);display:flex;align-items:center;justify-content:center;font-size:2.5rem;margin:0 auto 1rem;box-shadow:0 20px 40px rgba(0,90,255,0.4)">🗄️</div>
-        <h1 style="font-size:1.5rem;font-weight:900;margin-bottom:.25rem">اتصال دیتابیس</h1>
-        <p style="color:rgba(255,255,255,0.5);font-size:.85rem">برای راه‌اندازی سایت، ابتدا باید یک دیتابیس MySQL متصل کنید</p>
-      </div>
-      <div style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:24px;padding:1.75rem">
-        <form id="db-setup-form" onsubmit="handleDbSetupSubmit(event)" style="display:flex;flex-direction:column;gap:1rem">
-          <div>
-            <label style="display:block;font-size:.85rem;color:rgba(255,255,255,.7);margin-bottom:.5rem">میزبان دیتابیس (Host)</label>
-            <input name="host" class="input-style" dir="ltr" placeholder="localhost" value="localhost" required>
-          </div>
-          <div>
-            <label style="display:block;font-size:.85rem;color:rgba(255,255,255,.7);margin-bottom:.5rem">نام دیتابیس</label>
-            <input name="dbname" class="input-style" dir="ltr" placeholder="arya_store" value="arya_store" required>
-          </div>
-          <div>
-            <label style="display:block;font-size:.85rem;color:rgba(255,255,255,.7);margin-bottom:.5rem">نام کاربری MySQL</label>
-            <input name="dbuser" class="input-style" dir="ltr" placeholder="root" required>
-          </div>
-          <div>
-            <label style="display:block;font-size:.85rem;color:rgba(255,255,255,.7);margin-bottom:.5rem">رمز عبور MySQL</label>
-            <input name="dbpass" type="password" class="input-style" dir="ltr" placeholder="(در صورت وجود)">
-          </div>
-          <div id="db-setup-error" style="display:none;background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.3);border-radius:10px;padding:.75rem 1rem;color:#fca5a5;font-size:.85rem"></div>
-          <button id="db-setup-submit-btn" type="submit" class="btn-primary" style="padding:14px;border-radius:12px;font-weight:700;">اتصال و راه‌اندازی</button>
-        </form>
-        <p style="text-align:center;color:rgba(255,255,255,.35);font-size:.72rem;margin-top:1rem">
-          این اطلاعات را از پنل هاست یا phpMyAdmin خود دریافت کنید. بعد از اتصال موفق،
-          یک دیتابیس و حساب مدیر پیش‌فرض به‌صورت خودکار ساخته می‌شود.
-        </p>
-      </div>
+  <!-- Shown only when the backend reports that the shop is not installed yet.
+       No credentials are ever entered here: run install.php from the shell. -->
+  <div id="not-installed-screen" style="display:none; min-height:100vh; align-items:center; justify-content:center; padding:1rem;">
+    <div style="width:100%; max-width:560px; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); border-radius:24px; padding:2rem; text-align:center;">
+      <div style="font-size:2.5rem; margin-bottom:.75rem;">🛠️</div>
+      <h1 style="font-size:1.35rem; font-weight:900; margin-bottom:.5rem;">فروشگاه هنوز نصب نشده است</h1>
+      <p style="color:rgba(255,255,255,.6); font-size:.9rem; line-height:1.9;">
+        برای راه‌اندازی، دستور نصب را روی سرور اجرا کنید:
+      </p>
+      <pre dir="ltr" style="text-align:left; background:rgba(0,0,0,.45); border-radius:12px; padding:1rem; margin:1rem 0; font-size:.8rem; overflow:auto;">php install.php --db-host=localhost --db-name=arya_shop \
+  --db-user=arya --app-url=https://shop.example.com</pre>
+      <p style="color:rgba(255,255,255,.4); font-size:.75rem;">
+        رمز مدیر در پایان نصب یک بار نمایش داده می‌شود. فایل تنظیمات خارج از ریشه وب ساخته می‌شود.
+      </p>
     </div>
   </div>
 
@@ -206,88 +188,37 @@
     }
     
     // ============================================================
-    // بررسی وضعیت اتصال دیتابیس (Db.php)
+    // BACKEND BOOTSTRAP (api.php)
     // ============================================================
-    async function checkDbStatusAndMaybeShowSetup() {
-      // اگر آدرس فایل به‌صورت کامل باز شده باشد (نه از طریق سرور PHP)
-      // یا هیچ سرور PHP در دسترس نباشد، این fetch خطا می‌دهد؛ در آن
-      // حالت به‌صورت شفاف روی حالت قبلی (فقط IndexedDB) ادامه می‌دهیم.
+
+    /**
+     * Restores the server session and loads the catalogue.
+     * Returns false only when the shop is not installed yet.
+     */
+    async function bootstrapBackend() {
+      if (!window.API) {
+        console.warn('[API] client missing');
+        return true;
+      }
       try {
-        const res = await fetch('Db.php?action=status', { credentials: 'same-origin' });
-        if (!res.ok) return true; // بک‌اند در دسترس نیست، ادامه بده
-        const json = await res.json();
-        if (json && json.ok && json.data && json.data.configured === false) {
-          showDbSetupScreen();
-          return false; // منتظر تکمیل ویزارد بمان، رندر سایت را شروع نکن
+        const result = await API.bootstrapStorefront();
+        if (result && result.user) {
+          state.loggedIn = true;
         }
         return true;
-      } catch (e) {
-        // بدون بک‌اند PHP (مثلاً تست محلی) — به‌صورت عادی با IndexedDB ادامه بده
+      } catch (err) {
+        if (err && err.code === 'NOT_INSTALLED') {
+          const el = document.getElementById('not-installed-screen');
+          const app = document.getElementById('app');
+          if (el) el.style.display = 'flex';
+          if (app) app.style.display = 'none';
+          return false;
+        }
+        // Network hiccup: the site still renders from the local cache.
+        console.warn('[API] bootstrap failed:', err && err.message);
         return true;
       }
     }
-
-    function showDbSetupScreen() {
-      const setupEl = document.getElementById('db-setup-screen');
-      const appEl = document.getElementById('app');
-      if (setupEl) setupEl.style.display = 'flex';
-      if (appEl) appEl.style.display = 'none';
-    }
-
-    function hideDbSetupScreen() {
-      const setupEl = document.getElementById('db-setup-screen');
-      const appEl = document.getElementById('app');
-      if (setupEl) setupEl.style.display = 'none';
-      if (appEl) appEl.style.display = '';
-    }
-
-    async function handleDbSetupSubmit(event) {
-      event.preventDefault();
-      const form = event.target;
-      const btn = document.getElementById('db-setup-submit-btn');
-      const errEl = document.getElementById('db-setup-error');
-      errEl.style.display = 'none';
-
-      const payload = {
-        host: form.host.value.trim(),
-        dbname: form.dbname.value.trim(),
-        dbuser: form.dbuser.value.trim(),
-        dbpass: form.dbpass.value
-      };
-
-      btn.disabled = true;
-      btn.textContent = 'در حال اتصال...';
-
-      try {
-        const res = await fetch('Db.php?action=setup', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'same-origin',
-          body: JSON.stringify(payload)
-        });
-        const json = await res.json();
-
-        if (!json.ok) {
-          errEl.textContent = json.msg || 'اتصال به دیتابیس ناموفق بود.';
-          errEl.style.display = 'block';
-          btn.disabled = false;
-          btn.textContent = 'اتصال و راه‌اندازی';
-          return;
-        }
-
-        hideDbSetupScreen();
-        if (typeof toast === 'function') {
-          toast('✅ دیتابیس با موفقیت متصل شد! در حال بارگذاری سایت...', 'success');
-        }
-        setTimeout(() => location.reload(), 1200);
-      } catch (e) {
-        errEl.textContent = 'ارتباط با سرور برقرار نشد. اتصال اینترنت/سرور را بررسی کنید.';
-        errEl.style.display = 'block';
-        btn.disabled = false;
-        btn.textContent = 'اتصال و راه‌اندازی';
-      }
-    }
-    window.handleDbSetupSubmit = handleDbSetupSubmit;
 
     // ============================================================
     // INITIALIZATION
@@ -295,14 +226,13 @@
     async function init() {
       console.log('🚀 Initializing application...');
 
-      // ابتدا بررسی کن آیا دیتابیس نیاز به راه‌اندازی دارد
-      const shouldContinue = await checkDbStatusAndMaybeShowSetup();
-      if (!shouldContinue) return; // صفحه اتصال دیتابیس نمایش داده شد
+      // 1) Restore the server session + catalogue (api.php)
+      const ready = await bootstrapBackend();
+      if (!ready) return; // not installed yet — notice is on screen
 
-      // Load from IndexedDB on startup
+      // 2) Local cache is a read-through cache only; the server is the source of truth
       if (window.AryaDB) {
-        await AryaDB.init();
-        await AryaDB.loadToState();
+        try { await AryaDB.init(); } catch (e) { console.warn('[DB] init failed', e); }
       }
 
       // Admin panel is on admin.html — index.html is user-only

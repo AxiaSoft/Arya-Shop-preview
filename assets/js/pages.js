@@ -354,51 +354,63 @@ function renderHomePage() {
 
 
 // ═══════════════════════════════════════════════════════════════
-// USER AUTH SYSTEM — Email/Phone + Password
+// USER AUTH SYSTEM — server-side sessions (P0 remediation)
+//
+// Replaces the previous browser-only auth (Base64 "hashes" in localStorage,
+// client-generated OTP, free password reset). All credentials are now
+// verified by api.php and the session lives in an HttpOnly cookie.
 // ═══════════════════════════════════════════════════════════════
 
 (function () {
-  const USERS_KEY = 'arya_users_v1';
+  const BLOCKED = !window.API;
 
-  // ── User storage helpers ──
-  function getUsers() {
-    try { return JSON.parse(localStorage.getItem(USERS_KEY) || '[]'); } catch { return []; }
-  }
-  function saveUsers(users) {
-    try { localStorage.setItem(USERS_KEY, JSON.stringify(users)); } catch {}
-  }
-  function hashPass(p) { return btoa(unescape(encodeURIComponent(p || ''))); }
-  function verifyPass(plain, hash) { return hashPass(plain) === hash; }
+  state.authTab = state.authTab || 'login';
+  state.authMode = state.authMode || 'email';
+  state.authError = state.authError || '';
+  state.authNotice = state.authNotice || '';
+  state.authBusy = state.authBusy || false;
+  state.authStrength = 0;
 
-  // تبدیل ارقام فارسی/عربی به انگلیسی (برخی کیبوردهای فارسی حتی در فیلدهای
-  // عددی رقم فارسی/عربی تایپ می‌کنند و اعتبارسنجی کد تایید را خراب می‌کردند)
-  function normalizeDigits(str) {
-    if (!str) return '';
-    const persian = '۰۱۲۳۴۵۶۷۸۹';
-    const arabic  = '٠١٢٣٤٥٦٧٨٩';
-    return String(str).replace(/[۰-۹٠-٩]/g, ch => {
-      const pIdx = persian.indexOf(ch);
-      if (pIdx > -1) return String(pIdx);
-      const aIdx = arabic.indexOf(ch);
-      if (aIdx > -1) return String(aIdx);
-      return ch;
-    }).trim();
+  // ── Helpers ──
+  function field(form, name) {
+    if (!form) return '';
+    const el = form.elements ? form.elements[name] : null;
+    if (el && typeof el.value === 'string') return el.value;
+    return '';
   }
 
-  // ثبت/بروزرسانی کاربر در دیتابیس واقعی MySQL (best-effort، بدون مسدود کردن رابط کاربری)
-  function persistUserToServer(record) {
-    try {
-      fetch('Db.php?action=upsert&table=users', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({ record })
-      }).catch(() => {}); // اگر بک‌اند PHP در دسترس نباشد، بی‌سروصدا نادیده گرفته می‌شود
-    } catch (e) {}
+  function resetMessages() {
+    state.authError = '';
+    state.authNotice = '';
   }
-  window.persistUserToServer = persistUserToServer;
 
-  // ── Strength calculator ──
+  function applyUser(user) {
+    state.user = user;
+    state.currentUser = user;
+    state.isAdmin = false;
+    state.loggedIn = true;
+    if (window.AppState) {
+      AppState.set({ user: user, currentUser: user, isAdmin: false, loggedIn: true });
+    }
+  }
+
+  function requireApi() {
+    if (BLOCKED) {
+      state.authError = 'ارتباط با سرور API برقرار نیست. صفحه را دوباره بارگذاری کنید.';
+      render();
+      return false;
+    }
+    return true;
+  }
+
+  function togglePassVis(inputId, btn) {
+    const el = document.getElementById(inputId);
+    if (!el) return;
+    el.type = el.type === 'password' ? 'text' : 'password';
+    btn.textContent = el.type === 'password' ? '👁' : '🙈';
+  }
+  window.togglePassVis = togglePassVis;
+
   function calcStrength(p) {
     let s = 0;
     if (p.length >= 8) s++;
@@ -409,306 +421,188 @@ function renderHomePage() {
     return s;
   }
 
-  // ── State ──
-  state.authTab    = state.authTab    || 'login';   // login | register | forgot
-  state.authMode   = state.authMode   || 'email';   // email | phone
-  state.authError  = state.authError  || '';
-  state.authPassOk = state.authPassOk || false;
-  state.authStrength = 0;
-  // OTP دو مرحله‌ای برای افزایش امنیت ورود
-  state.authOtpStep     = state.authOtpStep     || false;
-  state.authOtp         = state.authOtp         || '';
-  state.authOtpTimer    = state.authOtpTimer    || 0;
-  state.authOtpInterval = state.authOtpInterval || null;
-  state.pendingLoginUser = state.pendingLoginUser || null;
-
-  // ── Toggle password visibility ──
-  function togglePassVis(inputId, btn) {
-    const el = document.getElementById(inputId);
-    if (!el) return;
-    el.type = el.type === 'password' ? 'text' : 'password';
-    btn.textContent = el.type === 'password' ? '👁' : '🙈';
-  }
-  window.togglePassVis = togglePassVis;
-
-  // ── LOGIN (مرحله ۱: شناسه + رمز عبور) ──
-  function handleUserLogin(form) {
-    const id = (form.identifier?.value || '').trim();
-    const pass = form.password?.value || '';
-    const users = getUsers();
-
-    const user = users.find(u =>
-      u.email?.toLowerCase() === id.toLowerCase() || u.phone === id
-    );
-
-    if (!user) {
-      state.authError = 'حسابی با این مشخصات یافت نشد. ابتدا ثبت‌نام کنید.';
-      render(); return;
-    }
-    if (!verifyPass(pass, user.passwordHash)) {
-      state.authError = 'رمز عبور اشتباه است.';
-      render(); return;
-    }
-
-    const userObj = {
-      id: user.id,
-      name: user.name,
-      phone: user.phone,
-      email: user.email,
-      addresses: user.addresses || [],
-      avatar: user.avatar || '',
-      nationalId: user.nationalId || ''
-    };
-
-    // به‌جای ورود فوری، مرحله تایید با کد ۶ رقمی را آغاز می‌کنیم
-    state.pendingLoginUser = userObj;
-    state.authError = '';
-    startLoginOtpStep();
-  }
-
-  // ── ارسال/شروع کد تایید ۶ رقمی ──
-  function startLoginOtpStep() {
-    state.authOtp = utils.generateOtp();
-    state.authOtpStep = true;
-    state.authError = '';
-    startLoginOtpCountdown(120);
-
-    // نکته: در این نسخه به دلیل نبود سرویس واقعی پیامک/ایمیل، کد به صورت
-    // شبیه‌سازی‌شده نمایش داده می‌شود. برای استفاده واقعی، این بخش باید
-    // به یک سرویس ارسال پیامک/ایمیل روی سرور (PHP) متصل شود.
-    const target = state.pendingLoginUser?.phone || state.pendingLoginUser?.email || '';
-    toast(`کد تایید ${state.authOtp} برای ${target} ارسال شد (نسخه آزمایشی)`, 'info', 6000);
-    render();
-  }
-
-  function startLoginOtpCountdown(seconds) {
-    state.authOtpTimer = seconds;
-    if (state.authOtpInterval) clearInterval(state.authOtpInterval);
-    state.authOtpInterval = setInterval(() => {
-      state.authOtpTimer--;
-      if (state.authOtpTimer <= 0) {
-        clearInterval(state.authOtpInterval);
-        state.authOtpInterval = null;
-      }
-      updateLoginOtpTimerDisplay();
-    }, 1000);
-  }
-
-  function updateLoginOtpTimerDisplay() {
-    const el = document.getElementById('login-otp-timer');
-    if (!el) return;
-    if (state.authOtpTimer > 0) {
-      el.innerHTML = `<span class="text-white/40">${Math.floor(state.authOtpTimer / 60)}:${String(state.authOtpTimer % 60).padStart(2, '0')}</span>`;
-    } else {
-      el.innerHTML = `<button type="button" onclick="resendLoginOtp()" class="text-violet-400 hover:text-violet-300 transition-colors">ارسال مجدد کد</button>`;
-    }
-  }
-
-  function resendLoginOtp() {
-    if (state.authOtpTimer > 0) return;
-    startLoginOtpStep();
-  }
-
-  // ── LOGIN (مرحله ۲: تایید کد ۶ رقمی) ──
-  function handleVerifyLoginOtp(form) {
-    const code = normalizeDigits(form.otp?.value || '');
-    if (!/^\d{6}$/.test(code)) {
-      state.authError = 'کد تایید باید دقیقاً ۶ رقم باشد.';
-      render();
-      return;
-    }
-    if (code !== state.authOtp) {
-      state.authError = 'کد تایید اشتباه است.';
-      render();
-      return;
-    }
-
-    if (state.authOtpInterval) {
-      clearInterval(state.authOtpInterval);
-      state.authOtpInterval = null;
-    }
-
-    const userObj = state.pendingLoginUser;
-
-    state.currentUser = userObj;
-    state.user = userObj;
-    state.isAdmin = false;
-    state.authError = '';
-    state.authTab = 'login';
-    state.authOtpStep = false;
-    state.authOtp = '';
-    state.authOtpTimer = 0;
-    state.pendingLoginUser = null;
-
-    if (window.AppState) AppState.set({ loggedIn: true, currentUser: userObj, user: userObj, isAdmin: false });
-
-    // همگام‌سازی با دیتابیس واقعی (اگر قبلاً ثبت نشده باشد نیز اینجا ثبت می‌شود)
-    persistUserToServer({
-      id: userObj.id,
-      name: userObj.name,
-      email: userObj.email,
-      phone: userObj.phone,
-      national_id: userObj.nationalId || '',
-      created_at: new Date().toISOString()
-    });
-
-    toast('✅ با موفقیت وارد شدید');
-    goTo('profile');
-    render();
-  }
-
-  function cancelLoginOtpStep() {
-    if (state.authOtpInterval) {
-      clearInterval(state.authOtpInterval);
-      state.authOtpInterval = null;
-    }
-    state.authOtpStep = false;
-    state.authOtp = '';
-    state.authOtpTimer = 0;
-    state.pendingLoginUser = null;
-    state.authError = '';
-    render();
-  }
-
-  // ── REGISTER ──
-  function handleUserRegister(form) {
-    const name = (form.name?.value || '').trim();
-    const email = (form.email?.value || '').trim().toLowerCase();
-    const phone = (form.phone?.value || '').trim();
-    const pass = form.password?.value || '';
-    const pass2 = form.password2?.value || '';
-
-    if (name.length < 3) { state.authError = 'نام باید حداقل ۳ کاراکتر باشد.'; render(); return; }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { state.authError = 'ایمیل نامعتبر است.'; render(); return; }
-    if (!/^09\d{9}$/.test(phone)) { state.authError = 'شماره موبایل باید ۱۱ رقم و با ۰۹ شروع شود.'; render(); return; }
-    if (pass.length < 8) { state.authError = 'رمز عبور باید حداقل ۸ کاراکتر باشد.'; render(); return; }
-    if (!/[A-Z]/.test(pass)) { state.authError = 'رمز باید حداقل یک حرف بزرگ داشته باشد.'; render(); return; }
-    if (!/\d/.test(pass)) { state.authError = 'رمز باید حداقل یک عدد داشته باشد.'; render(); return; }
-    if (pass !== pass2) { state.authError = 'رمزهای عبور یکسان نیستند.'; render(); return; }
-
-    const users = getUsers();
-    if (users.find(u => u.email === email)) { state.authError = 'این ایمیل قبلاً ثبت شده است.'; render(); return; }
-    if (users.find(u => u.phone === phone)) { state.authError = 'این شماره قبلاً ثبت شده است.'; render(); return; }
-
-    const newUser = {
-      id: 'user_' + Date.now() + '_' + Math.random().toString(36).slice(2,8),
-      name, email, phone,
-      passwordHash: hashPass(pass),
-      addresses: [], avatar: '', nationalId: '',
-      createdAt: new Date().toISOString()
-    };
-    users.push(newUser);
-    saveUsers(users);
-
-    // Sync to IndexedDB (client-side)
-    if (window.AryaDB) {
-      AryaDB.upsert('users', { id: newUser.id, name, email, phone, createdAt: newUser.createdAt });
-    }
-
-    // ثبت واقعی کاربر در دیتابیس MySQL (قابل مشاهده در phpMyAdmin)
-    persistUserToServer({
-      id: newUser.id,
-      name, email, phone,
-      password_hash: newUser.passwordHash,
-      national_id: '',
-      created_at: newUser.createdAt
-    });
-
-    state.authError = '';
-    state.authTab = 'login';
-    toast('✅ ثبت‌نام موفق! وارد شوید.');
-    render();
-  }
-
-  // ── FORGOT PASSWORD ──
-  function handleUserForgot(form) {
-    const id = (form.identifier?.value || '').trim();
-    const newpass = form.newpass?.value || '';
-    const newpass2 = form.newpass2?.value || '';
-
-    if (newpass.length < 8) { state.authError = 'رمز جدید باید حداقل ۸ کاراکتر باشد.'; render(); return; }
-    if (newpass !== newpass2) { state.authError = 'رمزهای عبور یکسان نیستند.'; render(); return; }
-
-    const users = getUsers();
-    const idx = users.findIndex(u =>
-      u.email?.toLowerCase() === id.toLowerCase() || u.phone === id
-    );
-    if (idx === -1) { state.authError = 'حسابی با این مشخصات یافت نشد.'; render(); return; }
-
-    users[idx].passwordHash = hashPass(newpass);
-    saveUsers(users);
-
-    state.authError = '';
-    state.authTab = 'login';
-    toast('✅ رمز عبور با موفقیت تغییر یافت.');
-    render();
-  }
-
-  // ── Strength live update ──
   function onPassInput(val) {
-    state.authStrength = calcStrength(val);
+    state.authStrength = calcStrength(val || '');
     const bars = document.querySelectorAll('.auth-strength-bar');
-    const cols = ['','bg-rose-500','bg-amber-500','bg-yellow-400','bg-emerald-400','bg-emerald-500'];
-    bars.forEach((b, i) => {
-      b.className = `auth-strength-bar flex-1 h-1.5 rounded-full transition-all ${(i+1) <= state.authStrength ? cols[state.authStrength] || 'bg-emerald-500' : 'bg-white/10'}`;
+    const cols = ['', 'bg-rose-500', 'bg-amber-500', 'bg-yellow-400', 'bg-emerald-400', 'bg-emerald-500'];
+    bars.forEach(function (b, i) {
+      b.className = 'auth-strength-bar flex-1 h-1.5 rounded-full transition-all ' +
+        ((i + 1) <= state.authStrength ? (cols[state.authStrength] || 'bg-emerald-500') : 'bg-white/10');
     });
     const lbl = document.getElementById('auth-strength-label');
     if (lbl) {
-      const labels = ['','خیلی ضعیف','ضعیف','متوسط','قوی','خیلی قوی'];
-      const textCols = ['','text-rose-400','text-amber-400','text-yellow-400','text-emerald-400','text-emerald-400'];
+      const labels = ['', 'خیلی ضعیف', 'ضعیف', 'متوسط', 'قوی', 'خیلی قوی'];
+      const textCols = ['', 'text-rose-400', 'text-amber-400', 'text-yellow-400', 'text-emerald-400', 'text-emerald-400'];
       lbl.textContent = labels[state.authStrength] || '';
-      lbl.className = `text-xs mt-1 ${textCols[state.authStrength] || ''}`;
+      lbl.className = 'text-xs mt-1 ' + (textCols[state.authStrength] || '');
     }
   }
   window.onPassInput = onPassInput;
 
+  // ── LOGIN ──
+  async function handleUserLogin(form) {
+    const identifier = field(form, 'identifier').trim();
+    const password = field(form, 'password');
+    resetMessages();
+
+    if (!identifier || !password) {
+      state.authError = 'ایمیل/شماره موبایل و رمز عبور الزامی است.';
+      render();
+      return;
+    }
+    if (!requireApi()) return;
+
+    state.authBusy = true;
+    render();
+    try {
+      const data = await window.API.auth.login({ identifier: identifier, password: password });
+      applyUser(data.user);
+      state.authTab = 'login';
+      toast('✅ خوش آمدید');
+      goTo('profile');
+      setTimeout(function () { utils.scrollTop(); }, 0);
+    } catch (err) {
+      state.authError = err.message || 'ورود ناموفق بود.';
+    } finally {
+      state.authBusy = false;
+      render();
+    }
+  }
+
+  // ── REGISTER ──
+  async function handleUserRegister(form) {
+    // NOTE: `form.name` is the form's own HTML attribute, not the input named
+    // "name" — always read fields through form.elements (bug fixed here).
+    const payload = {
+      name: field(form, 'name').trim(),
+      email: field(form, 'email').trim(),
+      phone: field(form, 'phone').trim(),
+      password: field(form, 'password'),
+      password2: field(form, 'password2')
+    };
+    resetMessages();
+
+    if (payload.password !== payload.password2) {
+      state.authError = 'رمزهای عبور یکسان نیستند.';
+      render();
+      return;
+    }
+    if (!requireApi()) return;
+
+    state.authBusy = true;
+    render();
+    try {
+      const data = await window.API.auth.register({
+        name: payload.name,
+        email: payload.email,
+        phone: payload.phone,
+        password: payload.password
+      });
+      applyUser(data.user);
+      toast('✅ ثبت‌نام موفق! خوش آمدید.');
+      goTo('profile');
+      setTimeout(function () { utils.scrollTop(); }, 0);
+    } catch (err) {
+      state.authError = err.message || 'ثبت‌نام ناموفق بود.';
+    } finally {
+      state.authBusy = false;
+      render();
+    }
+  }
+
+  // ── FORGOT PASSWORD (no account enumeration, no client-side reset) ──
+  async function handleUserForgot(form) {
+    const identifier = field(form, 'identifier').trim();
+    resetMessages();
+
+    if (!identifier) {
+      state.authError = 'ایمیل یا شماره موبایل را وارد کنید.';
+      render();
+      return;
+    }
+    if (!requireApi()) return;
+
+    state.authBusy = true;
+    render();
+    try {
+      const data = await window.API.auth.forgot({ identifier: identifier });
+      state.authTab = 'login';
+      state.authNotice = (data && data.message) || 'اگر حسابی با این مشخصات وجود داشته باشد، لینک بازیابی ارسال می‌شود.';
+    } catch (err) {
+      state.authError = err.message || 'درخواست بازیابی ناموفق بود.';
+    } finally {
+      state.authBusy = false;
+      render();
+    }
+  }
+
+  // ── RESET PASSWORD (token arrives by e-mail / secure outbox) ──
+  async function handleUserReset(form) {
+    const token = (state.resetToken || field(form, 'token')).trim();
+    const password = field(form, 'password');
+    const password2 = field(form, 'password2');
+    resetMessages();
+
+    if (!token) {
+      state.authError = 'توکن بازیابی یافت نشد. لینک ایمیل را دوباره باز کنید.';
+      render();
+      return;
+    }
+    if (password !== password2) {
+      state.authError = 'رمزهای عبور یکسان نیستند.';
+      render();
+      return;
+    }
+    if (!requireApi()) return;
+
+    state.authBusy = true;
+    render();
+    try {
+      const data = await window.API.auth.reset({ token: token, password: password });
+      state.resetToken = '';
+      state.authTab = 'login';
+      state.authNotice = (data && data.message) || 'رمز عبور تغییر کرد. اکنون وارد شوید.';
+      if (typeof location !== 'undefined' && location.hash.indexOf('#/reset') === 0) {
+        try { history.replaceState({}, '', location.pathname + '#/login'); } catch (e) {}
+      }
+    } catch (err) {
+      state.authError = err.message || 'تغییر رمز عبور ناموفق بود.';
+    } finally {
+      state.authBusy = false;
+      render();
+    }
+  }
+
+  window.handleUserLogin = handleUserLogin;
+  window.handleUserRegister = handleUserRegister;
+  window.handleUserForgot = handleUserForgot;
+  window.handleUserReset = handleUserReset;
+
   // ── RENDER ──
   function renderLoginPage() {
-    const tab = state.authTab || 'login';
+    const tab = state.authTab === 'register' || state.authTab === 'forgot' || state.authTab === 'reset'
+      ? state.authTab
+      : 'login';
     const err = state.authError || '';
+    const notice = state.authNotice || '';
+    const busy = state.authBusy === true;
+    const dis = busy ? 'disabled' : '';
 
-    // مرحله تایید کد ۶ رقمی (بعد از ورود موفق شماره/رمز)
-    if (state.authOtpStep) {
-      const target = state.pendingLoginUser?.phone || state.pendingLoginUser?.email || '';
-      const timerHtml = state.authOtpTimer > 0
-        ? `<span class="text-white/40">${Math.floor(state.authOtpTimer / 60)}:${String(state.authOtpTimer % 60).padStart(2, '0')}</span>`
-        : `<button type="button" onclick="resendLoginOtp()" class="text-violet-400 hover:text-violet-300 transition-colors">ارسال مجدد کد</button>`;
-      return `
-        ${typeof renderHeader === 'function' ? renderHeader() : ''}
-        <main class="max-w-md mx-auto px-4 py-12 lg:py-20">
-          <div class="text-center mb-8">
-            <div class="w-20 h-20 rounded-3xl bg-gradient-to-br from-violet-500 to-purple-700 flex items-center justify-center text-4xl mx-auto mb-4 shadow-2xl shadow-violet-500/30 animate-float">🔒</div>
-            <h1 class="text-2xl font-black mb-1">تایید هویت</h1>
-            <p class="text-white/50 text-sm">کد ۶ رقمی ارسال‌شده به ${target} را وارد کنید</p>
-          </div>
-          <div class="glass-strong rounded-3xl p-7 animate-scale">
-            <form onsubmit="event.preventDefault(); handleVerifyLoginOtp(this);" class="space-y-4">
-              <div>
-                <label class="block text-sm text-white/70 mb-2 text-center">کد تایید</label>
-                <input name="otp" inputmode="numeric" maxlength="6"
-                  class="input-style w-full text-center tracking-[0.5em] text-xl font-bold" dir="ltr"
-                  placeholder="------" autocomplete="one-time-code" required autofocus>
-              </div>
-              <div class="text-center text-sm">
-                <span id="login-otp-timer">${timerHtml}</span>
-              </div>
-              ${err ? `<div class="glass rounded-xl px-4 py-3 border border-rose-500/30 bg-rose-500/10"><p class="text-rose-300 text-sm">${err}</p></div>` : ''}
-              <button type="submit" class="btn-primary w-full py-4 rounded-xl font-bold text-base">تایید و ورود</button>
-              <button type="button" onclick="cancelLoginOtpStep()" class="w-full py-3 btn-ghost rounded-xl text-sm text-white/60">← بازگشت</button>
-            </form>
-          </div>
-        </main>
-      `;
-    }
+    const messages = `
+      ${err ? `<div class="glass rounded-xl px-4 py-3 border border-rose-500/30 bg-rose-500/10" role="alert"><p class="text-rose-300 text-sm">${err}</p></div>` : ''}
+      ${notice ? `<div class="glass rounded-xl px-4 py-3 border border-emerald-500/30 bg-emerald-500/10" role="status"><p class="text-emerald-300 text-sm">${notice}</p></div>` : ''}
+    `;
 
     const tabBar = `
-      <div class="flex gap-2 mb-6">
-        <button type="button" onclick="state.authTab='login'; state.authError=''; render()"
-          class="flex-1 py-2.5 rounded-xl text-sm font-semibold transition-all ${tab==='login' ? 'bg-violet-500 text-white shadow-lg shadow-violet-500/30' : 'glass text-white/60 hover:bg-white/10'}">
+      <div class="flex gap-2 mb-6" role="tablist">
+        <button type="button" role="tab" aria-selected="${tab === 'login'}"
+          onclick="state.authTab='login'; state.authError=''; state.authNotice=''; render()"
+          class="flex-1 py-2.5 rounded-xl text-sm font-semibold transition-all ${tab === 'login' ? 'bg-violet-500 text-white shadow-lg shadow-violet-500/30' : 'glass text-white/60 hover:bg-white/10'}">
           ورود
         </button>
-        <button type="button" onclick="state.authTab='register'; state.authError=''; render()"
-          class="flex-1 py-2.5 rounded-xl text-sm font-semibold transition-all ${tab==='register' ? 'bg-violet-500 text-white shadow-lg shadow-violet-500/30' : 'glass text-white/60 hover:bg-white/10'}">
+        <button type="button" role="tab" aria-selected="${tab === 'register'}"
+          onclick="state.authTab='register'; state.authError=''; state.authNotice=''; render()"
+          class="flex-1 py-2.5 rounded-xl text-sm font-semibold transition-all ${tab === 'register' ? 'bg-violet-500 text-white shadow-lg shadow-violet-500/30' : 'glass text-white/60 hover:bg-white/10'}">
           ثبت‌نام
         </button>
       </div>
@@ -719,67 +613,81 @@ function renderHomePage() {
     if (tab === 'login') {
       formContent = `
         ${tabBar}
-        <form onsubmit="event.preventDefault(); handleUserLogin(this);" class="space-y-4" autocomplete="off">
+        <form onsubmit="event.preventDefault(); handleUserLogin(this);" class="space-y-4" novalidate>
           <div>
-            <label class="block text-sm text-white/70 mb-2">ایمیل یا شماره موبایل</label>
-            <input name="identifier" class="input-style w-full" dir="ltr" placeholder="user@email.com یا 09..." autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" required>
+            <label class="block text-sm text-white/70 mb-2" for="login-identifier">ایمیل یا شماره موبایل</label>
+            <input id="login-identifier" name="identifier" class="input-style w-full" dir="ltr"
+              placeholder="user@email.com یا 09..." autocomplete="username" required ${dis}>
           </div>
           <div>
             <div class="flex items-center justify-between mb-2">
-              <label class="text-sm text-white/70">رمز عبور</label>
-              <button type="button" onclick="state.authTab='forgot'; state.authError=''; render()" class="text-xs text-violet-400 hover:text-violet-300">فراموشی رمز؟</button>
+              <label class="text-sm text-white/70" for="login-pass">رمز عبور</label>
+              <button type="button" onclick="state.authTab='forgot'; state.authError=''; state.authNotice=''; render()"
+                class="text-xs text-violet-400 hover:text-violet-300">فراموشی رمز؟</button>
             </div>
             <div class="relative">
-              <input name="password" id="login-pass" type="password" class="input-style w-full pl-12" placeholder="رمز عبور" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" required>
-              <button type="button" onclick="togglePassVis('login-pass', this)" class="absolute left-3 top-1/2 -translate-y-1/2 text-white/40 hover:text-white text-lg">👁</button>
+              <input id="login-pass" name="password" type="password" class="input-style w-full pl-12"
+                placeholder="رمز عبور" autocomplete="current-password" required ${dis}>
+              <button type="button" onclick="togglePassVis('login-pass', this)" aria-label="نمایش رمز عبور"
+                class="absolute left-3 top-1/2 -translate-y-1/2 text-white/40 hover:text-white text-lg">👁</button>
             </div>
           </div>
-          ${err ? `<div class="glass rounded-xl px-4 py-3 border border-rose-500/30 bg-rose-500/10"><p class="text-rose-300 text-sm">${err}</p></div>` : ''}
-          <button type="submit" class="btn-primary w-full py-4 rounded-xl font-bold text-base">ورود به حساب</button>
+          ${messages}
+          <button type="submit" class="btn-primary w-full py-4 rounded-xl font-bold text-base" ${dis}>
+            ${busy ? 'در حال ورود...' : 'ورود به حساب'}
+          </button>
         </form>
       `;
     } else if (tab === 'register') {
       formContent = `
         ${tabBar}
-        <form onsubmit="event.preventDefault(); handleUserRegister(this);" class="space-y-4" autocomplete="off">
+        <form onsubmit="event.preventDefault(); handleUserRegister(this);" class="space-y-4" novalidate>
           <div>
-            <label class="block text-sm text-white/70 mb-2">نام و نام خانوادگی</label>
-            <input name="name" class="input-style w-full" placeholder="نام کامل" required minlength="3">
+            <label class="block text-sm text-white/70 mb-2" for="reg-name">نام و نام خانوادگی</label>
+            <input id="reg-name" name="name" class="input-style w-full" placeholder="نام کامل"
+              autocomplete="name" required minlength="2" ${dis}>
           </div>
           <div>
-            <label class="block text-sm text-white/70 mb-2">آدرس ایمیل</label>
-            <input name="email" type="email" class="input-style w-full" dir="ltr" placeholder="user@example.com" required autocomplete="off" readonly onfocus="this.removeAttribute('readonly')">
+            <label class="block text-sm text-white/70 mb-2" for="reg-email">آدرس ایمیل</label>
+            <input id="reg-email" name="email" type="email" class="input-style w-full" dir="ltr"
+              placeholder="user@example.com" autocomplete="email" required ${dis}>
           </div>
           <div>
-            <label class="block text-sm text-white/70 mb-2">شماره موبایل</label>
-            <input name="phone" type="tel" class="input-style w-full" dir="ltr" placeholder="09123456789" maxlength="11" required autocomplete="off">
+            <label class="block text-sm text-white/70 mb-2" for="reg-phone">شماره موبایل</label>
+            <input id="reg-phone" name="phone" type="tel" class="input-style w-full" dir="ltr"
+              placeholder="09123456789" maxlength="11" inputmode="numeric" autocomplete="tel" required ${dis}>
           </div>
           <div>
-            <label class="block text-sm text-white/70 mb-2">رمز عبور</label>
+            <label class="block text-sm text-white/70 mb-2" for="reg-pass">رمز عبور</label>
             <div class="relative">
-              <input name="password" id="reg-pass" type="password" class="input-style w-full pl-12" placeholder="حداقل ۸ کاراکتر" required minlength="8"
-                autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')"
-                oninput="onPassInput(this.value)">
-              <button type="button" onclick="togglePassVis('reg-pass', this)" class="absolute left-3 top-1/2 -translate-y-1/2 text-white/40 hover:text-white text-lg">👁</button>
+              <input id="reg-pass" name="password" type="password" class="input-style w-full pl-12"
+                placeholder="حداقل ۸ کاراکتر" required minlength="8" autocomplete="new-password"
+                oninput="onPassInput(this.value)" ${dis}>
+              <button type="button" onclick="togglePassVis('reg-pass', this)" aria-label="نمایش رمز عبور"
+                class="absolute left-3 top-1/2 -translate-y-1/2 text-white/40 hover:text-white text-lg">👁</button>
             </div>
             <div class="flex gap-1 mt-2">
-              ${[1,2,3,4,5].map(()=>`<div class="auth-strength-bar flex-1 h-1.5 rounded-full bg-white/10"></div>`).join('')}
+              ${[1, 2, 3, 4, 5].map(function () { return '<div class="auth-strength-bar flex-1 h-1.5 rounded-full bg-white/10"></div>'; }).join('')}
             </div>
             <span id="auth-strength-label" class="text-xs mt-1 text-white/40"></span>
           </div>
           <div>
-            <label class="block text-sm text-white/70 mb-2">تکرار رمز عبور</label>
+            <label class="block text-sm text-white/70 mb-2" for="reg-pass2">تکرار رمز عبور</label>
             <div class="relative">
-              <input name="password2" id="reg-pass2" type="password" class="input-style w-full pl-12" placeholder="تکرار رمز" required
-                autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')">
-              <button type="button" onclick="togglePassVis('reg-pass2', this)" class="absolute left-3 top-1/2 -translate-y-1/2 text-white/40 hover:text-white text-lg">👁</button>
+              <input id="reg-pass2" name="password2" type="password" class="input-style w-full pl-12"
+                placeholder="تکرار رمز" required autocomplete="new-password" ${dis}>
+              <button type="button" onclick="togglePassVis('reg-pass2', this)" aria-label="نمایش تکرار رمز"
+                class="absolute left-3 top-1/2 -translate-y-1/2 text-white/40 hover:text-white text-lg">👁</button>
             </div>
           </div>
-          <div class="glass rounded-xl p-3 text-xs text-white/40 space-y-0.5">
-            <p>🔐 رمز باید: حداقل ۸ کاراکتر، یک حرف بزرگ و یک عدد داشته باشد</p>
+          <div class="glass rounded-xl p-3 text-xs text-white/50 space-y-0.5">
+            <p>🔐 رمز باید حداقل ۸ کاراکتر و شامل حرف و عدد باشد.</p>
+            <p>اطلاعات شما با Argon2id رمزنگاری و روی سرور نگهداری می‌شود.</p>
           </div>
-          ${err ? `<div class="glass rounded-xl px-4 py-3 border border-rose-500/30 bg-rose-500/10"><p class="text-rose-300 text-sm">${err}</p></div>` : ''}
-          <button type="submit" class="btn-primary w-full py-4 rounded-xl font-bold text-base">ثبت‌نام</button>
+          ${messages}
+          <button type="submit" class="btn-primary w-full py-4 rounded-xl font-bold text-base" ${dis}>
+            ${busy ? 'در حال ثبت‌نام...' : 'ثبت‌نام'}
+          </button>
         </form>
       `;
     } else if (tab === 'forgot') {
@@ -789,36 +697,62 @@ function renderHomePage() {
           <h2 class="text-xl font-black mb-1">بازیابی رمز</h2>
           <p class="text-white/50 text-sm">ایمیل یا شماره ثبت‌شده را وارد کنید</p>
         </div>
-        <form onsubmit="event.preventDefault(); handleUserForgot(this);" class="space-y-4" autocomplete="off">
+        <form onsubmit="event.preventDefault(); handleUserForgot(this);" class="space-y-4" novalidate>
           <div>
-            <label class="block text-sm text-white/70 mb-2">ایمیل یا شماره موبایل</label>
-            <input name="identifier" class="input-style w-full" dir="ltr" placeholder="user@email.com یا 09..." required autocomplete="off" readonly onfocus="this.removeAttribute('readonly')">
+            <label class="block text-sm text-white/70 mb-2" for="forgot-id">ایمیل یا شماره موبایل</label>
+            <input id="forgot-id" name="identifier" class="input-style w-full" dir="ltr"
+              placeholder="user@email.com یا 09..." autocomplete="username" required ${dis}>
+          </div>
+          ${messages}
+          <button type="submit" class="btn-primary w-full py-4 rounded-xl font-bold" ${dis}>
+            ${busy ? 'در حال ارسال...' : 'ارسال لینک بازیابی'}
+          </button>
+          <button type="button" onclick="state.authTab='login'; state.authError=''; state.authNotice=''; render()"
+            class="w-full py-3 btn-ghost rounded-xl text-sm text-white/60">← بازگشت</button>
+        </form>
+      `;
+    } else if (tab === 'reset') {
+      formContent = `
+        <div class="text-center mb-6">
+          <div class="text-5xl mb-3">🔒</div>
+          <h2 class="text-xl font-black mb-1">تعیین رمز جدید</h2>
+          <p class="text-white/50 text-sm">رمز عبور جدید خود را وارد کنید</p>
+        </div>
+        <form onsubmit="event.preventDefault(); handleUserReset(this);" class="space-y-4" novalidate>
+          ${state.resetToken ? '' : `
+          <div>
+            <label class="block text-sm text-white/70 mb-2" for="reset-token">کد بازیابی</label>
+            <input id="reset-token" name="token" class="input-style w-full" dir="ltr" placeholder="کد ارسال‌شده" required ${dis}>
+          </div>`}
+          <div>
+            <label class="block text-sm text-white/70 mb-2" for="reset-pass">رمز جدید</label>
+            <input id="reset-pass" name="password" type="password" class="input-style w-full"
+              placeholder="حداقل ۸ کاراکتر" required minlength="8" autocomplete="new-password" ${dis}>
           </div>
           <div>
-            <label class="block text-sm text-white/70 mb-2">رمز عبور جدید</label>
-            <div class="relative">
-              <input name="newpass" id="forgot-pass" type="password" class="input-style w-full pl-12" placeholder="حداقل ۸ کاراکتر" required minlength="8" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')">
-              <button type="button" onclick="togglePassVis('forgot-pass', this)" class="absolute left-3 top-1/2 -translate-y-1/2 text-white/40 hover:text-white text-lg">👁</button>
-            </div>
+            <label class="block text-sm text-white/70 mb-2" for="reset-pass2">تکرار رمز جدید</label>
+            <input id="reset-pass2" name="password2" type="password" class="input-style w-full"
+              placeholder="تکرار رمز" required autocomplete="new-password" ${dis}>
           </div>
-          <div>
-            <label class="block text-sm text-white/70 mb-2">تکرار رمز جدید</label>
-            <input name="newpass2" type="password" class="input-style w-full" placeholder="تکرار رمز" required autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')">
-          </div>
-          ${err ? `<div class="glass rounded-xl px-4 py-3 border border-rose-500/30 bg-rose-500/10"><p class="text-rose-300 text-sm">${err}</p></div>` : ''}
-          <button type="submit" class="btn-primary w-full py-4 rounded-xl font-bold text-base">تغییر رمز عبور</button>
-          <button type="button" onclick="state.authTab='login'; state.authError=''; render()" class="w-full py-3 btn-ghost rounded-xl text-sm text-white/60">← بازگشت</button>
+          ${messages}
+          <button type="submit" class="btn-primary w-full py-4 rounded-xl font-bold" ${dis}>
+            ${busy ? 'در حال ذخیره...' : 'تغییر رمز عبور'}
+          </button>
+          <button type="button" onclick="state.authTab='login'; state.resetToken=''; state.authError=''; render()"
+            class="w-full py-3 btn-ghost rounded-xl text-sm text-white/60">← بازگشت</button>
         </form>
       `;
     }
+
+    const titles = { login: 'ورود به حساب', register: 'ایجاد حساب', forgot: 'بازیابی رمز', reset: 'تعیین رمز جدید' };
 
     return `
       ${typeof renderHeader === 'function' ? renderHeader() : ''}
       <main class="max-w-md mx-auto px-4 py-12 lg:py-20">
         <div class="text-center mb-8">
           <div class="w-20 h-20 rounded-3xl bg-gradient-to-br from-violet-500 to-purple-700 flex items-center justify-center text-4xl mx-auto mb-4 shadow-2xl shadow-violet-500/30 animate-float">🔐</div>
-          <h1 class="text-2xl font-black mb-1">${tab === 'login' ? 'ورود به حساب' : tab === 'register' ? 'ایجاد حساب' : 'بازیابی رمز'}</h1>
-          <p class="text-white/50 text-sm">فروشگاه آریا</p>
+          <h1 class="text-2xl font-black mb-1">${titles[tab]}</h1>
+          <p class="text-white/50 text-sm">${config.store_name}</p>
         </div>
         <div class="glass-strong rounded-3xl p-7 animate-scale">
           ${formContent}
@@ -827,16 +761,9 @@ function renderHomePage() {
     `;
   }
 
-  window.renderLoginPage   = renderLoginPage;
-  window.handleUserLogin   = handleUserLogin;
-  window.handleUserRegister = handleUserRegister;
-  window.handleUserForgot  = handleUserForgot;
-  window.handleVerifyLoginOtp = handleVerifyLoginOtp;
-  window.resendLoginOtp = resendLoginOtp;
-  window.cancelLoginOtpStep = cancelLoginOtpStep;
-  window.updateLoginOtpTimerDisplay = updateLoginOtpTimerDisplay;
-
+  window.renderLoginPage = renderLoginPage;
 })();
+
 
 // ═══════════════════════════════════════════════════════════════
 // SHOP PAGE
@@ -3019,53 +2946,61 @@ function renderProductPage() {
   }
 
   // ───────── Profile update (فقط نام و موبایل) ─────────
-  function updateUserProfile() {
+  /**
+   * Pushes the local address book to the server. Addresses belong to the
+   * account, so the client is no longer the only copy (previously they were
+   * lost on cache clear and never reached the order records).
+   */
+  async function syncAddresses() {
+    if (!state.user || !window.API) return;
+    try {
+      const data = await API.auth.updateProfile({ addresses: state.user.addresses || [] });
+      if (data && data.user) {
+        state.user = { ...state.user, ...data.user };
+        state.currentUser = state.user;
+        if (window.AppState) AppState.set({ user: state.user, currentUser: state.user });
+      }
+    } catch (e) {
+      toast(e.message || 'ذخیره آدرس روی سرور ناموفق بود', 'error');
+    }
+  }
+
+  async function updateUserProfile() {
     const name = String(document.getElementById('profile-name')?.value || '').trim();
     const phone = String(document.getElementById('profile-phone')?.value || '').trim();
 
     if (name.length < 3) return toast('نام و نام خانوادگی باید حداقل ۳ کاراکتر باشد', 'warning');
     if (phone && !/^09[0-9]{9}$/.test(phone)) return toast('شماره موبایل نامعتبر است', 'warning');
-
-    state.user.name = name;
-    if (phone) state.user.phone = phone;
-
-    state.currentUser = { ...(state.currentUser || {}), name, phone };
+    if (!window.API) return toast('ارتباط با سرور برقرار نیست', 'error');
 
     try {
-      const users = JSON.parse(localStorage.getItem('arya_users_v1') || '[]');
-      const uidx = users.findIndex(u => u.id === state.user.id || u.email === state.user.email);
-      if (uidx >= 0) { users[uidx] = { ...users[uidx], name, ...(phone ? {phone} : {}) }; }
-      localStorage.setItem('arya_users_v1', JSON.stringify(users));
-    } catch(e) {}
-
-    if (window.AppState) AppState.set({ user: state.user, currentUser: state.currentUser });
-    if (window.AryaDB) AryaDB.upsert('users', { id: state.user.id, name, phone });
-    if (window.persistUserToServer) persistUserToServer({ id: state.user.id, name, phone });
-
-    toast('✅ پروفایل بروزرسانی شد');
-    render();
+      const data = await API.auth.updateProfile(phone ? { name, phone } : { name });
+      state.user = { ...state.user, ...data.user };
+      state.currentUser = state.user;
+      if (window.AppState) AppState.set({ user: state.user, currentUser: state.user });
+      toast('✅ پروفایل بروزرسانی شد');
+      render();
+    } catch (e) {
+      toast(e.message || 'بروزرسانی پروفایل ناموفق بود', 'error');
+    }
   }
 
   // ───────── کد ملی (در تب تنظیمات) ─────────
-  function updateUserNationalId() {
+  async function updateUserNationalId() {
     const nationalId = String(document.getElementById('settings-nid')?.value || '').trim();
     if (nationalId && nationalId.length !== 10) return toast('کد ملی باید دقیقاً ۱۰ رقم باشد', 'warning');
-
-    state.user.nationalId = nationalId;
-    state.currentUser = { ...(state.currentUser || {}), nationalId };
+    if (!window.API) return toast('ارتباط با سرور برقرار نیست', 'error');
 
     try {
-      const users = JSON.parse(localStorage.getItem('arya_users_v1') || '[]');
-      const uidx = users.findIndex(u => u.id === state.user.id || u.email === state.user.email);
-      if (uidx >= 0) { users[uidx] = { ...users[uidx], nationalId }; }
-      localStorage.setItem('arya_users_v1', JSON.stringify(users));
-    } catch(e) {}
-
-    if (window.AppState) AppState.set({ user: state.user, currentUser: state.currentUser });
-    if (window.persistUserToServer) persistUserToServer({ id: state.user.id, national_id: nationalId });
-
-    toast('✅ کد ملی ذخیره شد');
-    render();
+      const data = await API.auth.updateProfile({ nationalId });
+      state.user = { ...state.user, ...data.user };
+      state.currentUser = state.user;
+      if (window.AppState) AppState.set({ user: state.user, currentUser: state.user });
+      toast('✅ کد ملی ذخیره شد');
+      render();
+    } catch (e) {
+      toast(e.message || 'ذخیره کد ملی ناموفق بود', 'error');
+    }
   }
 
   // ───────── حذف دائمی حساب کاربری (item 4) ─────────
@@ -3077,55 +3012,57 @@ function renderProductPage() {
       message: `
         <div class="text-right space-y-3">
           <p class="text-white/70 text-sm leading-relaxed">
-            این عملیات <b class="text-rose-300">غیرقابل بازگشت</b> است. برای تایید، عبارت «<b dir="ltr">حذف</b>» را در کادر زیر تایپ کنید.
+            این عملیات <b class="text-rose-300">غیرقابل بازگشت</b> است. برای تایید، عبارت «<b dir="ltr">حذف</b>» را تایپ و رمز عبور خود را وارد کنید.
           </p>
           <input id="delete-account-confirm-input" class="input-style w-full text-center" placeholder="حذف">
+          <input id="delete-account-password" type="password" class="input-style w-full text-center" placeholder="رمز عبور فعلی" autocomplete="current-password">
         </div>
       `,
       confirmText: 'حذف دائمی حساب',
       confirmClass: 'btn-danger',
       onConfirm: () => {
         const val = (document.getElementById('delete-account-confirm-input')?.value || '').trim();
+        const password = document.getElementById('delete-account-password')?.value || '';
         if (val !== 'حذف') {
           toast('عبارت تایید را دقیقاً وارد کنید', 'warning');
           return;
         }
-        performAccountDeletion();
+        if (!password) {
+          toast('برای حذف حساب، رمز عبور را وارد کنید', 'warning');
+          return;
+        }
+        performAccountDeletion(password);
       }
     };
     render();
   }
 
-  async function performAccountDeletion() {
-    const user = state.user;
-    if (!user) return;
+  async function performAccountDeletion(password) {
+    if (!state.user) return;
+    if (!window.API) return toast('ارتباط با سرور برقرار نیست', 'error');
 
     state.confirmModal = null;
     render();
 
     try {
-      await fetch('Db.php?action=user_delete', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({ id: user.id, identifier: user.email || user.phone })
-      }).catch(() => {}); // best-effort؛ نبود بک‌اند PHP نباید مانع پاک‌سازی محلی شود
-    } catch (e) {}
+      await API.auth.deleteAccount({ password });
+    } catch (e) {
+      toast(e.message || 'حذف حساب ناموفق بود', 'error');
+      return;
+    }
 
     try {
       const users = JSON.parse(localStorage.getItem('arya_users_v1') || '[]');
-      const filtered = users.filter(u => u.id !== user.id);
-      localStorage.setItem('arya_users_v1', JSON.stringify(filtered));
+      localStorage.setItem('arya_users_v1', JSON.stringify(users.filter(u => u.id !== state.user.id)));
     } catch (e) {}
-
-    if (window.AryaDB) { try { AryaDB.remove('users', user.id); } catch(e) {} }
 
     state.user = null;
     state.currentUser = null;
     state.isAdmin = false;
+    state.loggedIn = false;
     if (window.AppState) AppState.set({ user: null, currentUser: null, isAdmin: false, loggedIn: false });
 
-    toast('حساب کاربری شما برای همیشه حذف شد', 'info');
+    toast('حساب کاربری شما حذف شد', 'info');
     goTo('home');
     render();
   }
@@ -3151,6 +3088,7 @@ function renderProductPage() {
     arr.push({ title, full, postal, plaque, unit });
 
     if (window.AppState) AppState.set({ user: state.user, tickets: state.tickets });
+    syncAddresses();
 
     toast('✅ آدرس جدید ذخیره شد');
     render();
@@ -3223,6 +3161,7 @@ function renderProductPage() {
     state.user.addresses[i] = { title, full, postal, plaque, unit };
 
     if (window.AppState) AppState.set({ user: state.user, tickets: state.tickets });
+    syncAddresses();
 
     state.confirmModal = null;
     toast('✅ آدرس ویرایش شد');
@@ -3239,6 +3178,7 @@ function renderProductPage() {
     arr.splice(i, 1);
 
     if (window.AppState) AppState.set({ user: state.user, tickets: state.tickets });
+    syncAddresses();
 
     toast('آدرس حذف شد');
     render();
@@ -3445,8 +3385,17 @@ function renderProductPage() {
     normalizeAddresses();
 
     const user = state.user;
-    const ordersAll = Array.isArray(state.orders) ? state.orders : [];
-    const userOrders = ordersAll.filter(o => String(o.user_phone) === String(user.phone));
+    const ordersAll = Array.isArray(state.myOrders) ? state.myOrders : (Array.isArray(state.orders) ? state.orders : []);
+    const userOrders = Array.isArray(state.myOrders)
+      ? state.myOrders
+      : ordersAll.filter(o => String(o.user_phone) === String(user.phone));
+
+    // Fetch the authoritative list once per session (or after a new order).
+    // NOTE: do not re-trigger on every render — loadMyOrders() renders again.
+    if (window.API && !state._myOrdersLoaded) {
+      state._myOrdersLoaded = true;
+      API.loadMyOrders();
+    }
 
     const ticketsAll = Array.isArray(state.tickets) ? state.tickets : [];
     const userTickets = ticketsAll.filter(t => String(t.user_phone) === String(user.phone));
@@ -4043,66 +3992,128 @@ function renderProductPage() {
       setTimeout(() => utils.scrollTop(), 0);
       return;
     }
-    if (state.cart.length === 0) {
+    if (!state.cart || state.cart.length === 0) {
       toast('سبد خرید خالی است', 'warning');
       return;
     }
 
     const form = document.getElementById('checkout-form');
-    const name = (form?.name?.value || '').trim();
-    const phone = (form?.phone?.value || '').trim();
-    const addressText = (form?.address?.value || '').trim();
-    const savedIndexRaw = form?.savedAddress?.value;
-    const hasSavedIndex = typeof savedIndexRaw !== 'undefined';
+    // `form.name` is the form's own attribute — read inputs via form.elements.
+    const val = function (n) {
+      const el = form && form.elements ? form.elements[n] : null;
+      return el && typeof el.value === 'string' ? el.value.trim() : '';
+    };
+    const name = val('name');
+    const phone = val('phone');
+    const addressText = val('address');
+    const savedIndexRaw = form && form.elements && form.elements['savedAddress']
+      ? form.elements['savedAddress'].value
+      : '';
 
     if (name.length < 3) { toast('نام باید حداقل ۳ کاراکتر باشد', 'warning'); return; }
     if (!/^09[0-9]{9}$/.test(phone)) { toast('شماره موبایل نامعتبر است', 'warning'); return; }
 
-    // Resolve final address: either selected saved or new textarea
     let finalAddress = '';
-    if (hasSavedIndex && String(savedIndexRaw).length) {
-      const idx = Number(savedIndexRaw);
+    if (String(savedIndexRaw).length) {
       const arr = Array.isArray(state.user.addresses) ? state.user.addresses : [];
-      finalAddress = arr[idx] || '';
+      const picked = arr[Number(savedIndexRaw)];
+      finalAddress = typeof picked === 'string' ? picked : (picked && picked.full) || '';
     }
-    if (!finalAddress) {
-      finalAddress = addressText;
-    }
-    if (!finalAddress) {
-      toast('آدرس تحویل را انتخاب یا وارد کنید', 'warning');
-      return;
-    }
+    if (!finalAddress) finalAddress = addressText;
+    if (!finalAddress) { toast('آدرس تحویل را انتخاب یا وارد کنید', 'warning'); return; }
+
+    // Display only: the server recalculates items, shipping and the total.
+    const previewTotal = typeof amount === 'number' && amount > 0 ? amount : getCartTotal();
 
     state.confirmModal = {
       type: 'payment',
-      title: 'تایید پرداخت',
-      message: `پرداخت مبلغ ${utils.formatPrice(amount)} انجام شود؟`,
+      title: 'تایید و ثبت سفارش',
+      message: `مبلغ قابل پرداخت: <b>${utils.formatPrice(previewTotal)}</b><br>
+        <span class="text-xs text-white/50">مبلغ نهایی و موجودی توسط سرور بررسی می‌شود.</span>`,
       icon: '💳',
-      confirmText: 'پرداخت',
+      confirmText: 'ثبت سفارش',
       confirmClass: 'btn-success',
-      onConfirm: async () => {
-        state.confirmModal = null;
-        try {
-          await createOrder({
-            total: amount,
-            user_phone: phone,
-            user_name: name,
-            address: finalAddress,
-            items: state.cart,
-            created_at: new Date().toISOString()
-          });
-          state.cart = [];
-          toast('✅ سفارش شما با موفقیت ثبت شد');
-          goTo('orders');
-          setTimeout(() => utils.scrollTop(), 0);
-          render();
-        } catch (err) {
-          toast('❌ خطا در ثبت سفارش', 'error');
-        }
-      }
+      onConfirm: () => submitCheckout({ name: name, phone: phone, address: finalAddress })
     };
     render();
   };
+
+  async function submitCheckout(payload) {
+    state.confirmModal = null;
+    state.loading = true;
+    render();
+
+    if (!window.API) {
+      state.loading = false;
+      toast('ارتباط با سرور برقرار نیست', 'error');
+      render();
+      return;
+    }
+
+    try {
+      const items = state.cart.map(function (c) { return { id: c.id, qty: c.qty }; });
+      const data = await API.orders.create({
+        items: items,
+        name: payload.name,
+        phone: payload.phone,
+        address: payload.address
+      });
+      const payment = (data && data.payment) || { mode: 'offline' };
+      const order = (data && data.order) || {};
+
+      if (payment.mode === 'gateway' && payment.redirectUrl) {
+        toast('در حال انتقال به درگاه پرداخت...', 'info');
+        window.location.href = payment.redirectUrl;
+        return;
+      }
+
+      if (payment.mode === 'sandbox') {
+        state.loading = false;
+        state.confirmModal = {
+          type: 'sandboxPayment',
+          title: 'پرداخت آزمایشی (Sandbox)',
+          icon: '🧪',
+          message: payment.notice || 'هیچ پرداخت واقعی انجام نمی‌شود.',
+          confirmText: 'تکمیل پرداخت آزمایشی',
+          confirmClass: 'btn-primary',
+          onConfirm: async function () {
+            state.confirmModal = null;
+            try {
+              await API.orders.sandboxCapture(order.id);
+              finishCheckout(order.id);
+            } catch (e) {
+              toast(e.message || 'پرداخت آزمایشی ناموفق بود', 'error');
+              render();
+            }
+          }
+        };
+        render();
+        return;
+      }
+
+      finishCheckout(order.id, payment.mode);
+    } catch (err) {
+      toast(err.message || 'ثبت سفارش ناموفق بود', 'error');
+    } finally {
+      state.loading = false;
+      render();
+    }
+  }
+
+  function finishCheckout(orderId, mode) {
+    state.cart = [];
+    state._myOrdersLoaded = false;
+    try { if (window.AryaDB) AryaDB.upsert('cart', { id: 'current', items: [] }); } catch (e) {}
+
+    toast(mode === 'sandbox'
+      ? '✅ سفارش آزمایشی ثبت شد (پرداخت واقعی نبود)'
+      : '✅ سفارش شما با موفقیت ثبت شد');
+    if (window.API) API.loadMyOrders();
+    state.profileTab = 'orders';
+    goTo('profile');
+    setTimeout(function () { utils.scrollTop(); }, 0);
+    render();
+  }
 
   // Expose renderer
   window.renderCheckoutPage = renderCheckoutPage;
@@ -4234,57 +4245,18 @@ function renderCartPage() {
 
 // PAYMENT HANDLER (aligned with CRUD Orders)
 async function startPayment(amount) {
+  // A payment can no longer be "completed" in the browser. This only routes the
+  // shopper to checkout; api.php recalculates the total and creates the order.
   if (!state.user) {
     toast('ابتدا وارد حساب شوید', 'warning');
     goTo('login');
     setTimeout(() => utils.scrollTop(), 0);
     return;
   }
-  if (state.cart.length === 0) {
+  if (!state.cart || state.cart.length === 0) {
     toast('سبد خرید خالی است', 'warning');
     return;
   }
-
-  state.loading = true;
-  render();
-
-  try {
-    await new Promise(resolve => setTimeout(resolve, 1500));
-
-    // Build normalized order using the unified schema
-    const now = new Date().toISOString();
-    const items = state.cart.map(c => ({
-      id: c.id,
-      title: c.title,
-      price: c.price,
-      qty: c.qty,
-      image: c.image || ''
-    }));
-
-    const subtotal = getCartTotal();
-    const shipping = amount - subtotal;
-
-    createOrder({
-      user_name: state.user.name || 'کاربر',
-      user_phone: state.user.phone,
-      address: (state.user.addresses && state.user.addresses[0]) || '',
-      items,
-      total: amount,
-      status: 'processing',
-      created_at: now
-    });
-
-    // Clear cart and notify
-    state.cart = [];
-    toast(`✅ پرداخت ${utils.formatPrice(amount)} با موفقیت انجام شد`);
-    utils.pushNotification('سفارش شما ثبت شد و در حال پردازش است.', 'success');
-
-    goTo('orders');
-    setTimeout(() => utils.scrollTop(), 0);
-  } catch (err) {
-    toast('❌ خطا در پرداخت', 'error');
-  } finally {
-    state.loading = false;
-    render();
-  }
+  goTo('checkout');
+  setTimeout(() => utils.scrollTop(), 0);
 }

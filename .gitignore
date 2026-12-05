@@ -1,0 +1,17 @@
+# Secrets — the installer writes these outside the web root by default
+config.php
+arya-config/
+arya-storage/
+*.log
+
+# Dependencies / build output
+node_modules/
+vendor/
+dist/
+.cache/
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp

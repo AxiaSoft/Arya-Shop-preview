@@ -45,7 +45,6 @@ const utils = {
 
   // IDs & tokens
   generateId: () => Date.now().toString(36) + Math.random().toString(36).substring(2, 10),
-  generateOtp: () => String(Math.floor(100000 + Math.random() * 900000)), // کد ۶ رقمی
 
   // Phone (Iran)
   normalizePhone: (phone = '') => phone.replace(/\D/g, '').replace(/^(\+?98|0098)/, '0'),
@@ -273,107 +272,11 @@ const utils = {
 // File: assets/js/authentication functions.js
 // ═══════════════════════════════════════════════════════════════
 
-// ریست وضعیت ورود
-function resetLoginState() {
-  if (state.otpInterval) {
-    clearInterval(state.otpInterval);
-    state.otpInterval = null;
-  }
-  state.loginStep = 'phone';
-  state.loginPhone = '';
-  state.generatedOtp = '';
-  state.otpTimer = 0;
-}
+// ── Login / logout ───────────────────────────────────────────────────────
+// The old phone+OTP flow lived entirely in the browser (the "code" was
+// generated client-side and compared locally). Authentication is now handled
+// by api.php; these helpers only keep the UI state in sync.
 
-// شروع شمارش معکوس
-function startOtpCountdown(seconds = 120) {
-  state.otpTimer = seconds;
-  if (state.otpInterval) clearInterval(state.otpInterval);
-  state.otpInterval = setInterval(() => {
-    state.otpTimer--;
-    if (state.otpTimer <= 0) {
-      clearInterval(state.otpInterval);
-      state.otpInterval = null;
-    }
-    updateOtpTimerDisplay();
-  }, 1000);
-}
-
-// ارسال کد OTP
-function sendOtp(phone) {
-  if (!utils.isValidPhone(phone)) {
-    toast('شماره موبایل نامعتبر است', 'error');
-    return;
-  }
-
-  // جلوگیری از ارسال دوباره در زمان شمارش
-  if (state.loginStep === 'otp' && state.otpTimer > 0) {
-    toast('لطفاً تا پایان شمارش معکوس صبر کنید', 'warning');
-    return;
-  }
-
-  state.loginPhone = phone;
-  state.generatedOtp = utils.generateOtp();
-  state.loginStep = 'otp';
-  startOtpCountdown(120);
-
-  toast(`کد تایید برای شماره ${phone} ارسال شد`, 'info');
-  render();
-}
-
-// نمایش شمارش معکوس
-function updateOtpTimerDisplay() {
-  const timerEl = document.getElementById('otp-timer-display');
-  if (timerEl) {
-    if (state.otpTimer > 0) {
-      timerEl.innerHTML = `<span class="text-white/40">${Math.floor(state.otpTimer / 60)}:${String(state.otpTimer % 60).padStart(2, '0')}</span>`;
-    } else {
-      timerEl.innerHTML = `<button type="button" onclick="resendOtp()" class="text-violet-400 hover:text-violet-300 transition-colors">ارسال مجدد کد</button>`;
-    }
-  }
-}
-
-// ارسال مجدد کد
-function resendOtp() {
-  if (state.otpTimer > 0) return;
-
-  state.generatedOtp = utils.generateOtp();
-  startOtpCountdown(120);
-
-  toast(`کد جدید برای شماره ${state.loginPhone} ارسال شد`, 'info');
-  render();
-}
-
-// تایید کد OTP
-function verifyOtp(code) {
-  if (code !== state.generatedOtp) {
-    toast('کد تایید اشتباه است', 'error');
-    return;
-  }
-
-  if (state.otpInterval) {
-    clearInterval(state.otpInterval);
-    state.otpInterval = null;
-  }
-
-  // نکته امنیتی: ورود به پنل مدیریت دیگر از این مسیر (OTP در سایت اصلی) ممکن نیست.
-  // پنل مدیریت فقط از طریق آدرس admin.html و سیستم ورود اختصاصی آن در دسترس است.
-  state.user = { phone: state.loginPhone, name: 'کاربر' };
-  state.isAdmin = false;
-  goTo('home');
-  toast('🎉 ورود موفقیت‌آمیز!');
-
-  resetLoginState();
-  render(); // مهم: بعد از ورود دوباره رندر بشه
-}
-
-// تغییر شماره موبایل
-function changePhoneNumber() {
-  resetLoginState();
-  render();
-}
-
-// خروج از حساب
 function logout() {
   state.confirmModal = {
     type: 'logout',
@@ -382,10 +285,18 @@ function logout() {
     icon: '🚪',
     confirmText: 'خروج',
     confirmClass: 'btn-danger',
-    onConfirm: () => {
-      state.user = null;
-      state.isAdmin = false;
+    onConfirm: async () => {
       state.confirmModal = null;
+      if (window.API) {
+        try { await API.auth.logout(); } catch (e) { /* the local session is cleared anyway */ }
+      }
+      state.user = null;
+      state.currentUser = null;
+      state.isAdmin = false;
+      state.adminVerified = false;
+      state.loggedIn = false;
+      state.myOrders = [];
+      if (window.AppState) AppState.set({ user: null, currentUser: null, isAdmin: false, loggedIn: false });
       goTo('home');
       toast('از حساب خارج شدید', 'info');
       render();
@@ -462,7 +373,9 @@ function logout() {
         return renderArticleEditor();
       }
 
-      if (state.isAdmin && state.page === 'admin') {
+      // Admin UI is only mounted after the server confirmed the admin session;
+      // flipping state.isAdmin in the console no longer reveals the panel.
+      if (state.isAdmin === true && state.adminVerified === true && state.page === 'admin') {
         return renderAdminPanel();
       }
       switch (state.page) {
@@ -472,6 +385,7 @@ function logout() {
         case 'cart':    return renderCartPage();
         case 'checkout':return renderCheckoutPage();
         case 'login':   return renderLoginPage();
+        case 'reset':   return renderLoginPage();
         case 'profile': return renderProfilePage();
         default:        return renderHomePage();
       }

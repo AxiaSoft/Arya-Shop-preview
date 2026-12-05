@@ -3663,38 +3663,28 @@ function showDbExportPanel() {
   };
   render();
 
-  // Load DB stats after render
+  // Load DB stats after render — server counts are authoritative
   setTimeout(async () => {
     const container = document.getElementById('db-stats-container');
     if (!container) return;
     try {
-      if (window.AryaDB) {
-        await AryaDB.syncState();
-        const stats = await AryaDB.getStats();
-        const icons = { products:'📦', orders:'🛒', users:'👥', categories:'🗂️', tickets:'💬', reviews:'⭐', admins:'⚙️', settings:'⚙️' };
-        const labels = { products:'محصولات', orders:'سفارشات', users:'کاربران', categories:'دسته‌بندی‌ها', tickets:'تیکت‌ها', reviews:'نظرات', admins:'مدیران', settings:'تنظیمات' };
-        container.innerHTML = Object.entries(stats).filter(([k]) => k !== 'settings').map(([k,v]) => `
-          <div class="flex items-center justify-between text-xs">
-            <span class="flex items-center gap-2"><span>${icons[k]||'•'}</span><span>${labels[k]||k}</span></span>
-            <span class="font-bold text-violet-400">${v} رکورد</span>
-          </div>
-        `).join('');
-      } else {
-        const statMap = {
-          products: (state.products||[]).length,
-          orders: (state.orders||[]).length,
-          users: (() => { try { return JSON.parse(localStorage.getItem('arya_users_v1')||'[]').length; } catch { return 0; } })(),
-          categories: (state.categories||[]).length,
-          tickets: (state.tickets||[]).length,
-          reviews: (state.reviews||[]).length,
-        };
-        container.innerHTML = Object.entries(statMap).map(([k,v]) => `
-          <div class="flex items-center justify-between text-xs">
-            <span>${k}</span><span class="font-bold text-violet-400">${v}</span>
-          </div>
-        `).join('');
+      let stats = state.adminOverview || null;
+      if (!stats && window.API) {
+        try { stats = await API.admin.overview(); } catch (e) { stats = null; }
       }
-    } catch(e) {
+      if (stats) {
+        const icons = { products:'📦', orders:'🛒', users:'👥', categories:'🗂️', tickets:'💬', reviews:'⭐', admins:'⚙️' };
+        const labels = { products:'محصولات', orders:'سفارشات', users:'کاربران', categories:'دسته‌بندی‌ها', tickets:'تیکت‌ها', reviews:'نظرات', admins:'مدیران' };
+        container.innerHTML = Object.keys(labels).map(k => `
+          <div class="flex items-center justify-between text-xs">
+            <span class="flex items-center gap-2"><span>${icons[k]}</span><span>${labels[k]}</span></span>
+            <span class="font-bold text-violet-400">${Number(stats[k] || 0)} رکورد</span>
+          </div>
+        `).join('');
+        return;
+      }
+      container.innerHTML = '<p class="text-xs text-white/50">آمار سرور در دسترس نیست.</p>';
+    } catch (e) {
       if (container) container.innerHTML = '<p class="text-xs text-white/50">خطا در بارگذاری آمار</p>';
     }
   }, 200);
@@ -3784,7 +3774,7 @@ window.downloadDbJSON = downloadDbJSON;
 
 // ═══════════════════════════════════════════════════════════════
 // مدیریت کاربران مدیر (جایگزین ثبت‌نام عمومی حذف‌شده)
-// این بخش با Db.php (اکشن‌های admin_list/admin_create/admin_update/admin_delete)
+// این بخش با api.php (admin.admins / admin.admins.create / update / delete) کار می‌کند
 // در ارتباط است. فقط مدیرِ از قبل واردشده می‌تواند حساب مدیر جدید بسازد؛
 // هیچ فرم ثبت‌نام عمومی‌ای در سایت وجود ندارد.
 // ═══════════════════════════════════════════════════════════════
@@ -3797,13 +3787,8 @@ async function loadAdminUsersList() {
   state.adminUsersLoading = true;
   render();
   try {
-    const res = await fetch('Db.php?action=admin_list', { credentials: 'same-origin' });
-    const json = await res.json();
-    if (json.ok) {
-      state.adminUsersList = json.data || [];
-    } else {
-      toast(json.msg || 'خطا در دریافت لیست کاربران مدیر', 'error');
-    }
+    const data = await API.admin.admins();
+    state.adminUsersList = (data && data.admins) || [];
   } catch (e) {
     toast('ارتباط با سرور برقرار نشد', 'error');
   }
@@ -3858,6 +3843,13 @@ function renderAdminUsersManagement() {
             <label class="block text-white/70 mb-1">رمز دومرحله‌ای (اختیاری — اگر خالی بماند، غیرفعال است)</label>
             <input name="two_factor_password" type="password" class="input-style w-full" placeholder="خالی = بدون تایید دومرحله‌ای">
           </div>
+          <div>
+            <label class="block text-xs text-white/60 mb-1">نقش</label>
+            <select name="role" class="input-style w-full">
+              <option value="admin">مدیر</option>
+              <option value="support">پشتیبانی</option>
+            </select>
+          </div>
           <div class="md:col-span-2 flex gap-3">
             <button type="submit" class="btn-primary px-6 py-3 rounded-xl font-bold">ایجاد حساب</button>
           </div>
@@ -3904,28 +3896,26 @@ function renderAdminUsersManagement() {
 async function submitNewAdminUser(event) {
   event.preventDefault();
   const f = event.target;
+  // NOTE: f.name is the <form>'s own attribute — read inputs via f.elements.
+  const el = (n) => (f.elements && f.elements[n] ? f.elements[n] : null);
+  const val = (n) => (el(n) && typeof el(n).value === 'string' ? el(n).value.trim() : '');
+
   const payload = {
-    name: f.name.value.trim(),
-    email: f.email.value.trim(),
-    phone: f.phone.value.trim(),
-    password: f.password.value,
-    two_factor_password: f.two_factor_password.value
+    name: val('name'),
+    email: val('email'),
+    phone: val('phone'),
+    password: el('password') ? el('password').value : '',
+    role: val('role') || 'admin',
+    secondaryPassword: el('two_factor_password') ? el('two_factor_password').value : ''
   };
 
   try {
-    const res = await fetch('Db.php?action=admin_create', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      body: JSON.stringify(payload)
-    });
-    const json = await res.json();
-    if (!json.ok) { toast(json.msg || 'ایجاد حساب ناموفق بود', 'error'); return; }
+    await API.admin.createAdmin(payload);
     toast('✅ حساب مدیر جدید ایجاد شد');
     state.adminUserFormOpen = false;
     loadAdminUsersList();
   } catch (e) {
-    toast('ارتباط با سرور برقرار نشد', 'error');
+    toast(e.message || 'ایجاد حساب ناموفق بود', 'error');
   }
 }
 
@@ -3969,27 +3959,21 @@ async function saveEditedAdminUser(id) {
   const passEl = document.getElementById('edit-admin-password');
   const tfaEl = document.getElementById('edit-admin-2fa');
 
-  const payload = { id };
+  const payload = { id: id };
   if (nameEl && nameEl.value.trim()) payload.name = nameEl.value.trim();
   if (phoneEl && phoneEl.value.trim()) payload.phone = phoneEl.value.trim();
   if (passEl && passEl.value) payload.password = passEl.value;
-  if (tfaEl) payload.two_factor_password = tfaEl.value || '';
+  // Empty means "disable the second factor" on the server as well.
+  if (tfaEl) payload.secondaryPassword = tfaEl.value || '';
 
   try {
-    const res = await fetch('Db.php?action=admin_update', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      body: JSON.stringify(payload)
-    });
-    const json = await res.json();
+    await API.admin.updateAdmin(payload);
     state.confirmModal = null;
-    if (!json.ok) { toast(json.msg || 'ویرایش ناموفق بود', 'error'); render(); return; }
     toast('✅ حساب بروزرسانی شد');
     loadAdminUsersList();
   } catch (e) {
     state.confirmModal = null;
-    toast('ارتباط با سرور برقرار نشد', 'error');
+    toast(e.message || 'ویرایش ناموفق بود', 'error');
     render();
   }
 }
@@ -4003,20 +3987,13 @@ function deleteAdminUserConfirm(id, name) {
     confirmClass: 'btn-danger',
     onConfirm: async () => {
       try {
-        const res = await fetch('Db.php?action=admin_delete', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'same-origin',
-          body: JSON.stringify({ id })
-        });
-        const json = await res.json();
+        await API.admin.deleteAdmin(id);
         state.confirmModal = null;
-        if (!json.ok) { toast(json.msg || 'حذف ناموفق بود', 'error'); render(); return; }
         toast('حساب حذف شد');
         loadAdminUsersList();
       } catch (e) {
         state.confirmModal = null;
-        toast('ارتباط با سرور برقرار نشد', 'error');
+        toast(e.message || 'حذف ناموفق بود', 'error');
         render();
       }
     }

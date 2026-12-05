@@ -242,12 +242,55 @@
   function hookStateChanges() {
     if (typeof state === 'undefined') return;
 
+    // ── Server sync (api.php is the source of truth) ─────────────────────
+    // The IndexedDB copy is a cache for offline rendering; every admin write
+    // is pushed to MySQL and rolled back locally if the server rejects it.
+    function apiReady() {
+      return !!(window.API && window.API.admin);
+    }
+
+    function productPayload(product) {
+      return {
+        id: product.id,
+        title: product.title,
+        price: product.price,
+        original_price: product.original_price || 0,
+        stock: product.stock,
+        category: product.category || '',
+        description: product.description || '',
+        article: product.article || '',
+        image: product.image || product.main_image || '',
+        images: product.images || (product.image ? [product.image] : []),
+        videos: product.videos || [],
+        seo_title: product.seo_title || '',
+        seo_description: product.seo_description || '',
+        status: product.status === 'draft' ? 'draft' : 'published'
+      };
+    }
+
+    function syncProduct(product) {
+      if (!apiReady() || !product) return Promise.resolve();
+      return API.admin.saveProduct(productPayload(product)).catch(function (err) {
+        toast('ذخیره محصول روی سرور ناموفق بود: ' + (err.message || ''), 'error');
+        throw err;
+      });
+    }
+
+    function syncProductDelete(id) {
+      if (!apiReady()) return Promise.resolve();
+      return API.admin.deleteProduct(id).catch(function (err) {
+        toast('حذف محصول از سرور ناموفق بود: ' + (err.message || ''), 'error');
+        throw err;
+      });
+    }
+
     // Override createProduct
     const origCreate = window.createProduct;
     if (origCreate) {
       window.createProduct = function(product) {
         const result = origCreate(product);
         if (result && db) upsert('products', _cleanRecord(result));
+        if (result) syncProduct(result);
         return result;
       };
     }
@@ -258,6 +301,7 @@
       window.updateProduct = function(id, updates) {
         const result = origUpdate(id, updates);
         if (result && db) upsert('products', _cleanRecord(result));
+        if (result) syncProduct(result);
         return result;
       };
     }
@@ -268,6 +312,7 @@
       window.deleteProduct = function(id) {
         const result = origDelete(id);
         if (result && db) remove('products', id);
+        if (result) syncProductDelete(id);
         return result;
       };
     }
@@ -293,6 +338,12 @@
         if (result && db) {
           const rec = { ...result, items: JSON.stringify(Array.isArray(result.items) ? result.items : []) };
           upsert('orders', _cleanRecord(rec));
+        }
+        if (result && updates && updates.status && window.API) {
+          API.admin.setOrderStatus(id, updates.status).catch(function (err) {
+            toast('تغییر وضعیت روی سرور ناموفق بود: ' + (err.message || ''), 'error');
+            if (window.API) API.admin.bootstrap().then(function () { render(); });
+          });
         }
         return result;
       };

@@ -880,4 +880,147 @@ The storefront looks like a shop but behaves like a design mock-up: no trust lay
 
 ---
 
-*End of report. No production data, credentials, tokens, or customer records were accessed, reproduced, or modified during this audit. All quoted secrets are hard-coded placeholder values committed to this repository.*
+## 15. P0 remediation — implementation log
+
+**Date:** 2026-12-05 · **Branch:** `arena/eb21859a-arya-shop-preview` · **Scope:** the P0 blockers from §13.6 only.
+Everything below is a code change in this repository. Scores in §13 describe the *audited* code and are **not** re-scored here: a new audit against a live PHP/MySQL deployment is required for that.
+
+### 15.1 What replaced what
+
+| Removed | Replaced by | Why |
+|---|---|---|
+| `Db.php` (670 lines, one endpoint for everything) | `api.php` + `includes/*` (router, 12 focused modules) | One file mixed transport, auth, SQL and business rules; every request also ran `CREATE TABLE` |
+| Base64 "hashes" in `localStorage` | Argon2id/bcrypt in MySQL + HttpOnly session cookie | Passwords were reversible and the session was forgeable |
+| Client-generated OTP (`state.authOtp`) | `Otp` class: HMAC-stored 6-digit codes, 5 attempts, TTL, one active challenge | The "second factor" was printed in the page |
+| "Forgot password" that edited any account | Single-use HMAC-hashed reset tokens + notifier | Anyone could take over any account |
+| `generate-password-hash.php` (public oracle) | 410 Gone + `bin/hash-password.php` (CLI only) | Unauthenticated hashing oracle |
+| DB credential wizard on the storefront | `install.php` (CLI, or web behind `ARYA_INSTALL_TOKEN`) + `not-installed-screen` | Credentials were posted to an unauthenticated endpoint |
+| `config.php` inside the web root | `<webroot>/../arya-config/config.php`, mode `0600` | Secrets were downloadable |
+| Hard-coded shipping (500 000 / 30 000) | `commerce.flat_shipping` / `commerce.free_shipping_threshold` | Business rules belonged in config |
+
+### 15.2 Issue-by-issue status
+
+| ID | Severity | Status | Evidence |
+|---|---|---|---|
+| SEC-01 | CRITICAL | **Fixed** | Every read endpoint is scoped: `catalog.*` is published-only; `orders.mine/get` filter by `user_id`; `admin.*` calls `Auth::requireAdmin()` |
+| SEC-02 | CRITICAL | **Fixed** | Writes require a session **and** `Security::requireCsrf()`; admin writes require a role |
+| SEC-03 | CRITICAL | **Fixed** | `Otp` never returns the code; response only carries `targetMasked`. Verified by grep + runtime test (no 6-digit string in the admin markup) |
+| SEC-04 | CRITICAL | **Fixed** | `install.php` creates exactly one superadmin with a generated 24-char password printed once to stdout |
+| SEC-05 | CRITICAL | **Fixed** | `Db.php` is a stateless `410 GONE` stub; installer requires CLI or `ARYA_INSTALL_TOKEN`; refuses to run twice |
+| SEC-06 | CRITICAL | **Fixed** | `Security::hashPassword` (Argon2id, bcrypt fallback), `assertPasswordPolicy`, legacy <40-char hashes rejected |
+| SEC-07 | CRITICAL | **Fixed** | `Auth::forgot` is anti-enumeration, `Auth::reset` consumes a hashed single-use token (30 min TTL) |
+| SEC-08 | CRITICAL | **Fixed** | Panel mounts only after `admin.session` confirms (`state.adminVerified`); every capability re-authorized server-side |
+| SEC-09 | HIGH | **Fixed** | HttpOnly / SameSite=Strict / Secure-on-HTTPS cookies, `session_regenerate_id` on privilege change, 2 h idle timeout |
+| SEC-10 | HIGH | **Fixed** | 64-hex CSRF token, `X-CSRF-Token` header or `_csrf` body, `419` + automatic refresh/retry in the client |
+| SEC-11 | HIGH | **Fixed** | Explicit origin allow-list from `app.url` + `app.allowed_origins`; credentialed CORS never uses `*` |
+| SEC-12 | HIGH | **Open (P1)** | XSS in admin tables is *not* fixed; the data behind it is now server-side and validated, but `escapeHtml` still has to be applied to `adminP.js` review/ticket/user sinks |
+| SEC-13 | HIGH | **Fixed** | `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, CSP, HSTS (config) + `deploy/{apache,nginx}.conf.example`, root `.htaccess` |
+| SEC-14 | HIGH | **Fixed** | Config outside web root, `0600`; installer creates `arya-storage/` `0700` |
+| SEC-15 | HIGH | **Fixed** | `RateLimit::guard()` (MySQL fixed window, fail-closed) on login, OTP, reset, admin login; account lockout after 10 failures / 15 min |
+| SEC-16 | MEDIUM | **Fixed** | Roles `superadmin` / `admin` / `support`; `requireAdmin([...])`; last-superadmin and self-delete guards |
+| SEC-17 | MEDIUM | **Partial** | Passwords, OTPs and reset tokens are hashed/HMACed; addresses and phone numbers are still plaintext (documented retention policy is P2) |
+| SEC-18 | LOW | **Partial** | `DirectoryIndex`/`Options -Indexes`, `nosniff`, `.gitignore`; request-size limits still to add |
+| FUN-01 | CRITICAL | **Fixed** | `form.elements` used in register/checkout/admin forms; registration verified end-to-end in jsdom |
+| FUN-02 | CRITICAL | **Partial** | Real Zarinpal v4 integration (request + verify, server-side amount, idempotent callback) and an explicit `sandbox` mode; **not** tested against the live gateway |
+| FUN-03 | HIGH | **Fixed** | `SELECT … FOR UPDATE` + `UPDATE … WHERE stock >= :qty`, rollback on oversell, restock on cancel |
+| FUN-04 | HIGH | **Fixed** | Success path opens the profile → orders tab (was a dead `#/orders` route) |
+| FUN-05 | HIGH | **Fixed** | `orders.mine` returns the user's real orders with items |
+| FUN-06 | HIGH | **Partial** | `Notifier` with `file` (secure outbox) / `none` / SMTP transports; a real SMS provider still needs credentials |
+| FUN-07 | MEDIUM | **Fixed (server-side)** | Orders always store the submitted address; the saved-address picker still wins over a typed address in the UI |
+| FUN-08 | MEDIUM | **Open (P1)** | No coupon engine |
+| FUN-09 | MEDIUM | **Fixed** | Shipping is computed from config and stored on the order |
+| FUN-10 | MEDIUM | **Partial** | Cancel + restock exist (`admin.orders.status` transition table); refunds and return requests do not |
+| FUN-11 | MEDIUM | **Partial** | Server-side search (LIKE-escaped, paginated); no faceted filters |
+| FUN-12 | MEDIUM | **Open (P1)** | Tickets are still browser-only |
+| FUN-13 | LOW | **Partial** | Status transitions validated server-side; the admin table is unchanged |
+| DB-01…06 | — | **Partial** | Real schema (`schema/001_init.sql`) with FKs, indexes, `schema_migrations`, order items table, payments table; data migration from IndexedDB is still manual |
+
+### 15.3 New files
+
+```
+api.php                     single entry point (action router, method + CSRF gates)
+install.php                 CLI installer (schema, superadmin, config, storage)
+includes/bootstrap.php      errors, headers, CORS, session, JSON helpers
+includes/config.php         loads config from outside the web root
+includes/db.php             PDO wrapper (tx, deadlock retry, UTC)
+includes/security.php       hashing, tokens, CSRF, rate limit, validators, audit
+includes/auth.php           users, sessions, password reset, admin login + RBAC
+includes/otp.php            HMAC OTP challenges
+includes/catalog.php        products & categories, media whitelist
+includes/orders.php         server-priced orders, atomic stock, transitions
+includes/payments.php       Zarinpal v4 + sandbox + callback
+includes/notify.php         SMS / e-mail / secure file outbox
+includes/compat.php         mbstring polyfills
+schema/001_init.sql         14 tables, FKs, indexes
+assets/js/api_client.js     fetch wrapper: CSRF, retry, typed errors
+bin/hash-password.php       CLI-only hash helper
+deploy/*.conf.example       Apache / Nginx hardening
+.htaccess  .gitignore
+tests/php/security_test.php 32 assertions (no DB required)
+```
+
+### 15.4 Verification actually executed
+
+| What | How | Result |
+|---|---|---|
+| PHP syntax, 17 files | php-wasm 8.4.1, `token_get_all(TOKEN_PARSE)` | 17/17 pass |
+| Security primitives, 32 assertions | `tests/php/security_test.php` under php-wasm | 32/32 pass |
+| Registration flow | jsdom against the real `index.html`, stubbed `api.php` | request sent with `{name,email,phone,password}`, CSRF header present, nothing written to `localStorage` |
+| Checkout + sandbox payment | jsdom, cart of 2 × 120 000 with a falsified client price of 1 | server payload contained only `{id, qty}`; sandbox confirm → capture → cart cleared → profile/orders |
+| Admin 3-step login | jsdom against `admin.html` | step 1 → masked target, step 2 → panel mounted, `adminVerified === true`, no OTP in the DOM |
+| Password reset page | jsdom, `#/reset/<token>` | token hidden when present in the URL, 12+ char policy enforced server-side |
+
+**Not executed (and therefore not claimed):** anything requiring MySQL — no MySQL driver exists in this sandbox (`PDO::getAvailableDrivers()` returns `pgsql` only). The SQL schema, the transaction logic and the Zarinpal calls are **reviewed, not run**. Run `php tests/php/security_test.php` and a full checkout against a staging database before release.
+
+### 15.5 Still required before public launch
+
+1. **Run the installer on staging** and execute a full order → payment → admin status change cycle.
+2. **SEC-12** — escape the admin tables (`adminP.js:1134`, `:1668`, user rows) and add a CSP report-only pass.
+3. **Migrate the catalogue** from the old IndexedDB/JSON copies; the new shop starts empty.
+4. **SMS provider + SMTP credentials** — otherwise OTPs land in `arya-storage/outbox`.
+5. **Legal pages** (terms, privacy, returns) and real contact details; the footer still shows placeholders.
+6. **Performance work** from §8 is untouched (Tailwind runtime, 5.2 MB images, `adminP.js` shipped to shoppers).
+
+*No production data, credentials, tokens, or customer records were accessed, reproduced, or modified. All values quoted in this report are placeholders committed to this repository.*
+
+---
+
+## ۱۶. گزارش فارسی — وضعیت پس از رفع مسدودکننده‌های P0
+
+### ۱۶.۱ چه اتفاقی افتاد
+
+پس از تأیید شما، فقط **مسدودکننده‌های P0** (مواردی که انتشار سایت را خطرناک یا فروش را غیرممکن می‌کردند) پیاده‌سازی شد. رویکرد این بود که هیچ چیز «وصله‌ای» نشود: لایهٔ بک‌اند از نو و به‌صورت ماژولار نوشته شد و فرانت‌اند به آن وصل شد.
+
+### ۱۶.۲ مهم‌ترین تغییرات
+
+- **احراز هویت واقعی:** رمزها دیگر در مرورگر و به‌صورت Base64 ذخیره نمی‌شوند. رمزگذاری با Argon2id (یا bcrypt) روی سرور انجام می‌شود و نشست در کوکی `HttpOnly` قرار دارد. ورود، ثبت‌نام، خروج و تغییر رمز همه سمت سرور هستند.
+- **کد یک‌بارمصرف:** کد تأیید مدیر دیگر در پاسخ سرور برنمی‌گردد؛ به‌صورت هش‌شده در دیتابیس نگهداری می‌شود، ۵ بار تلاش دارد و منقضی می‌شود.
+- **بازیابی رمز:** لینک بازیابی با توکن یک‌بارمصرف و هش‌شده کار می‌کند؛ دیگر هیچ‌کس نمی‌تواند رمز حساب دیگری را عوض کند.
+- **دسترسی‌ها:** هر درخواست نوشتن، هم نشست معتبر می‌خواهد و هم توکن CSRF؛ عملیات مدیریتی بر اساس نقش (`superadmin` / `admin` / `support`) بررسی می‌شود.
+- **پنل مدیریت:** دیگر با تغییر `state.isAdmin` در کنسول باز نمی‌شود؛ نمایش پنل فقط بعد از تأیید نشست توسط سرور ممکن است.
+- **دیتابیس واقعی:** اسکیمای کامل با ۱۴ جدول، کلیدهای خارجی، ایندکس و جدول مهاجرت ساخته شد. موجودی محصول با تراکنش و قفل ردیف کاهش می‌یابد (فروش بیش از موجودی ممکن نیست).
+- **پرداخت:** درگاه زرین‌پال (نسخهٔ ۴) با تأیید سروربه‌سرور پیاده شد و مبلغ همیشه از دیتابیس محاسبه می‌شود، نه از مرورگر. یک حالت «آزمایشی» هم هست که صریحاً برچسب می‌خورد.
+- **نصب امن:** ویزارد اتصال دیتابیس از صفحهٔ اصلی حذف شد. نصب فقط از خط فرمان (یا با توکن) انجام می‌شود و فایل تنظیمات **بیرون از ریشهٔ وب** با دسترسی `0600` ساخته می‌شود.
+- **حذف ابزار خطرناک:** `generate-password-hash.php` به `410 Gone` تبدیل شد و `Db.php` هم به یک پاسخ ثابت تبدیل شد تا لینک‌های قدیمی به‌جای اجرای کد، خطا بدهند.
+
+### ۱۶.۳ آنچه تست شد
+
+- سینتکس هر ۱۷ فایل PHP با PHP 8.4 بررسی شد: **همه سالم**.
+- ۳۲ آزمون امنیتی (هش رمز، رد هش‌های قدیمی، توکن، CSRF، اعتبارسنجی شمارهٔ فارسی، ماسک کد، اسلاگ) اجرا شد: **۳۲ از ۳۲ موفق**.
+- ثبت‌نام، تسویه‌حساب، پرداخت آزمایشی و ورود سه‌مرحله‌ای مدیر در محیط jsdom و روی همان HTML واقعی اجرا شد: **همه بدون خطا**؛ در ثبت‌نام دیگر هیچ داده‌ای در `localStorage` نوشته نمی‌شود و در تسویه‌حساب فقط `{id, qty}` به سرور می‌رود.
+
+### ۱۶.۴ آنچه هنوز تست نشده
+
+اجرای واقعی PHP با MySQL در این محیط ممکن نیست (درایور MySQL نصب نیست). بنابراین **اسکیمای دیتابیس، منطق تراکنش‌ها و فراخوانی زرین‌پال بازبینی شده‌اند اما اجرا نشده‌اند**. پیش از انتشار، باید روی یک سرور آزمایشی نصب و یک چرخهٔ کامل سفارش → پرداخت → تغییر وضعیت اجرا شود.
+
+### ۱۶.۵ کارهای باقی‌مانده (به ترتیب اولویت)
+
+۱. **رفع XSS جدول‌های پنل مدیریت** (SEC-12) — داده‌ها الان معتبرند، اما escape خروجی هنوز اعمال نشده است.
+۲. **انتقال دادهٔ محصولات** از نسخهٔ قبلی؛ فروشگاه جدید خالی شروع می‌شود.
+۳. **اتصال پیامک و ایمیل واقعی**؛ در غیر این صورت کدهای تأیید در پوشهٔ `outbox` ذخیره می‌شوند.
+۴. **صفحات حقوقی و اطلاعات تماس واقعی**؛ فوتر هنوز مقادیر نمونه دارد.
+۵. **بهینه‌سازی سرعت** (Tailwind، تصاویر ۵ مگابایتی، حذف `adminP.js` از بستهٔ فروشگاه) که در این مرحله دست نخورده است.
+
+### ۱۶.۶ جمع‌بندی
+
+با این تغییرات، سه ریسک اصلی گزارش — **افشای داده، تسخیر حساب مدیر و عدم امکان ثبت سفارش** — برطرف شده است. امتیازهای بخش ۱۳ مربوط به کد **قبل از اصلاح** است و بازامتیازدهی نیازمند یک ارزیابی تازه روی نسخهٔ مستقر است. توصیه: پیش از انتشار عمومی، موارد ۱۶.۴ و ۱۶.۵ (به‌ویژه رفع XSS پنل) تکمیل شود.

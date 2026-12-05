@@ -1,0 +1,39 @@
+# Apache hardening for Arya Shop (place inside the <VirtualHost>).
+#
+# 1) Force HTTPS
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{HTTPS} !=on
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+</IfModule>
+
+# 2) Security headers (PHP also sets them for the API)
+<IfModule mod_headers.c>
+  Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "DENY"
+  Header always set Referrer-Policy "no-referrer"
+  Header always unset X-Powered-By
+</IfModule>
+
+# 3) Never serve secrets, logs, SQL or schema files
+<FilesMatch "\.(sql|log|md|json|lock)$">
+  Require all denied
+</FilesMatch>
+<IfModule mod_alias.c>
+  RedirectMatch 404 ^/(arya-config|arya-storage|schema|tests|bin)/
+</IfModule>
+
+# 4) Remove the installer once the site is live
+<Files "install.php">
+  Require all denied
+</Files>
+
+# 5) Long-lived caching for static assets, no-store for the API
+<IfModule mod_expires.c>
+  ExpiresActive On
+  ExpiresByType image/webp "access plus 1 year"
+  ExpiresByType image/png  "access plus 1 year"
+  ExpiresByType text/css   "access plus 1 year"
+  ExpiresByType application/javascript "access plus 1 year"
+</IfModule>

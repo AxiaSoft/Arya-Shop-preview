@@ -67,6 +67,13 @@ function applyHashToState() {
     }
 
     const page = parts[0];
+
+    // Password-reset links look like #/reset/<token>
+    if (page === 'reset') {
+      state.authTab = 'reset';
+      state.resetToken = parts[1] || '';
+    }
+
     if (page && page !== state.page) {
       state.prevPage = state.page;
       state.page = page;

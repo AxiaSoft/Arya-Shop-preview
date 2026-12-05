@@ -1,0 +1,29 @@
+# Nginx hardening for Arya Shop (server block excerpt).
+server {
+    listen 443 ssl http2;
+    server_name shop.example.com;
+    root /var/www/arya/public;   # web root = repository root
+    index index.html;
+
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "no-referrer" always;
+
+    # Never expose secrets, schema or logs
+    location ~* ^/(arya-config|arya-storage|schema|tests|bin)/ { return 404; }
+    location ~* \.(sql|log|lock|md)$ { return 404; }
+    location = /install.php { return 404; }   # after installation
+
+    location ~ \.php$ {
+        include fastcgi_params;
+        fastcgi_pass unix:/run/php/php8.2-fpm.sock;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        fastcgi_hide_header X-Powered-By;
+    }
+
+    location ~* \.(png|jpg|jpeg|webp|avif|svg|css|js|woff2)$ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+    }
+}
