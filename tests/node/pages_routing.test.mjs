@@ -119,6 +119,16 @@ test('ورود مستقیم با #/article/<id> مقاله را نگه می‌د
   assert.equal(w.computeCanonicalUrl(), '#/article/7');
 });
 
+test('رفرش روی #/shop صفحه را نگه می‌دارد (بعد از ۴۰۴ هم)', () => {
+  for (const page of ['shop', 'cart', 'blog', 'about']) {
+    const { w } = boot({
+      ...PAGES_DEPLOY,
+      url: 'https://axiasoft.github.io/Arya-Shop-preview/#/' + page
+    });
+    assert.equal(w.state.page, page, 'هش #/' + page + ' باید بعد از بارگذاری بماند');
+  }
+});
+
 test('لینک‌های قدیمی #/… همچنان کار می‌کنند', () => {
   const map = { '#/shop': 'shop', '#/cart': 'cart', '#/checkout': 'checkout', '#/login': 'login', '#/profile': 'profile' };
   for (const [hash, page] of Object.entries(map)) {
