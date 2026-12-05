@@ -830,18 +830,18 @@ function renderCategoryModal() {
         <div class="space-y-5">
 
           <div>
-            <label class="block text-sm text-white/70 mb-2">نام دسته *</label>
+            <label for="adm-f1" class="block text-sm text-white/70 mb-2">نام دسته *</label>
             <input 
               type="text"
               class="w-full input-style"
               value="${escapeHtml(m.title)}"
               oninput="state.categoryModal.title=this.value"
               placeholder="نام دسته را وارد کنید"
-            >
+             id="adm-f1">
           </div>
 
           <div>
-            <label class="block text-sm text-white/70 mb-2">محصولات بدون دسته</label>
+            <div class="block text-sm text-white/70 mb-2">محصولات بدون دسته</div>
             <div class="flex gap-3 overflow-x-auto pb-2">
               ${
                 uncategorized.length === 0
@@ -1382,36 +1382,62 @@ function setTicketMessages(t, msgs) {
   t.messages = Array.isArray(msgs) ? msgs : [];
 }
 
-function addTicketMessage(ticket, payload) {
-  if (!ticket) return Promise.resolve(false);
+async function addTicketMessage(ticket, payload) {
+  if (!ticket) return false;
   const text = String(payload.text || '').trim();
-  if (!text) return Promise.resolve(false);
+  if (!text) return false;
+  if (!window.API) { toast('ارتباط با سرور برقرار نیست', 'error'); return false; }
 
-  const msgs = getTicketMessages(ticket);
-  msgs.push({
-    from: payload.from || 'admin',
-    text,
-    at: new Date().toISOString()
-  });
-  setTicketMessages(ticket, msgs);
-
-  if (window.AppState) AppState.set({ tickets: state.tickets });
-
-  render();
-  return Promise.resolve(true);
+  try {
+    const data = await API.admin.replyTicket(ticket.id, text);
+    const updated = data && data.ticket;
+    if (updated) {
+      const idx = (state.tickets || []).findIndex(t => String(t.id) === String(ticket.id));
+      if (idx >= 0) state.tickets[idx] = updated;
+      else state.tickets = [updated, ...(state.tickets || [])];
+    }
+    toast('✅ پاسخ ارسال شد');
+    render();
+    return true;
+  } catch (err) {
+    toast(err.message || 'ارسال پاسخ ناموفق بود', 'error');
+    render();
+    return false;
+  }
 }
 
-function updateTicketStatus(ticket, status) {
+async function updateTicketStatus(ticket, status) {
   if (!ticket) return;
-  ticket.status = status;
-  if (window.AppState) AppState.set({ tickets: state.tickets });
+  if (!window.API) { toast('ارتباط با سرور برقرار نیست', 'error'); return; }
+
+  try {
+    const data = await API.admin.setTicketStatus(ticket.id, status);
+    const updated = data && data.ticket;
+    const idx = (state.tickets || []).findIndex(t => String(t.id) === String(ticket.id));
+    if (idx >= 0 && updated) state.tickets[idx] = updated;
+    else if (idx >= 0) state.tickets[idx].status = status;
+    toast(status === 'closed' ? 'تیکت بسته شد' : 'وضعیت تیکت به‌روزرسانی شد');
+  } catch (err) {
+    toast(err.message || 'تغییر وضعیت ناموفق بود', 'error');
+  }
   render();
 }
 
 function closeTicket(ticket) {
-  if (!ticket) return;
-  ticket.status = 'closed';
-  if (window.AppState) AppState.set({ tickets: state.tickets });
+  return updateTicketStatus(ticket, 'closed');
+}
+
+async function loadAdminTickets() {
+  if (!window.API) return;
+  state.adminTicketsLoading = true;
+  render();
+  try {
+    const data = await API.admin.tickets({});
+    state.tickets = (data && data.tickets) || [];
+  } catch (err) {
+    toast(err.message || 'دریافت تیکت‌ها ناموفق بود', 'error');
+  }
+  state.adminTicketsLoading = false;
   render();
 }
 
@@ -1452,12 +1478,12 @@ function renderAdminSupportQuickReplies() {
       <form class="grid gap-3 mb-5" onsubmit="event.preventDefault(); addQuickReply(this.label.value, this.text.value); this.reset();">
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
           <div class="lg:col-span-1">
-            <label class="block text-xs text-white/60 mb-1">عنوان پاسخ *</label>
-            <input name="label" class="input-style w-full" placeholder="مثال: تشکر از تماس" required>
+            <label for="adm-label" class="block text-xs text-white/60 mb-1">عنوان پاسخ *</label>
+            <input name="label" class="input-style w-full" placeholder="مثال: تشکر از تماس" required id="adm-label">
           </div>
           <div class="lg:col-span-2">
-            <label class="block text-xs text-white/60 mb-1">متن پاسخ *</label>
-            <textarea name="text" class="input-style w-full resize-none" rows="2" placeholder="متن کامل پاسخ آماده..." required></textarea>
+            <label for="adm-text" class="block text-xs text-white/60 mb-1">متن پاسخ *</label>
+            <textarea name="text" class="input-style w-full resize-none" rows="2" placeholder="متن کامل پاسخ آماده..." required id="adm-text"></textarea>
           </div>
         </div>
         <div class="flex justify-end">
@@ -1489,6 +1515,11 @@ function renderAdminSupportQuickReplies() {
 }
 
 function renderAdminSupportSafe() {
+  if (!state._adminTicketsLoaded) {
+    state._adminTicketsLoaded = true;
+    loadAdminTickets();
+  }
+
   const allTickets = Array.isArray(state.tickets) ? state.tickets : [];
 
   let filtered = allTickets;
@@ -1995,11 +2026,11 @@ function openTableModal() {
       <div class="space-y-4">
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs text-white/70 mb-1">تعداد سطرها</label>
+            <label for="table-rows" class="block text-xs text-white/70 mb-1">تعداد سطرها</label>
             <input id="table-rows" type="number" min="1" max="10" value="3" class="input-style w-full">
           </div>
           <div>
-            <label class="block text-xs text-white/70 mb-1">تعداد ستون‌ها</label>
+            <label for="table-cols" class="block text-xs text-white/70 mb-1">تعداد ستون‌ها</label>
             <input id="table-cols" type="number" min="1" max="8" value="3" class="input-style w-full">
           </div>
         </div>
@@ -2011,7 +2042,7 @@ function openTableModal() {
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs text-white/70 mb-1">عرض جدول</label>
+            <label for="table-width" class="block text-xs text-white/70 mb-1">عرض جدول</label>
             <select id="table-width" class="input-style w-full">
               <option value="100%">۱۰۰٪</option>
               <option value="90%">۹۰٪</option>
@@ -2023,7 +2054,7 @@ function openTableModal() {
             </select>
           </div>
           <div>
-            <label class="block text-xs text-white/70 mb-1">حاشیه</label>
+            <label for="table-border" class="block text-xs text-white/70 mb-1">حاشیه</label>
             <select id="table-border" class="input-style w-full">
               <option value="1">دارد</option>
               <option value="0">ندارد</option>
@@ -2133,11 +2164,11 @@ function openLinkModal() {
           <p class="text-sm text-white bg-white/5 p-2 rounded-lg">${escapeHtml(selectedText)}</p>
         </div>
         <div>
-          <label class="block text-xs text-white/70 mb-1">آدرس لینک *</label>
+          <label for="link-url" class="block text-xs text-white/70 mb-1">آدرس لینک *</label>
           <input id="link-url" class="input-style w-full" placeholder="https://example.com" dir="ltr" value="https://">
         </div>
         <div>
-          <label class="block text-xs text-white/70 mb-1">عنوان لینک (اختیاری)</label>
+          <label for="link-title" class="block text-xs text-white/70 mb-1">عنوان لینک (اختیاری)</label>
           <input id="link-title" class="input-style w-full" placeholder="عنوان برای سئو">
         </div>
         <div class="flex gap-3">
@@ -2609,8 +2640,8 @@ function renderAdminProductsEditor() {
         </div>
 
         <div class="flex items-center gap-3">
-          <label class="text-sm text-white/70">فیلتر دسته:</label>
-          <select onchange="setProductFilterCategory(this.value)" class="input-style">${categoriesOptions}</select>
+          <label for="adm-f4" class="text-sm text-white/70">فیلتر دسته:</label>
+          <select onchange="setProductFilterCategory(this.value)" class="input-style" id="adm-f4">${categoriesOptions}</select>
 
           <button onclick="
             state.editProduct = {}; 
@@ -2727,41 +2758,41 @@ function renderProductModal() {
         <form onsubmit="event.preventDefault(); submitProductForm(this);">
           <div class="space-y-5">
             <div>
-              <label class="block text-sm text-white/70 mb-2">عنوان محصول *</label>
-              <input type="text" name="title" required value="${escapeHtml(d.title)}" class="w-full input-style" placeholder="عنوان محصول را وارد کنید" oninput="state.productDraft.title = this.value">
+              <label for="adm-title" class="block text-sm text-white/70 mb-2">عنوان محصول *</label>
+              <input type="text" name="title" required value="${escapeHtml(d.title)}" class="w-full input-style" placeholder="عنوان محصول را وارد کنید" oninput="state.productDraft.title = this.value" id="adm-title">
             </div>
 
             <div class="grid grid-cols-2 gap-4">
               <div>
-                <label class="block text-sm text-white/70 mb-2">قیمت *</label>
+                <label for="adm-price" class="block text-sm text-white/70 mb-2">قیمت *</label>
                 <input type="number" name="price" required value="${price}" class="w-full input-style" dir="ltr" placeholder="قیمت را وارد کنید"
                   onfocus="if(this.value == 0) this.value=''"
                   onblur="if(this.value === '') { this.value = ''; state.productDraft.price = ''; }"
-                  oninput="state.productDraft.price = Number(this.value)">
+                  oninput="state.productDraft.price = Number(this.value)" id="adm-price">
               </div>
 
               <div>
-                <label class="block text-sm text-white/70 mb-2">قیمت اصلی</label>
+                <label for="adm-original-price" class="block text-sm text-white/70 mb-2">قیمت اصلی</label>
                 <input type="number" name="original_price" value="${original}" class="w-full input-style" dir="ltr" placeholder="قیمت اصلی را وارد کنید"
                   onfocus="if(this.value == 0) this.value=''"
                   onblur="if(this.value === '') { this.value = ''; state.productDraft.original_price = ''; }"
-                  oninput="state.productDraft.original_price = Number(this.value)">
+                  oninput="state.productDraft.original_price = Number(this.value)" id="adm-original-price">
                 ${ hasDiscount ? `<p class="text-xs text-emerald-400 mt-1">${discountPercent}% تخفیف</p>` : `<p class="text-xs text-white/60 mt-1">در صورت وارد کردن قیمت اصلی بالاتر، تخفیف محاسبه می‌شود.</p>` }
               </div>
             </div>
 
             <div class="grid grid-cols-2 gap-4">
               <div>
-                <label class="block text-sm text-white/70 mb-2">موجودی *</label>
+                <label for="adm-stock" class="block text-sm text-white/70 mb-2">موجودی *</label>
                 <input type="number" name="stock" required value="${d.stock}" class="w-full input-style" dir="ltr" placeholder="موجودی را وارد کنید"
                   onfocus="if(this.value == 0) this.value=''"
                   onblur="if(this.value === '') { this.value = ''; state.productDraft.stock = ''; }"
-                  oninput="state.productDraft.stock = Number(this.value)">
+                  oninput="state.productDraft.stock = Number(this.value)" id="adm-stock">
               </div>
 
               <div>
-                <label class="block text-sm text-white/70 mb-2">دسته‌بندی</label>
-                <select name="category" class="w-full input-style" onchange="state.productDraft.category = this.value">
+                <label for="adm-category" class="block text-sm text-white/70 mb-2">دسته‌بندی</label>
+                <select name="category" class="w-full input-style" onchange="state.productDraft.category = this.value" id="adm-category">
                   <option value="">بدون دسته</option>
                   ${state.categories.map(cat => `<option value="${cat.id}" ${d.category === cat.id ? 'selected' : ''}>${escapeHtml(cat.title)}</option>`).join('')}
                 </select>
@@ -2769,7 +2800,7 @@ function renderProductModal() {
             </div>
 
             <div>
-              <label class="block text-sm text-white/70 mb-2">تصویر اصلی</label>
+              <label for="main-image-input" class="block text-sm text-white/70 mb-2">تصویر اصلی</label>
               <div class="glass rounded-2xl p-4 flex flex-col items-center justify-center gap-3 cursor-pointer border border-dashed border-white/20 hover:border-violet-400 transition" onclick="document.getElementById('main-image-input').click()">
                 ${ d.mainImage ? `
                   <div class="w-full max-h-56 rounded-xl overflow-hidden mb-3"><img src="${d.mainImage}" class="w-full h-full object-cover"></div>
@@ -2782,7 +2813,7 @@ function renderProductModal() {
             </div>
 
             <div>
-              <label class="block text-sm text-white/70 mb-2">گالری تصاویر</label>
+              <div class="block text-sm text-white/70 mb-2">گالری تصاویر</div>
               <div class="flex gap-3 overflow-x-auto pb-2">
                 ${ d.gallery.length === 0 ? `<p class="text-white/60 text-sm">هنوز تصویری اضافه نشده.</p>` : d.gallery.map((img, i) => `
                   <div class="glass rounded-xl p-2 flex-shrink-0 w-32">
@@ -2801,13 +2832,13 @@ function renderProductModal() {
             </div>
 
             <div>
-              <label class="block text-sm text-white/70 mb-2">مقاله محصول</label>
+              <div class="block text-sm text-white/70 mb-2">مقاله محصول</div>
               <button type="button" onclick="openArticleEditor()" class="btn-primary w-full py-3 rounded-xl font-semibold flex items-center justify-center gap-2"><span>✏️</span><span>افزودن / ویرایش مقاله</span></button>
               ${ d.article ? `<p class="text-xs text-emerald-400 mt-2 truncate">مقاله ثبت شده ✔</p>` : `<p class="text-xs text-white/60 mt-2">مقاله‌ای ثبت نشده.</p>` }
             </div>
 
             <div>
-              <label class="block text-sm text-white/70 mb-2">ویدیوهای محصول</label>
+              <div class="block text-sm text-white/70 mb-2">ویدیوهای محصول</div>
               <div class="flex flex-col gap-3">
                 ${ d.videos.length === 0 ? `<p class="text-white/60 text-sm">ویدیویی اضافه نشده.</p>` : d.videos.map((vid, i) => `
                   <div class="glass rounded-xl p-3 flex items-center justify-between gap-3">
@@ -3441,22 +3472,22 @@ function renderArticleEditor() {
               <h4 class="text-xs font-semibold text-white/70 mb-3">اطلاعات اصلی</h4>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
-                  <label class="block text-xs text-white/70 mb-1">عنوان سئو (Title)</label>
-                  <input type="text" class="input-style w-full text-sm" value="${escapeHtml(seo.title || '')}" placeholder="حداکثر ۶۰ کاراکتر" maxlength="60" oninput="updateSeoField('title', this.value)">
+                  <label for="adm-f10" class="block text-xs text-white/70 mb-1">عنوان سئو (Title)</label>
+                  <input type="text" class="input-style w-full text-sm" value="${escapeHtml(seo.title || '')}" placeholder="حداکثر ۶۰ کاراکتر" maxlength="60" oninput="updateSeoField('title', this.value)" id="adm-f10">
                   <p class="text-[10px] text-white/60 mt-1">${(seo.title || '').length}/60 کاراکتر</p>
                 </div>
                 <div>
-                  <label class="block text-xs text-white/70 mb-1">توضیحات متا (Meta Description)</label>
-                  <textarea class="input-style w-full text-sm" rows="2" placeholder="حداکثر ۱۶۰ کاراکتر" maxlength="160" oninput="updateSeoField('description', this.value)">${escapeHtml(seo.description || '')}</textarea>
+                  <label for="adm-f11" class="block text-xs text-white/70 mb-1">توضیحات متا (Meta Description)</label>
+                  <textarea class="input-style w-full text-sm" rows="2" placeholder="حداکثر ۱۶۰ کاراکتر" maxlength="160" oninput="updateSeoField('description', this.value)" id="adm-f11">${escapeHtml(seo.description || '')}</textarea>
                   <p class="text-[10px] text-white/60 mt-1">${(seo.description || '').length}/160 کاراکتر</p>
                 </div>
                 <div>
-                  <label class="block text-xs text-white/70 mb-1">کلمات کلیدی (Keywords)</label>
-                  <input type="text" class="input-style w-full text-sm" value="${escapeHtml(seo.keywords || '')}" placeholder="مثال: گوشی, موبایل, شیائومی" oninput="updateSeoField('keywords', this.value)">
+                  <label for="adm-f12" class="block text-xs text-white/70 mb-1">کلمات کلیدی (Keywords)</label>
+                  <input type="text" class="input-style w-full text-sm" value="${escapeHtml(seo.keywords || '')}" placeholder="مثال: گوشی, موبایل, شیائومی" oninput="updateSeoField('keywords', this.value)" id="adm-f12">
                 </div>
                 <div>
-                  <label class="block text-xs text-white/70 mb-1">آدرس یکتا (URL Slug)</label>
-                  <input type="text" class="input-style w-full text-sm" value="${escapeHtml(seo.slug || '')}" placeholder="example-product" dir="ltr" oninput="updateSeoField('slug', this.value)">
+                  <label for="adm-f13" class="block text-xs text-white/70 mb-1">آدرس یکتا (URL Slug)</label>
+                  <input type="text" class="input-style w-full text-sm" value="${escapeHtml(seo.slug || '')}" placeholder="example-product" dir="ltr" oninput="updateSeoField('slug', this.value)" id="adm-f13">
                 </div>
               </div>
             </div>
@@ -3466,12 +3497,12 @@ function renderArticleEditor() {
               <h4 class="text-xs font-semibold text-white/70 mb-3">تنظیمات پیشرفته</h4>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
-                  <label class="block text-xs text-white/70 mb-1">آدرس کنونیکال (Canonical)</label>
-                  <input type="url" class="input-style w-full text-sm" value="${escapeHtml(seo.canonical || '')}" placeholder="https://example.com/product" dir="ltr" oninput="updateSeoField('canonical', this.value)">
+                  <label for="adm-f14" class="block text-xs text-white/70 mb-1">آدرس کنونیکال (Canonical)</label>
+                  <input type="url" class="input-style w-full text-sm" value="${escapeHtml(seo.canonical || '')}" placeholder="https://example.com/product" dir="ltr" oninput="updateSeoField('canonical', this.value)" id="adm-f14">
                 </div>
                 <div>
-                  <label class="block text-xs text-white/70 mb-1">دستورالعمل روبات‌ها (Robots)</label>
-                  <select class="input-style w-full text-sm" onchange="updateSeoField('robots', this.value)">
+                  <label for="adm-f15" class="block text-xs text-white/70 mb-1">دستورالعمل روبات‌ها (Robots)</label>
+                  <select class="input-style w-full text-sm" onchange="updateSeoField('robots', this.value)" id="adm-f15">
                     <option value="index,follow" ${seo.robots === 'index,follow' ? 'selected' : ''}>index, follow (پیش‌فرض)</option>
                     <option value="noindex,follow" ${seo.robots === 'noindex,follow' ? 'selected' : ''}>noindex, follow</option>
                     <option value="index,nofollow" ${seo.robots === 'index,nofollow' ? 'selected' : ''}>index, nofollow</option>
@@ -3489,16 +3520,16 @@ function renderArticleEditor() {
                 <h5 class="text-xs text-white/60 mb-2">Open Graph (فیسبوک، لینکدین)</h5>
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
                   <div>
-                    <label class="block text-xs text-white/70 mb-1">عنوان OG</label>
-                    <input type="text" class="input-style w-full text-sm" value="${escapeHtml(seo.og_title || '')}" placeholder="عنوان اختصاصی" oninput="updateSeoField('og_title', this.value)">
+                    <label for="adm-f16" class="block text-xs text-white/70 mb-1">عنوان OG</label>
+                    <input type="text" class="input-style w-full text-sm" value="${escapeHtml(seo.og_title || '')}" placeholder="عنوان اختصاصی" oninput="updateSeoField('og_title', this.value)" id="adm-f16">
                   </div>
                   <div>
-                    <label class="block text-xs text-white/70 mb-1">توضیحات OG</label>
-                    <input type="text" class="input-style w-full text-sm" value="${escapeHtml(seo.og_description || '')}" placeholder="توضیحات اختصاصی" oninput="updateSeoField('og_description', this.value)">
+                    <label for="adm-f17" class="block text-xs text-white/70 mb-1">توضیحات OG</label>
+                    <input type="text" class="input-style w-full text-sm" value="${escapeHtml(seo.og_description || '')}" placeholder="توضیحات اختصاصی" oninput="updateSeoField('og_description', this.value)" id="adm-f17">
                   </div>
                   <div>
-                    <label class="block text-xs text-white/70 mb-1">اسلاگ OG</label>
-                    <input type="text" class="input-style w-full text-sm" value="${escapeHtml(seo.og_slug || '')}" placeholder="آدرس اختصاصی" dir="ltr" oninput="updateSeoField('og_slug', this.value)">
+                    <label for="adm-f18" class="block text-xs text-white/70 mb-1">اسلاگ OG</label>
+                    <input type="text" class="input-style w-full text-sm" value="${escapeHtml(seo.og_slug || '')}" placeholder="آدرس اختصاصی" dir="ltr" oninput="updateSeoField('og_slug', this.value)" id="adm-f18">
                   </div>
                 </div>
               </div>
@@ -3507,12 +3538,12 @@ function renderArticleEditor() {
                 <h5 class="text-xs text-white/60 mb-2">Twitter Card</h5>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div>
-                    <label class="block text-xs text-white/70 mb-1">عنوان توییتر</label>
-                    <input type="text" class="input-style w-full text-sm" value="${escapeHtml(seo.twitter_title || '')}" placeholder="عنوان اختصاصی" oninput="updateSeoField('twitter_title', this.value)">
+                    <label for="adm-f19" class="block text-xs text-white/70 mb-1">عنوان توییتر</label>
+                    <input type="text" class="input-style w-full text-sm" value="${escapeHtml(seo.twitter_title || '')}" placeholder="عنوان اختصاصی" oninput="updateSeoField('twitter_title', this.value)" id="adm-f19">
                   </div>
                   <div>
-                    <label class="block text-xs text-white/70 mb-1">توضیحات توییتر</label>
-                    <input type="text" class="input-style w-full text-sm" value="${escapeHtml(seo.twitter_description || '')}" placeholder="توضیحات اختصاصی" oninput="updateSeoField('twitter_description', this.value)">
+                    <label for="adm-f20" class="block text-xs text-white/70 mb-1">توضیحات توییتر</label>
+                    <input type="text" class="input-style w-full text-sm" value="${escapeHtml(seo.twitter_description || '')}" placeholder="توضیحات اختصاصی" oninput="updateSeoField('twitter_description', this.value)" id="adm-f20">
                   </div>
                 </div>
               </div>
@@ -3523,13 +3554,13 @@ function renderArticleEditor() {
               <h4 class="text-xs font-semibold text-white/70 mb-3">ریدایرکت و اسکیما</h4>
               <div class="grid grid-cols-1 gap-3">
                 <div>
-                  <label class="block text-xs text-white/70 mb-1">ریدایرکت ۳۰۱ (آدرس قدیمی)</label>
-                  <input type="url" class="input-style w-full text-sm" value="${escapeHtml(seo.redirect_old_url || '')}" placeholder="/old-product" dir="ltr" oninput="updateSeoField('redirect_old_url', this.value)">
+                  <label for="adm-f21" class="block text-xs text-white/70 mb-1">ریدایرکت ۳۰۱ (آدرس قدیمی)</label>
+                  <input type="url" class="input-style w-full text-sm" value="${escapeHtml(seo.redirect_old_url || '')}" placeholder="/old-product" dir="ltr" oninput="updateSeoField('redirect_old_url', this.value)" id="adm-f21">
                   <p class="text-[10px] text-white/60 mt-1">آدرس قدیمی به این آدرس جدید هدایت می‌شود</p>
                 </div>
                 <div>
-                  <label class="block text-xs text-white/70 mb-1">اسکیمای JSON-LD (تولید خودکار)</label>
-                  <textarea class="input-style w-full text-sm" rows="3" readonly placeholder="اسکیما به صورت خودکار تولید می‌شود">${escapeHtml(seo.schema_json || '')}</textarea>
+                  <label for="adm-f22" class="block text-xs text-white/70 mb-1">اسکیمای JSON-LD (تولید خودکار)</label>
+                  <textarea class="input-style w-full text-sm" rows="3" readonly placeholder="اسکیما به صورت خودکار تولید می‌شود" id="adm-f22">${escapeHtml(seo.schema_json || '')}</textarea>
                   <button class="btn-ghost text-xs px-3 py-1 rounded-lg mt-1" onclick="generateSchemaJson()">تولید مجدد اسکیما</button>
                 </div>
               </div>
@@ -3824,28 +3855,28 @@ function renderAdminUsersManagement() {
       <div class="glass rounded-2xl p-5 mb-6">
         <form onsubmit="submitNewAdminUser(event)" class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
           <div>
-            <label class="block text-white/70 mb-1">نام</label>
-            <input name="name" class="input-style w-full" required>
+            <label for="adm-name" class="block text-white/70 mb-1">نام</label>
+            <input name="name" class="input-style w-full" required id="adm-name">
           </div>
           <div>
-            <label class="block text-white/70 mb-1">ایمیل</label>
-            <input name="email" type="email" class="input-style w-full" dir="ltr" required>
+            <label for="adm-email" class="block text-white/70 mb-1">ایمیل</label>
+            <input name="email" type="email" class="input-style w-full" dir="ltr" required id="adm-email">
           </div>
           <div>
-            <label class="block text-white/70 mb-1">شماره موبایل</label>
-            <input name="phone" class="input-style w-full" dir="ltr" placeholder="09123456789">
+            <label for="adm-phone" class="block text-white/70 mb-1">شماره موبایل</label>
+            <input name="phone" class="input-style w-full" dir="ltr" placeholder="09123456789" id="adm-phone">
           </div>
           <div>
-            <label class="block text-white/70 mb-1">رمز عبور (حداقل ۸ کاراکتر)</label>
-            <input name="password" type="password" class="input-style w-full" required minlength="8">
+            <label for="adm-password" class="block text-white/70 mb-1">رمز عبور (حداقل ۸ کاراکتر)</label>
+            <input name="password" type="password" class="input-style w-full" required minlength="8" id="adm-password">
           </div>
           <div class="md:col-span-2">
-            <label class="block text-white/70 mb-1">رمز دومرحله‌ای (اختیاری — اگر خالی بماند، غیرفعال است)</label>
-            <input name="two_factor_password" type="password" class="input-style w-full" placeholder="خالی = بدون تایید دومرحله‌ای">
+            <label for="adm-two-factor-password" class="block text-white/70 mb-1">رمز دومرحله‌ای (اختیاری — اگر خالی بماند، غیرفعال است)</label>
+            <input name="two_factor_password" type="password" class="input-style w-full" placeholder="خالی = بدون تایید دومرحله‌ای" id="adm-two-factor-password">
           </div>
           <div>
-            <label class="block text-xs text-white/60 mb-1">نقش</label>
-            <select name="role" class="input-style w-full">
+            <label for="adm-role" class="block text-xs text-white/60 mb-1">نقش</label>
+            <select name="role" class="input-style w-full" id="adm-role">
               <option value="admin">مدیر</option>
               <option value="support">پشتیبانی</option>
             </select>
@@ -3929,19 +3960,19 @@ function openEditAdminUserModal(id) {
     message: `
       <div class="space-y-3 text-right text-sm">
         <div>
-          <label class="block text-white/60 mb-1 text-xs">نام</label>
+          <label for="edit-admin-name" class="block text-white/60 mb-1 text-xs">نام</label>
           <input id="edit-admin-name" class="input-style w-full" value="${escapeHtml(u.name || '')}">
         </div>
         <div>
-          <label class="block text-white/60 mb-1 text-xs">شماره موبایل</label>
+          <label for="edit-admin-phone" class="block text-white/60 mb-1 text-xs">شماره موبایل</label>
           <input id="edit-admin-phone" class="input-style w-full" dir="ltr" value="${escapeHtml(u.phone || '')}">
         </div>
         <div>
-          <label class="block text-white/60 mb-1 text-xs">رمز عبور جدید (اختیاری)</label>
+          <label for="edit-admin-password" class="block text-white/60 mb-1 text-xs">رمز عبور جدید (اختیاری)</label>
           <input id="edit-admin-password" type="password" class="input-style w-full" placeholder="خالی = بدون تغییر">
         </div>
         <div>
-          <label class="block text-white/60 mb-1 text-xs">رمز دومرحله‌ای (خالی = غیرفعال کردن)</label>
+          <label for="edit-admin-2fa" class="block text-white/60 mb-1 text-xs">رمز دومرحله‌ای (خالی = غیرفعال کردن)</label>
           <input id="edit-admin-2fa" type="password" class="input-style w-full" placeholder="خالی بگذارید یا مقدار جدید">
         </div>
       </div>

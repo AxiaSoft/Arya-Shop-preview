@@ -6,7 +6,9 @@
   "scripts": {
     "build:css": "tailwindcss -c tailwind.config.js -i assets/css/tailwind.input.css -o assets/css/tailwind.build.css --minify",
     "watch:css": "tailwindcss -c tailwind.config.js -i assets/css/tailwind.input.css -o assets/css/tailwind.build.css --watch",
-    "test:php": "php tests/php/security_test.php"
+    "test:php": "php tests/php/security_test.php",
+    "check:markup": "node tools/check-markup.mjs",
+    "test:tickets": "php tests/php/tickets_test.php"
   },
   "devDependencies": {
     "tailwindcss": "^3.4.17",

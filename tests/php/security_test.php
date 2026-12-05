@@ -8,7 +8,7 @@
  */
 declare(strict_types=1);
 
-require_once __DIR__ . '/../includes/compat.php';
+require_once dirname(__DIR__, 2) . '/includes/compat.php';
 
 // ── Minimal environment stubs (the real bootstrap needs a database) ─────────
 $GLOBALS['__config'] = [
@@ -40,19 +40,63 @@ function log_error(string $event, array $context = []): void
 class Db
 {
     public static array $rows = [];
-    public static function one(string $sql, array $params = []): ?array { return null; }
+    /** Minimal `rate_limits` store so RateLimit::attempt() can be exercised. */
+    public static array $rateLimits = [];
+
+    public static function one(string $sql, array $params = []): ?array
+    {
+        if (stripos($sql, 'rate_limits') !== false) {
+            foreach (self::$rateLimits as $row) {
+                if ($row['bucket'] === ($params[':b'] ?? null)) {
+                    return $row;
+                }
+            }
+            return null;
+        }
+        return null;
+    }
+
     public static function all(string $sql, array $params = []): array { return []; }
     public static function val(string $sql, array $params = []) { return null; }
-    public static function exec(string $sql, array $params = []): int { return 0; }
+
+    public static function exec(string $sql, array $params = []): int
+    {
+        if (stripos($sql, 'INSERT INTO rate_limits') !== false) {
+            self::$rateLimits[] = ['bucket' => $params[':b'], 'hits' => 1, 'window_start' => $params[':t']];
+            return 1;
+        }
+        foreach (self::$rateLimits as $i => $row) {
+            if ($row['bucket'] !== ($params[':b'] ?? null)) {
+                continue;
+            }
+            if (stripos($sql, 'SET hits = 1') !== false) {
+                self::$rateLimits[$i]['hits'] = 1;
+                self::$rateLimits[$i]['window_start'] = $params[':t'];
+            } elseif (stripos($sql, 'hits + 1') !== false) {
+                self::$rateLimits[$i]['hits']++;
+            }
+            return 1;
+        }
+        if (stripos($sql, 'DELETE FROM rate_limits') !== false) {
+            self::$rateLimits = array_values(array_filter(
+                self::$rateLimits,
+                static fn (array $r): bool => $r['bucket'] !== ($params[':b'] ?? null)
+            ));
+            return 1;
+        }
+        return 0;
+    }
+
     public static function insert(string $table, array $row): string { return 'x'; }
     public static function update(string $table, string $id, array $values): int { return 0; }
     public static function id(): string { return str_repeat('a', 26); }
     public static function now(): string { return gmdate('Y-m-d H:i:s'); }
+    public static function tx(callable $fn) { return $fn(); }
 }
 
-require_once __DIR__ . '/../../includes/security.php';
-require_once __DIR__ . '/../../includes/catalog.php';
-require_once __DIR__ . '/../../includes/otp.php';
+require_once dirname(__DIR__, 2) . '/includes/security.php';
+require_once dirname(__DIR__, 2) . '/includes/catalog.php';
+require_once dirname(__DIR__, 2) . '/includes/otp.php';
 
 $failures = 0;
 $tests = 0;
@@ -131,6 +175,23 @@ echo "\nSlug generation\n";
 check('persian slug keeps letters', Catalog::slugify('کفش ورزشی مردانه') === 'کفش-ورزشی-مردانه');
 check('latin slug is normalised', Catalog::slugify('  Hello, World!  ') === 'hello-world');
 check('symbols only yields empty (caller falls back)', Catalog::slugify('!!!') === '');
+
+echo "\nRate limiting\n";
+Db::$rateLimits = [];
+$r1 = RateLimit::attempt('test:bucket', 2, 3600);
+$r2 = RateLimit::attempt('test:bucket', 2, 3600);
+$r3 = RateLimit::attempt('test:bucket', 2, 3600);
+check('allows requests up to the limit', $r1 && $r2);
+check('blocks the request past the limit', $r3 === false);
+
+// Regression: the window length must be captured by the closure. Without it the
+// expiry check compared against null and reset the counter on every call.
+foreach (Db::$rateLimits as $i => $row) {
+    Db::$rateLimits[$i]['window_start'] = gmdate('Y-m-d H:i:s', time() - 10);
+}
+check('a fresh window still counts (10s ago, 1h window)', RateLimit::attempt('test:bucket', 2, 3600) === false);
+check('expired window resets the counter', RateLimit::attempt('test:bucket', 2, 5) === true);
+Db::$rateLimits = [];
 
 echo "\nCSRF\n";
 $_SESSION = [];

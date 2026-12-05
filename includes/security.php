@@ -212,10 +212,12 @@ final class RateLimit
     {
         $bucket = substr($bucket, 0, 190);
         $now = time();
-        $cutoff = gmdate('Y-m-d H:i:s', $now - $windowSeconds);
 
         try {
-            return Db::tx(function () use ($bucket, $max, $now, $cutoff): bool {
+            // NOTE: $windowSeconds MUST be captured — without it the expiry check
+            // below compares against null and resets the window on every request,
+            // which silently disables the limiter (found by tickets_test.php).
+            return Db::tx(function () use ($bucket, $max, $now, $windowSeconds): bool {
                 $row = Db::one('SELECT hits, window_start FROM rate_limits WHERE bucket = :b FOR UPDATE', [':b' => $bucket]);
 
                 if ($row === null) {

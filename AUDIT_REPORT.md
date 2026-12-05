@@ -440,9 +440,15 @@ Order statuses exist (`pending|processing|shipped|delivered|canceled`) but only 
 `pages.js:851-899` — title/description substring only, no debounce on the header search, no typo tolerance, no Persian/Arabic normalisation (`ی/ي`, `ک/ك`, ZWNJ), no pagination (all products rendered every keystroke).
 **Effort:** **M**
 
-### FUN-12 · MEDIUM · Support tickets never reach support
-Tickets are pushed to `state` (client) with no server write; an admin on another device sees nothing. `[VERIFIED-STATIC]`.
+### FUN-12 · MEDIUM · Support tickets never reach support — RESOLVED
+Tickets were pushed to `state` (client) with no server write; an admin on another device saw nothing. `[VERIFIED-STATIC]`.
 **Effort:** **M** (resolved by ARCH-01)
+
+**Resolved (see §17):** `includes/tickets.php` now stores tickets and messages in MySQL
+(`tickets`, `ticket_messages`), scopes every read to the owner or an admin, writes to the audit
+log, rate-limits creation (5/h) and replies (20/10 min), and notifies the owner on an admin reply.
+The admin support tab loads its inbox from `admin.tickets.list`. The storefront no longer writes
+tickets to `localStorage`.
 
 ### FUN-13 · LOW · Admin order/status UX gaps
 Status changes are free-form with no transition rules (a delivered order can be moved back to pending), no bulk actions, no export beyond a client-side SQL/JSON dump (`Arya_db.js:317-461`) that reflects only the admin's own browser.
@@ -931,7 +937,7 @@ Everything below is a code change in this repository. Scores in §13 describe th
 | FUN-09 | MEDIUM | **Fixed** | Shipping is computed from config and stored on the order |
 | FUN-10 | MEDIUM | **Partial** | Cancel + restock exist (`admin.orders.status` transition table); refunds and return requests do not |
 | FUN-11 | MEDIUM | **Partial** | Server-side search (LIKE-escaped, paginated); no faceted filters |
-| FUN-12 | MEDIUM | **Open (P1)** | Tickets are still browser-only |
+| FUN-12 | MEDIUM | **Fixed** | Server-side tickets (`includes/tickets.php`): owner-scoped reads, admin inbox, audit log, rate limits. 35 PHP checks |
 | FUN-13 | LOW | **Partial** | Status transitions validated server-side; the admin table is unchanged |
 | DB-01…06 | — | **Partial** | Real schema (`schema/001_init.sql`) with FKs, indexes, `schema_migrations`, order items table, payments table; data migration from IndexedDB is still manual |
 
@@ -950,10 +956,12 @@ includes/catalog.php        products & categories, media whitelist
 includes/orders.php         server-priced orders, atomic stock, transitions
 includes/payments.php       Zarinpal v4 + sandbox + callback
 includes/notify.php         SMS / e-mail / secure file outbox
+includes/tickets.php        support tickets: owner-scoped reads, admin inbox, audit, limiter
 includes/compat.php         mbstring polyfills
 schema/001_init.sql         14 tables, FKs, indexes
 assets/js/api_client.js     fetch wrapper: CSRF, retry, typed errors
 bin/hash-password.php       CLI-only hash helper
+tests/php/tickets_test.php  tickets service tests (in-memory Db double, no MySQL)
 deploy/*.conf.example       Apache / Nginx hardening
 .htaccess  .gitignore
 tests/php/security_test.php 32 assertions (no DB required)
@@ -973,6 +981,8 @@ tests/php/security_test.php 32 assertions (no DB required)
 
 **Not executed (and therefore not claimed):** anything requiring MySQL — no MySQL driver exists in this sandbox (`PDO::getAvailableDrivers()` returns `pgsql` only). The SQL schema, the transaction logic and the Zarinpal calls are **reviewed, not run**. Run `php tests/php/security_test.php` and a full checkout against a staging database before release.
 
+**Note (updated in §17):** the PHP unit suites are executable here after all — `php-wasm` runs them without a database. `tests/php/security_test.php` now reports **36/36**, and the new `tests/php/tickets_test.php` reports **35/35**.
+
 ### 15.5 Still required before public launch
 
 1. **Run the installer on staging** and execute a full order → payment → admin status change cycle.
@@ -980,7 +990,7 @@ tests/php/security_test.php 32 assertions (no DB required)
 3. **SMS provider + SMTP credentials** — otherwise OTPs land in `arya-storage/outbox`.
 4. **Legal pages** (terms, privacy, returns) and real contact details; the footer still shows placeholders.
 5. **Performance work** from §8 is untouched (Tailwind runtime, 5.2 MB images, `adminP.js` shipped to shoppers).
-6. **Tickets and coupons** still have no server-side implementation (FUN-08, FUN-12).
+6. **Coupons** still have no server-side implementation (FUN-08); tickets were moved to the server in §17.
 
 *No production data, credentials, tokens, or customer records were accessed, reproduced, or modified. All values quoted in this report are placeholders committed to this repository.*
 
@@ -1038,19 +1048,146 @@ The storefront no longer downloads `adminP.js` (180 KB / 35 KB gz) or the 407 KB
 ### 16.4 Not done in this pass
 
 - **Path-based URLs** (real `/product/<slug>` routes) — required before SEO can reach its potential; the API already stores slugs.
-- **Coupons and server-side tickets** (FUN-08, FUN-12).
+- **Coupons** (FUN-08) — server-side tickets landed in §17.
 - **Real SMS/SMTP credentials** and the legal data itself — both are owner decisions, not code.
 - **Lighthouse/axe/Core Web Vitals** still cannot be run here (no headless browser); the numbers above are byte counts and jsdom assertions, not field data.
 
 ---
 
-## ۱۷. گزارش فارسی — وضعیت پس از رفع مسدودکننده‌ها و بهینه‌سازی
+---
 
-### ۱۷.۱ چه اتفاقی افتاد
+## 17. FUN-12 — support tickets moved to the server
+
+Tickets were the last customer-facing flow that lived entirely in the browser: a customer filed a
+ticket, it went into `localStorage`, and the support tab in the admin panel never saw it. FUN-12
+moves the whole flow into MySQL and adds a real admin inbox.
+
+### 17.1 Data model (already present, unchanged)
+
+`schema/001_init.sql` already had `tickets` (id `CHAR(26)`, `user_id`, `user_phone`, `user_name`,
+`subject`, `status ENUM('open','answered','closed')`, `priority ENUM('normal','urgent')`, timestamps)
+and `ticket_messages` (`ticket_id`, `author_type ENUM('user','admin')`, `author_id`, `body`,
+`created_at`). No migration was needed — the tables were simply never used.
+
+### 17.2 `includes/tickets.php` (new, 300 lines)
+
+| Method | Endpoint | Rules |
+|---|---|---|
+| `create()` | `tickets.create` | auth required; `RateLimit::guard('ticket_create', user, 5, 3600)`; ticket + first message inserted in one `Db::tx`; `Security::audit('ticket_created')` |
+| `mine()` | `tickets.mine` | `WHERE user_id = :uid` — the client never sends a user id |
+| `get()` | `tickets.get` | owner or admin only; anything else is `404 TICKET_NOT_FOUND` (no existence oracle) |
+| `reply()` | `tickets.reply` | owner or admin; a customer reply on a closed ticket is `409 TICKET_CLOSED`; admin reply flips status to `answered`, customer reply back to `open`; `RateLimit::guard('ticket_reply', ticket, 20, 600)`; owner e-mailed via `Notifier::sendTicketUpdate()` |
+| `close()` | `tickets.close` | owner may close; only an admin may send `status: "open"` to reopen |
+| `adminList()` | `admin.tickets.list` | `Auth::requireAdmin()`; filters `status`/`priority` validated against enums; urgent & non-closed first; `LIMIT 200` |
+
+The presented shape is `{id, subject, status, statusLabel, priority, user_name, user_phone,
+messages:[{id, from:'user'|'admin', text, at}], created_at, updated_at}`. `from`/`text` keep the
+names the existing UI already rendered, so the rendering code did not need to change.
+
+`adminList()` deliberately does **not** run one message query per ticket: it loads all threads of
+the 200 listed tickets in a single `WHERE ticket_id IN (...)` query (`messagesFor()`) and groups
+them in PHP. Without that the admin inbox would issue 201 queries.
+
+### 17.3 Client rewiring
+
+- `assets/js/api_client.js` — `API.tickets.{create,mine,get,reply,close}`,
+  `API.admin.{tickets,replyTicket,setTicketStatus}`, plus `API.loadMyTickets()`.
+- `assets/js/pages.js` — `createTicketUser()` and `replyTicket()` are now `async` calls to the API;
+  the profile page loads the list once per session (`state._ticketsLoaded`) and renders the
+  server response. Client-side length checks stay only as instant feedback; the server is the
+  authority (`V::str` → `422 VALIDATION`).
+- `assets/js/adminP.js` — `addTicketMessage()`, `updateTicketStatus()` and `closeTicket()` post to
+  `admin.tickets.*`; the support tab calls `loadAdminTickets()` on first render and renders
+  `state.tickets` from the server.
+
+### 17.4 A real bug the new tests found: the rate limiter was disabled
+
+`RateLimit::attempt()` builds its closure with `function () use ($bucket, $max, $now, $cutoff)`,
+but the body reads `$windowSeconds` — a variable that was never captured. On PHP 8 that is a
+`Warning: Undefined variable` and `$now - null === $now`, so the expiry condition
+`$start <= $now` was **always true**: every call reset the counter to 1 and `attempt()` always
+returned `true`.
+
+In other words, **every rate limit in the application — login brute-force, OTP, password reset,
+ticket creation — was a no-op.** The `try/catch` even claimed to "fail closed" while it in fact
+failed open. Fixed by capturing `$windowSeconds` (`includes/security.php`, `RateLimit::attempt`)
+and pinned with four regression checks in `tests/php/security_test.php`.
+
+### 17.5 Verification actually executed
+
+`tests/php/tickets_test.php` (new, 35 checks) runs the **real** `Tickets`, `RateLimit` and
+`Security` classes against an in-memory `Db` double plus `Auth`/`Notifier` doubles — no MySQL
+required — and asserts:
+
+```
+create: returns a ticket id · status open · statusLabel باز · priority urgent · first message
+create: row scoped to the owner · audit logged · owner notified
+create: rejects short subject (422) · rejects empty message (422) · rate limited on the 6th attempt/hour
+mine: only own tickets · does not leak the other user
+get: foreign ticket -> 404 TICKET_NOT_FOUND · owner can read the thread · unknown id -> 404
+reply(user): appends the message · keeps status open
+reply(other user): 404
+reply(admin): status flips to answered · message tagged admin · owner notified
+reply(user, closed): 409 TICKET_CLOSED
+close(user): status closed · close(admin, status=open): reopened · cannot self-reopen · close(other user): 404
+adminList: forbidden for customers · every ticket · threads pre-loaded (single batch query)
+adminList: urgent first · priority filter · closed tickets drop below open ones · status filter
+adminList: unknown filters ignored
+```
+
+`tests/php/security_test.php` — **36/36** (32 before, +4 rate-limit regressions).
+
+Browser (jsdom, `http://127.0.0.1:8080`, mocked `api.php`): the profile page calls `tickets.mine`
+and renders subject + thread; `createTicketUser()` sends `{subject, message, priority}`;
+`replyTicket()` sends `{id, message}`; on `admin.html` the support tab calls
+`admin.tickets.list`, renders the thread, and `addTicketMessage()`/`closeTicket()` post
+`{id, message}` / `{id, status}`. Zero console errors on both pages.
+
+**Reviewed, not run:** MySQL itself. The SQL is standard (single-row updates, one `IN (...)`
+query) and the columns match `schema/001_init.sql`, but no database was available here, so the
+endpoints were exercised against the in-memory double only.
+
+### 17.6 Two UI defects found while testing the flow
+
+Wiring the ticket UI exposed two problems that the earlier accessibility pass had introduced or left:
+
+1. **The ticket modal was never rendered.** `openUserTicketModal()` set `state.userTicketModal.open = true`
+   and called `render()`, but `renderUserTicketModal()` was not called from any template — the
+   "ارسال تیکت جدید" button did nothing except flip a flag. A customer could not file a ticket at all.
+   The modal is now appended to the profile page.
+2. **Broken attribute injection in three forms.** The label-association script that ran in §16
+   inserted `for="…"` at a character offset instead of at the tag, which produced
+   `class="block text-sm tex for="edit-title"t-white/70"`, bare `for="addr-title"` text nodes
+   before `<div>`s, and `class= for="settings-nid""flex-1"`. Consequences: the address form printed
+   `for="addr-title"` as visible text, five inputs lost their styling, and the labels still did not
+   point at anything. All 14 occurrences are repaired (29 labels in `pages.js` now resolve to real ids).
+
+To stop this class of defect from returning, `tools/check-markup.mjs` now runs as a static guard
+(`npm run check:markup`): it flags `for=` outside a tag, `for=` targets with no matching `id=`,
+mangled attribute shapes, and `<label>`s with neither `for` nor a nested control.
+38 further admin labels were associated (auto-generated `adm-…` ids), and four pseudo-labels that
+caption upload widgets became `<div>`s. Result: **0 unassociated labels** on the storefront and in
+all seven admin tabs, **0 duplicate ids**, and the admin login form's two labels now point at
+`auth-id` / `auth-pass`.
+
+### 17.7 Remaining in this area
+
+- The `localStorage` ticket keys from the old build are simply ignored (no import). Old tickets
+  that only ever existed in a customer's browser are unrecoverable by design.
+- No unread badge yet on the admin sidebar; `admin.overview` already returns a ticket count.
+- Attachments, internal notes and canned replies are still client-side only (the quick-reply
+  CRUD writes to `localStorage`).
+- The admin inbox renders every thread in one page (no pagination beyond the 200-row cap).
+
+---
+
+## ۱۸. گزارش فارسی — وضعیت پس از رفع مسدودکننده‌ها و بهینه‌سازی
+
+### ۱۸.۱ چه اتفاقی افتاد
 
 پس از تأیید شما، فقط **مسدودکننده‌های P0** (مواردی که انتشار سایت را خطرناک یا فروش را غیرممکن می‌کردند) پیاده‌سازی شد. رویکرد این بود که هیچ چیز «وصله‌ای» نشود: لایهٔ بک‌اند از نو و به‌صورت ماژولار نوشته شد و فرانت‌اند به آن وصل شد.
 
-### ۱۷.۲ مهم‌ترین تغییرات
+### ۱۸.۲ مهم‌ترین تغییرات
 
 - **احراز هویت واقعی:** رمزها دیگر در مرورگر و به‌صورت Base64 ذخیره نمی‌شوند. رمزگذاری با Argon2id (یا bcrypt) روی سرور انجام می‌شود و نشست در کوکی `HttpOnly` قرار دارد. ورود، ثبت‌نام، خروج و تغییر رمز همه سمت سرور هستند.
 - **کد یک‌بارمصرف:** کد تأیید مدیر دیگر در پاسخ سرور برنمی‌گردد؛ به‌صورت هش‌شده در دیتابیس نگهداری می‌شود، ۵ بار تلاش دارد و منقضی می‌شود.
@@ -1062,18 +1199,18 @@ The storefront no longer downloads `adminP.js` (180 KB / 35 KB gz) or the 407 KB
 - **نصب امن:** ویزارد اتصال دیتابیس از صفحهٔ اصلی حذف شد. نصب فقط از خط فرمان (یا با توکن) انجام می‌شود و فایل تنظیمات **بیرون از ریشهٔ وب** با دسترسی `0600` ساخته می‌شود.
 - **حذف ابزار خطرناک:** `generate-password-hash.php` به `410 Gone` تبدیل شد و `Db.php` هم به یک پاسخ ثابت تبدیل شد تا لینک‌های قدیمی به‌جای اجرای کد، خطا بدهند.
 
-### ۱۷.۳ آنچه تست شد
+### ۱۸.۳ آنچه تست شد
 
 - سینتکس هر ۱۷ فایل PHP با PHP 8.4 بررسی شد: **همه سالم**.
 - ۳۲ آزمون امنیتی (هش رمز، رد هش‌های قدیمی، توکن، CSRF، اعتبارسنجی شمارهٔ فارسی، ماسک کد، اسلاگ) اجرا شد: **۳۲ از ۳۲ موفق**.
 - ثبت‌نام، تسویه‌حساب، پرداخت آزمایشی و ورود سه‌مرحله‌ای مدیر در محیط jsdom و روی همان HTML واقعی اجرا شد: **همه بدون خطا**؛ در ثبت‌نام دیگر هیچ داده‌ای در `localStorage` نوشته نمی‌شود و در تسویه‌حساب فقط `{id, qty}` به سرور می‌رود.
 - **آزمون XSS:** یک حملهٔ نمونه (`<img onerror>` و `<script>`) در عنوان محصول، توضیحات، مقاله، نام دسته، نظر و پیام تیکت تزریق شد؛ در خروجی هیچ تگ مخربی اجرا نشد و متن فارسی و تگ‌های مجاز مقاله سالم ماندند.
 
-### ۱۷.۴ آنچه هنوز تست نشده
+### ۱۸.۴ آنچه هنوز تست نشده
 
 اجرای واقعی PHP با MySQL در این محیط ممکن نیست (درایور MySQL نصب نیست). بنابراین **اسکیمای دیتابیس، منطق تراکنش‌ها و فراخوانی زرین‌پال بازبینی شده‌اند اما اجرا نشده‌اند**. پیش از انتشار، باید روی یک سرور آزمایشی نصب و یک چرخهٔ کامل سفارش → پرداخت → تغییر وضعیت اجرا شود.
 
-### ۱۷.۵ کارهای باقی‌مانده (به ترتیب اولویت)
+### ۱۸.۵ کارهای باقی‌مانده (به ترتیب اولویت)
 
 ۱. **انتقال دادهٔ محصولات** از نسخهٔ قبلی؛ فروشگاه جدید خالی شروع می‌شود.
 ۲. **اتصال پیامک و ایمیل واقعی**؛ در غیر این صورت کدهای تأیید در پوشهٔ `outbox` ذخیره می‌شوند.
@@ -1081,11 +1218,11 @@ The storefront no longer downloads `adminP.js` (180 KB / 35 KB gz) or the 407 KB
 ۴. **بهینه‌سازی سرعت** (Tailwind، تصاویر ۵ مگابایتی، حذف `adminP.js` از بستهٔ فروشگاه) که در این مرحله دست نخورده است.
 ۵. **تیکت‌های پشتیبانی و کد تخفیف** هنوز سمت سرور پیاده نشده‌اند (FUN-08 و FUN-12).
 
-### ۱۷.۶ جمع‌بندی
+### ۱۸.۶ جمع‌بندی
 
-با این تغییرات، چهار ریسک اصلی گزارش — **افشای داده، تسخیر حساب مدیر، تزریق اسکریپت (XSS) و عدم امکان ثبت سفارش** — برطرف شده است. امتیازهای بخش ۱۳ مربوط به کد **قبل از اصلاح** است و بازامتیازدهی نیازمند یک ارزیابی تازه روی نسخهٔ مستقر است. توصیه: پیش از انتشار عمومی، موارد ۱۷.۴ و ۱۷.۵ (به‌ویژه رفع XSS پنل) تکمیل شود.
+با این تغییرات، چهار ریسک اصلی گزارش — **افشای داده، تسخیر حساب مدیر، تزریق اسکریپت (XSS) و عدم امکان ثبت سفارش** — برطرف شده است. امتیازهای بخش ۱۳ مربوط به کد **قبل از اصلاح** است و بازامتیازدهی نیازمند یک ارزیابی تازه روی نسخهٔ مستقر است. توصیه: پیش از انتشار عمومی، موارد ۱۸.۴ و ۱۸.۵ (به‌ویژه اتصال پیامک/ایمیل و اطلاعات حقوقی واقعی) تکمیل شود.
 
-### ۱۷.۷ بهینه‌سازی مرحلهٔ دوم (P2)
+### ۱۸.۷ بهینه‌سازی مرحلهٔ دوم (P2)
 
 در این مرحله، بدون نیاز به دیتابیس، سه محور اصلی بهبود داده شد:
 
@@ -1094,4 +1231,27 @@ The storefront no longer downloads `adminP.js` (180 KB / 35 KB gz) or the 407 KB
 - **دسترس‌پذیری:** کنتراست متن‌های کم‌رنگ اصلاح شد (۳٫۸۱ به ۶٫۹۹)، لینک «رفتن به محتوا»، حلقهٔ فوکوس واضح، اعلام تغییرات برای صفحه‌خوان‌ها و احترام به تنظیم کاهش انیمیشن اضافه شد؛ همهٔ تصاویر متن جایگزین دارند و هر صفحه یک `h1` دارد.
 - **صفحات حقوقی:** قوانین، حریم خصوصی، بازگشت کالا، درباره ما و تماس با ما ساخته و در فوتر لینک شدند. تا زمانی که اطلاعات واقعی شرکت در `legalInfo` وارد نشود، این صفحات یک هشدار مشخص نمایش می‌دهند.
 
-آنچه هنوز باقی است: **مسیرهای واقعی به‌جای هش**، **کد تخفیف**، **تیکت سمت سرور**، **اتصال پیامک/ایمیل واقعی** و **اطلاعات حقوقی واقعی**. آزمون Lighthouse و axe هم در این محیط ممکن نیست و اعداد بالا از اندازه‌گیری حجم فایل‌ها و اجرای jsdom به‌دست آمده‌اند، نه داده‌های میدانی.
+آنچه هنوز باقی است: **مسیرهای واقعی به‌جای هش**، **کد تخفیف**، **اتصال پیامک/ایمیل واقعی** و **اطلاعات حقوقی واقعی**. آزمون Lighthouse و axe هم در این محیط ممکن نیست و اعداد بالا از اندازه‌گیری حجم فایل‌ها و اجرای jsdom به‌دست آمده‌اند، نه داده‌های میدانی.
+
+### ۱۸.۸ تیکت پشتیبانی سمت سرور (FUN-12)
+
+تیکت‌ها تا این مرحله فقط در مرورگر مشتری ذخیره می‌شدند؛ یعنی پشتیبانی هیچ‌وقت آن‌ها را نمی‌دید. اکنون:
+
+- فایل تازهٔ `includes/tickets.php` تیکت و پیام‌ها را در جدول‌های `tickets` و `ticket_messages` (که از قبل در `schema/001_init.sql` بودند) ذخیره می‌کند و شش اکشن جدید (`tickets.create|mine|get|reply|close` و `admin.tickets.list`) به `api.php` اضافه شد.
+- هر خواندن به مالک تیکت یا مدیر محدود است؛ تیکت دیگران دقیقاً همان خطای «یافت نشد» را می‌دهد تا وجود تیکت لو نرود. مشتری نمی‌تواند تیکت بسته‌شده را دوباره باز کند؛ بازکردن فقط با مدیر است.
+- سقف ارسال: ۵ تیکت در ساعت و ۲۰ پاسخ در ۱۰ دقیقه برای هر تیکت. هر تیکت و هر تغییر وضعیت در `audit_log` ثبت می‌شود و پاسخ مدیر برای مشتری ایمیل می‌شود.
+- پنل مدیریت، تب «پشتیبانی» را از سرور پر می‌کند و پیام‌ها با یک کوئری دسته‌ای (`IN (...)`) خوانده می‌شوند تا فهرست ۲۰۰ تیکتی به ۲۰۱ کوئری تبدیل نشود.
+
+**یک باگ جدی هم در همین مسیر پیدا شد:** در `RateLimit::attempt()` متغیر `$windowSeconds` در closure کپچر نشده بود؛ نتیجه این بود که شرط انقضا همیشه درست می‌شد و شمارنده در هر درخواست صفر می‌شد. یعنی **تمام محدودیت‌های نرخ در کل برنامه — ورود مدیر، کد یک‌بارمصرف، بازیابی رمز و ثبت تیکت — عملاً غیرفعال بودند**. اصلاح شد و چهار آزمون رگرسیون برای آن اضافه شد.
+
+**آزمون‌ها:** `tests/php/tickets_test.php` (۳۵ بررسی) با دیتابیس درون‌حافظه اجرا شد؛ `tests/php/security_test.php` به ۳۶/۳۶ رسید؛ در jsdom هم مسیر مشتری (ثبت، فهرست، پاسخ) و مسیر مدیر (فهرست، پاسخ، بستن) بدون خطای کنسول تأیید شد. خود MySQL در این محیط در دسترس نبود، بنابراین اجرای واقعی کوئری‌ها «بررسی‌شده اما اجرانشده» است.
+
+باقی‌مانده در همین بخش: تیکت‌های قدیمی که فقط در مرورگر مشتری بودند قابل بازیابی نیستند؛ نشانگر «تیکت خوانده‌نشده» در منوی مدیر نیست؛ پیوست فایل و پاسخ‌های آمادهٔ مدیر هنوز سمت کلاینت است.
+
+### ۱۸.۹ دو ایراد رابط کاربری و یک ابزار بازرسی
+
+در جریان آزمون تیکت‌ها دو مشکل پیدا شد. اول اینکه **مودال ارسال تیکت هیچ‌وقت رندر نمی‌شد**: دکمه «ارسال تیکت جدید» فقط یک فلگ را عوض می‌کرد و `renderUserTicketModal()` در هیچ قالبی فراخوانی نشده بود؛ یعنی مشتری عملاً نمی‌توانست تیکت ثبت کند. حالا مودال به صفحهٔ پروفایل اضافه شده است.
+
+دوم اینکه گذر دسترس‌پذیری مرحلهٔ قبل، ویژگی `for=` را به‌جای ابتدای تگ، وسط رشتهٔ `class` درج کرده بود. نتیجه: عبارت `for="addr-title"` به‌صورت متن روی صفحه چاپ می‌شد، پنج ورودی استایل خود را از دست داده بودند و برچسب‌ها هم به هیچ فیلدی وصل نبودند. هر ۱۴ مورد اصلاح شد و ۳۸ برچسب دیگر در پنل مدیریت هم به فیلدهایشان وصل شدند.
+
+برای اینکه این نوع خطا تکرار نشود، اسکریپت `tools/check-markup.mjs` اضافه شد (`npm run check:markup`) که چهار چیز را بررسی می‌کند: `for=` بیرون از تگ، `for=` بدون `id` متناظر، شکل‌های خراب ویژگی‌ها، و برچسب بدون `for` و بدون فیلد تودرتو. نتیجهٔ فعلی: **صفر برچسب بی‌ارتباط** در فروشگاه و در هر هفت تب پنل مدیریت، **صفر `id` تکراری**، و دو برچسب صفحهٔ ورود مدیر اکنون به `auth-id` و `auth-pass` اشاره می‌کنند.

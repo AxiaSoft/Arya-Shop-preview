@@ -121,6 +121,14 @@
       categories: function () { return request('catalog.categories'); }
     },
 
+    tickets: {
+      create: function (payload) { return request('tickets.create', { method: 'POST', body: payload }); },
+      mine: function () { return request('tickets.mine'); },
+      get: function (id) { return request('tickets.get', { query: { id: id } }); },
+      reply: function (id, message) { return request('tickets.reply', { method: 'POST', body: { id: id, message: message } }); },
+      close: function (id) { return request('tickets.close', { method: 'POST', body: { id: id } }); }
+    },
+
     orders: {
       create: function (payload) { return request('orders.create', { method: 'POST', body: payload }); },
       mine: function () { return request('orders.mine'); },
@@ -144,6 +152,9 @@
       deleteCategory: function (id) { return request('admin.categories.delete', { method: 'POST', body: { id: id } }); },
 
       orders: function (query) { return request('admin.orders.list', { query: query }); },
+      tickets: function (query) { return request('admin.tickets.list', { query: query }); },
+      replyTicket: function (id, message) { return request('admin.tickets.reply', { method: 'POST', body: { id: id, message: message } }); },
+      setTicketStatus: function (id, status) { return request('admin.tickets.status', { method: 'POST', body: { id: id, status: status } }); },
       bootstrap: function () { return API.adminBootstrap(); },
       setOrderStatus: function (id, status) {
         return request('admin.orders.status', { method: 'POST', body: { id: id, status: status } });
@@ -234,6 +245,20 @@
         throw failure.reason;
       }
       return out;
+    },
+
+    /** Loads the signed-in user's support tickets into state.tickets. */
+    loadMyTickets: async function () {
+      try {
+        const data = await request('tickets.mine');
+        if (typeof state !== 'undefined' && state) {
+          state.tickets = (data && data.tickets) || [];
+          if (typeof render === 'function') render();
+        }
+        return data;
+      } catch (e) {
+        return { tickets: [] };
+      }
     },
 
     /** Loads the current user's orders into state.myOrders. */

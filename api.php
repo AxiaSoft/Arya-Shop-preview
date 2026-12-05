@@ -19,6 +19,7 @@ require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/catalog.php';
 require_once __DIR__ . '/includes/payments.php';
 require_once __DIR__ . '/includes/orders.php';
+require_once __DIR__ . '/includes/tickets.php';
 
 session_enforce_idle();
 
@@ -50,6 +51,12 @@ $routes = [
     'orders.create' => [['POST'], true],
     'orders.mine' => [['GET'], false],
     'orders.get' => [['GET'], false],
+    // support tickets
+    'tickets.create' => [['POST'], true],
+    'tickets.mine' => [['GET'], false],
+    'tickets.get' => [['GET'], false],
+    'tickets.reply' => [['POST'], true],
+    'tickets.close' => [['POST'], true],
     'payments.sandbox.capture' => [['POST'], true],
     'payments.callback' => [['GET', 'POST'], false], // signed by the gateway, verified server-side
     // admin
@@ -60,6 +67,9 @@ $routes = [
     'admin.categories.delete' => [['POST'], true],
     'admin.orders.list' => [['GET'], false],
     'admin.orders.status' => [['POST'], true],
+    'admin.tickets.list' => [['GET'], false],
+    'admin.tickets.reply' => [['POST'], true],
+    'admin.tickets.status' => [['POST'], true],
     'admin.overview' => [['GET'], false],
     'admin.admins' => [['GET'], false],
     'admin.admins.create' => [['POST'], true],
@@ -154,6 +164,37 @@ switch ($action) {
 
     case 'orders.get':
         handle(static fn (): array => Orders::get($params));
+
+    // ── Support tickets ─────────────────────────────────────────────────────
+    case 'tickets.create':
+        handle(static fn (): array => Tickets::create($params));
+
+    case 'tickets.mine':
+        handle(static fn (): array => Tickets::mine());
+
+    case 'tickets.get':
+        handle(static fn (): array => Tickets::get($params));
+
+    case 'tickets.reply':
+        handle(static fn (): array => Tickets::reply($params));
+
+    case 'tickets.close':
+        handle(static fn (): array => Tickets::close($params));
+
+    case 'admin.tickets.list':
+        handle(static fn (): array => Tickets::adminList($params));
+
+    case 'admin.tickets.reply':
+        handle(static function () use ($params): array {
+            Auth::requireAdmin();
+            return Tickets::reply($params);
+        });
+
+    case 'admin.tickets.status':
+        handle(static function () use ($params): array {
+            Auth::requireAdmin();
+            return Tickets::close($params);
+        });
 
     case 'payments.sandbox.capture':
         handle(static fn (): array => Payments::sandboxCapture($params));

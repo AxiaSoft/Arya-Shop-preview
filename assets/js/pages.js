@@ -2787,7 +2787,7 @@ function renderProductPage() {
               ? `
             <form id="${reviewFormId}" class="space-y-4" onsubmit="submitReview(event, '${product.id}')">
               <div>
-                <label class="block text-sm text-white/70 mb-2">امتیاز شما به این محصول:</label>
+                <label for="adm-rating" class="block text-sm text-white/70 mb-2">امتیاز شما به این محصول:</label>
                 <div class="flex items-center gap-2">
                   ${[1, 2, 3, 4, 5].map(v => `
                     <button
@@ -2801,7 +2801,7 @@ function renderProductPage() {
                       ★
                     </button>
                   `).join('')}
-                  <input type="hidden" name="rating" value="${currentDraftRating}">
+                  <input type="hidden" name="rating" value="${currentDraftRating}" id="adm-rating">
                 </div>
               </div>
 
@@ -2980,8 +2980,9 @@ function renderProductPage() {
     };
   }
 
-  // Tickets global array
-  state.tickets = Array.isArray(state.tickets) ? state.tickets : (persisted.tickets || []);
+  // Tickets live on the server now (FUN-12); the list is filled by API.loadMyTickets().
+  // Old localStorage copies are intentionally ignored so stale threads cannot reappear.
+  state.tickets = Array.isArray(state.tickets) ? state.tickets : [];
   // User ticket modal state
   state.userTicketModal = state.userTicketModal || {
     open: false,
@@ -3194,7 +3195,7 @@ function renderProductPage() {
 
     arr.push({ title, full, postal, plaque, unit });
 
-    if (window.AppState) AppState.set({ user: state.user, tickets: state.tickets });
+    if (window.AppState) AppState.set({ user: state.user });
     syncAddresses();
 
     toast('✅ آدرس جدید ذخیره شد');
@@ -3216,29 +3217,29 @@ function renderProductPage() {
         <form id="edit-address-form" class="space-y-4">
           <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div>
-              <label class="block text-sm tex for="edit-title"t-white/70 mb-1">عنوان</label>
+              <label for="edit-title" class="block text-sm text-white/70 mb-1">عنوان</label>
               <input id="edit-title" class="input-style w-full" value="${addr.title}" placeholder="خانه، محل کار...">
             </div>
             <div>
-              <label class="block text-sm tex for="edit-postal"t-white/70 mb-1">کد پستی (۱۰ رقمی) *</label>
+              <label for="edit-postal" class="block text-sm text-white/70 mb-1">کد پستی (۱۰ رقمی) *</label>
               <input id="edit-postal" class="input-style w-full text-left" dir="ltr" maxlength="10"
                 value="${addr.postal}" oninput="numericMask(this,10)">
             </div>
             <div class="grid grid-cols-2 gap-3">
               <div>
-                <label class="block text-sm tex for="edit-plaque"t-white/70 mb-1">پلاک</label>
+                <label for="edit-plaque" class="block text-sm text-white/70 mb-1">پلاک</label>
                 <input id="edit-plaque" class="input-style w-full text-left" dir="ltr" maxlength="6"
                   value="${addr.plaque}" oninput="numericMask(this,6)">
               </div>
               <div>
-                <label class="block text-sm tex for="edit-unit"t-white/70 mb-1">واحد</label>
+                <label for="edit-unit" class="block text-sm text-white/70 mb-1">واحد</label>
                 <input id="edit-unit" class="input-style w-full text-left" dir="ltr" maxlength="6"
                   value="${addr.unit}" oninput="numericMask(this,6)">
               </div>
             </div>
           </div>
           <div>
-            <label class="block text-sm tex for="edit-full"t-white/70 mb-1">آدرس کامل *</label>
+            <label for="edit-full" class="block text-sm text-white/70 mb-1">آدرس کامل *</label>
             <textarea id="edit-full" class="input-style w-full resize-none" rows="3">${addr.full}</textarea>
           </div>
         </form>
@@ -3267,7 +3268,7 @@ function renderProductPage() {
 
     state.user.addresses[i] = { title, full, postal, plaque, unit };
 
-    if (window.AppState) AppState.set({ user: state.user, tickets: state.tickets });
+    if (window.AppState) AppState.set({ user: state.user });
     syncAddresses();
 
     state.confirmModal = null;
@@ -3284,7 +3285,7 @@ function renderProductPage() {
 
     arr.splice(i, 1);
 
-    if (window.AppState) AppState.set({ user: state.user, tickets: state.tickets });
+    if (window.AppState) AppState.set({ user: state.user });
     syncAddresses();
 
     toast('آدرس حذف شد');
@@ -3329,10 +3330,14 @@ function renderProductPage() {
   }
 
   // ───────── Tickets: create from user (with priority) ─────────
-  function createTicketUser(payload) {
+  async function createTicketUser(payload) {
     if (!state.user) {
       toast('ابتدا وارد شوید', 'warning');
       navigate('login');
+      return;
+    }
+    if (!window.API) {
+      toast('ارتباط با سرور برقرار نیست', 'error');
       return;
     }
 
@@ -3345,52 +3350,49 @@ function renderProductPage() {
       return;
     }
 
-    const ticket = {
-      id: (window.utils && utils.uid ? utils.uid() : Date.now()).toString(),
-      user_phone: state.user.phone,
-      user_name: state.user.name || 'کاربر',
-      user_avatar: state.user.avatar || '',
-      subject,
-      status: 'open',
-      priority,
-      messages: [
-        {
-          from: 'user',
-          text: message,
-          at: new Date().toISOString()
-        }
-      ],
-      created_at: new Date().toISOString()
-    };
-
-    state.tickets = Array.isArray(state.tickets) ? state.tickets : [];
-    state.tickets.unshift(ticket);
-
-    persistTickets();
-
-    toast('✅ تیکت ثبت شد');
-    state.userTicketModal = { open: false, subject: '', message: '', priority: 'normal' };
+    state.userTicketSubmitting = true;
     render();
+
+    try {
+      const data = await API.tickets.create({ subject, message, priority });
+      const ticket = data && data.ticket;
+      if (ticket) {
+        state.tickets = Array.isArray(state.tickets) ? state.tickets : [];
+        state.tickets.unshift(ticket);
+      }
+      toast('✅ تیکت ثبت شد و برای پشتیبانی ارسال شد');
+      state.userTicketModal = { open: false, subject: '', message: '', priority: 'normal' };
+    } catch (err) {
+      toast(err.message || 'ثبت تیکت ناموفق بود', 'error');
+    } finally {
+      state.userTicketSubmitting = false;
+      render();
+    }
   }
 
-  function replyTicket(ticketId, text) {
+  async function replyTicket(ticketId, text) {
     const t = (state.tickets || []).find(x => String(x.id) === String(ticketId));
-    if (!t || t.status !== 'open') return;
+    if (!t || t.status === 'closed') return;
 
     const msg = String(text || '').trim();
     if (!msg) return;
 
-    const msgs = normalizeTicketMessages(t);
-    msgs.push({
-      from: 'user',
-      text: msg,
-      at: new Date().toISOString()
-    });
-    t.messages = msgs;
+    if (!window.API) {
+      toast('ارتباط با سرور برقرار نیست', 'error');
+      return;
+    }
 
-    persistTickets();
-
-    toast('✅ پاسخ شما ارسال شد');
+    try {
+      const data = await API.tickets.reply(ticketId, msg);
+      const updated = data && data.ticket;
+      if (updated) {
+        const idx = state.tickets.findIndex(x => String(x.id) === String(ticketId));
+        if (idx >= 0) state.tickets[idx] = updated;
+      }
+      toast('✅ پاسخ شما ارسال شد');
+    } catch (err) {
+      toast(err.message || 'ارسال پاسخ ناموفق بود', 'error');
+    }
     render();
   }
 
@@ -3438,7 +3440,7 @@ function renderProductPage() {
             class="space-y-4 text-sm"
           >
             <div>
-              <label class="block text-xs tex for="field-subject"t-white/70 mb-1">موضوع تیکت *</label>
+              <label for="field-subject" class="block text-xs text-white/70 mb-1">موضوع تیکت *</label>
               <input 
                 name="subject" 
                 class="input-style w-full" 
@@ -3447,7 +3449,7 @@ function renderProductPage() {
                id="field-subject">
             </div>
             <div>
-              <label class for="field-message"="block text-xs text-white/70 mb-1">شرح مشکل *</label>
+              <label for="field-message" class="block text-xs text-white/70 mb-1">شرح مشکل *</label>
               <textarea 
                 name="message" 
                 class="input-style w-full resize-none" 
@@ -3457,8 +3459,8 @@ function renderProductPage() {
                id="field-message"></textarea>
             </div>
             <div class="flex items-center justify-between gap-3">
-              <div class="flex items-center gap-2"> for="field-priority"
-                <label class="text-xs text-white/70">اولویت:</label>
+              <div class="flex items-center gap-2"> 
+                <label for="field-priority" class="text-xs text-white/70">اولویت:</label>
                 <select name="priority" class="input-style text-xs w-32" id="field-priority">
                   <option value="normal">عادی</option>
                   <option value="urgent">فوری</option>
@@ -3497,15 +3499,23 @@ function renderProductPage() {
       ? state.myOrders
       : ordersAll.filter(o => String(o.user_phone) === String(user.phone));
 
-    // Fetch the authoritative list once per session (or after a new order).
-    // NOTE: do not re-trigger on every render — loadMyOrders() renders again.
+    // Fetch the authoritative lists once per session (or after a new order).
+    // NOTE: do not re-trigger on every render — both helpers render again.
     if (window.API && !state._myOrdersLoaded) {
       state._myOrdersLoaded = true;
       API.loadMyOrders();
     }
+    if (window.API && typeof API.loadMyTickets === 'function' && !state._ticketsLoaded) {
+      state._ticketsLoaded = true;
+      API.loadMyTickets();
+    }
 
     const ticketsAll = Array.isArray(state.tickets) ? state.tickets : [];
-    const userTickets = ticketsAll.filter(t => String(t.user_phone) === String(user.phone));
+    // `tickets.mine` is already scoped to this account by user_id; the legacy
+    // phone match is only a fallback for tickets cached from the old build.
+    const userTickets = state._ticketsLoaded
+      ? ticketsAll
+      : ticketsAll.filter(t => String(t.user_phone) === String(user.phone));
 
     const wishlist = Array.isArray(state.wishlist) ? state.wishlist : [];
 
@@ -3567,12 +3577,12 @@ function renderProductPage() {
         <div class="glass rounded-2xl p-4 sm:p-6 mb-8">
           <h2 class="text-lg sm:text-xl font-bold mb-6 flex items-center gap-2"><span>👤</span><span>ویرایش پروفایل کاربری</span></h2>
           <form onsubmit="event.preventDefault(); updateUserProfile();" class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
-       for="profile-name"      <div>
-              <label class="block text-sm text-white/70 mb-1">نام و نام خانوادگی *</label>
+             <div>
+              <label for="profile-name" class="block text-sm text-white/70 mb-1">نام و نام خانوادگی *</label>
               <input id="profile-name" class="input-style w-full" value="${user.name || ''}" placeholder="مثال: آرین علوی">
             </div>
-       for="profile-phone"      <div>
-              <label class="block text-sm text-white/70 mb-1">شماره موبایل *</label>
+             <div>
+              <label for="profile-phone" class="block text-sm text-white/70 mb-1">شماره موبایل *</label>
               <input id="profile-phone" class="input-style w-full text-left" dir="ltr" inputmode="tel"
                 value="${user.phone || ''}" placeholder="09123456789">
             </div>
@@ -3598,28 +3608,27 @@ function renderProductPage() {
 
           <form class="space-y-4 mb-6" onsubmit="event.preventDefault(); addAddressFromForm();">
             <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-           for="addr-title"    <div>
-                <label class="block text-sm text-white/70 mb-1">عنوان آدرس</label>
+            <div>
+                <label for="addr-title" class="block text-sm text-white/70 mb-1">عنوان آدرس</label>
                 <input id="addr-title" class="input-style w-full" placeholder="خانه، محل کار... (خالی = خودکار)">
               </div>
-           for="addr-postal"    <div>
-                <label class="block text-sm text-white/70 mb-1">کد پستی (۱۰ رقمی) *</label>
+              <div>
+                <label for="addr-postal" class="block text-sm text-white/70 mb-1">کد پستی (۱۰ رقمی) *</label>
                 <input id="addr-postal" class="input-style w-full text-left" dir="ltr" inputmode="numeric" maxlength="10" placeholder="1234567890" oninput="numericMask(this, 10)">
                 <p class="text-xs text-white/60 mt-1">فقط عدد، دقیقاً ۱۰ رقم</p>
               </div>
               <div class="grid grid-cols-2 gap-3">
-               for="addr-plaque"  <div>
-                  <label class="block text-sm text-white/70 mb-1">پلاک</label>
+              <div>
+                  <label for="addr-plaque" class="block text-sm text-white/70 mb-1">پلاک</label>
                   <input id="addr-plaque" class="input-style w-full text-left" dir="ltr" inputmode="numeric" maxlength="6" placeholder="12" oninput="numericMask(this, 6)">
                 </div>
-               for="addr-unit"  <div>
-                  <label class="block text-sm text-white/70 mb-1">واحد</label>
+                <div>
+                  <label for="addr-unit" class="block text-sm text-white/70 mb-1">واحد</label>
                   <input id="addr-unit" class="input-style w-full text-left" dir="ltr" inputmode="numeric" maxlength="6" placeholder="4" oninput="numericMask(this, 6)">
                 </div>
               </div>
-            </div>
-       for="addr-full"      <div>
-              <label class="block text-sm text-white/70 mb-1">آدرس کامل *</label>
+            </div>      <div>
+              <label for="addr-full" class="block text-sm text-white/70 mb-1">آدرس کامل *</label>
               <textarea id="addr-full" class="input-style w-full resize-none" rows="3" placeholder="استان، شهر، خیابان، کوچه..."></textarea>
             </div>
             <div class="flex flex-col md:flex-row items-stretch md:items-center gap-3">
@@ -3842,7 +3851,8 @@ function renderProductPage() {
                         ? `
                           <form class="mt-3" onsubmit="event.preventDefault(); replyTicket('${t.id}', this.reply.value); this.reset();">
                             <div class="flex gap-2">
-                              <input name="reply" class="flex-1 input-style" placeholder="پاسخ شما..." required>
+                              <label class="sr-only" for="ticket-reply-${t.id}">پاسخ شما</label>
+                              <input id="ticket-reply-${t.id}" name="reply" class="flex-1 input-style" placeholder="پاسخ شما..." required>
                               <button class="btn-ghost px-4 rounded-xl" type="submit">ارسال</button>
                             </div>
                           </form>
@@ -3886,8 +3896,8 @@ function renderProductPage() {
             </div>
 
             <form onsubmit="event.preventDefault(); updateUserNationalId();" class="flex flex-col sm:flex-row items-stretch sm:items-end gap-3">
-              <div class= for="settings-nid""flex-1">
-                <label class="block text-sm text-white/70 mb-1">کد ملی (۱۰ رقمی)</label>
+              <div class="flex-1">
+                <label for="settings-nid" class="block text-sm text-white/70 mb-1">کد ملی (۱۰ رقمی)</label>
                 <input id="settings-nid" class="input-style w-full text-left" dir="ltr" inputmode="numeric" maxlength="10"
                   value="${user.nationalId || ''}" placeholder="1234567890" oninput="numericMask(this, 10)">
               </div>
@@ -3911,6 +3921,7 @@ function renderProductPage() {
         ` : ''}
 
       </main>
+      ${renderUserTicketModal()}
 
     `;
   }
@@ -3968,14 +3979,14 @@ function renderProductPage() {
                 <span>👤</span> اطلاعات خریدار
               </h2>
               <div class="grid gap-4 grid-cols-1 lg:grid-cols-2">
-               for="co-name"  <div>
-                  <label class="block text-sm text-white/70 mb-2">نام و نام خانوادگی *</label>
+                 <div>
+                  <label for="co-name" class="block text-sm text-white/70 mb-2">نام و نام خانوادگی *</label>
                   <input type="text" id="co-name" name="name" required minlength="3"
                     class="w-full input-style" placeholder="نام کامل"
                     value="${user.name || ''}">
                 </div>
-               for="co-phone"  <div>
-                  <label class="block text-sm text-white/70 mb-2">شماره موبایل *</label>
+                 <div>
+                  <label for="co-phone" class="block text-sm text-white/70 mb-2">شماره موبایل *</label>
                   <input type="tel" id="co-phone" name="phone" required pattern="09[0-9]{9}"
                     class="w-full input-style text-left" dir="ltr" placeholder="09123456789"
                     value="${user.phone || ''}">
@@ -3994,7 +4005,7 @@ function renderProductPage() {
                   <div class="text-sm text-white/60 mb-2">انتخاب از آدرس‌های ذخیره‌شده:</div>
                   <div class="space-y-2">
                     ${user.addresses.map((addr, i) => `
-                      <label class="fle for="field-savedAddress"x items-center gap-3 glass rounded-xl p-3 cursor-pointer hover:bg-white/5">
+                      <label class="flex items-center gap-3 glass rounded-xl p-3 cursor-pointer hover:bg-white/5">
                         <input type="radio" name="savedAddress" value="${i}" ${i === 0 ? 'checked' : ''} id="field-savedAddress">
                         <span class="text-sm">${addr}</span>
                         <button type="button" class="ml-auto btn-ghost text-rose-400 px-2 py-1 rounded-lg"
@@ -4007,9 +4018,9 @@ function renderProductPage() {
                 <div class="text-sm text-white/60 mb-4">هیچ آدرس ذخیره‌شده‌ای ندارید. لطفاً آدرس خود را وارد کنید.</div>
               `}
 
-              <div class="grid for="co-address" gap-4">
+              <div for="co-address" class="grid gap-4">
                 <div>
-                  <label class="block text-sm text-white/70 mb-2">${user.addresses.length > 0 ? 'یا آدرس جدید' : 'آدرس کامل *'}</label>
+                  <label for="co-address" class="block text-sm text-white/70 mb-2">${user.addresses.length > 0 ? 'یا آدرس جدید' : 'آدرس کامل *'}</label>
                   <textarea id="co-address" name="address" ${user.addresses.length > 0 ? '' : 'required'} rows="3"
                     class="w-full input-style resize-none" placeholder="استان، شهر، خیابان، کوچه، پلاک، واحد..."></textarea>
                 </div>

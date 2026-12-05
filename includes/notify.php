@@ -83,6 +83,24 @@ final class Notifier
         );
     }
 
+    /**
+     * Support-ticket e-mail.
+     * @param array<string,mixed> $user
+     */
+    public static function sendTicketUpdate(array $user, string $ticketId, string $statusLabel): bool
+    {
+        $email = (string) ($user['email'] ?? '');
+        if ($email === '') {
+            return false;
+        }
+        return self::sendMail(
+            $email,
+            'تیکت پشتیبانی #' . substr($ticketId, -6),
+            "وضعیت تیکت شما: {$statusLabel}\nبرای مشاهدهٔ کامل گفتگو وارد حساب کاربری خود شوید.",
+            $user
+        );
+    }
+
     // ── Transports ──────────────────────────────────────────────────────────
 
     /** @param array<string,mixed> $user */
