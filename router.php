@@ -62,9 +62,21 @@ if (!str_ends_with($uri, '.php')) {
         readfile($file);
         exit;
     }
-    if ($uri !== '/' && !is_file($base . $uri)) { // مسیر ناموجود SPA → index.html (router فرعی admin.html)
-        $admin = preg_match('~^/admin(/|$)~', $uri) ? $base . '/admin.html' : null;
-        $target = $admin ?: $base . '/index.html';
+    if ($uri !== '/' && !is_file($base . $uri)) {
+        // /admin → admin.html؛ مسیرهای شناخته‌شدهٔ SPA → index.html؛ بقیه ۴۰۴ واقعی
+        $spa = '~^/(shop|product|cart|checkout|login|profile|blog|article|about|terms|privacy|returns)(/|$)~';
+        if (preg_match('~^/admin(/|$)~', $uri)) {
+            $target = $base . '/admin.html';
+        } elseif (preg_match($spa, $uri)) {
+            $target = $base . '/index.html';
+        } else {
+            http_response_code(404);
+            header('Content-Type: text/html; charset=utf-8');
+            $secHeaders();
+            $nf = $base . '/404.html';
+            if (is_file($nf)) { readfile($nf); } else { echo "404 Not found\n"; }
+            exit;
+        }
         if (is_file($target)) {
             header('Content-Type: text/html; charset=utf-8');
             header('Cache-Control: no-cache');

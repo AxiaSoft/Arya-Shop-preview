@@ -1,11 +1,23 @@
 // ═══════════════════════════════════════════════════════════════
-// NAVIGATION + مسیریابی مرورگر (پشتیبانی از دکمه بازگشت/جلو)
+// NAVIGATION + مسیریابی مرورگر (آدرس واقعی به‌جای #/ با پشتیبانی عقب‌رو)
 // File: assets/js/navigation.js
 //
 // این فایل هم در index.html و هم در admin.html بارگذاری می‌شود.
 // تشخیص اینکه در کدام صفحه هستیم از روی location.pathname انجام
 // می‌شود (نه از روی وجود عناصر DOM)، چون این کد پیش از پردازش کامل
 // <body> اجرا می‌شود.
+//
+// ── آدرس‌ها ──────────────────────────────────────────────────
+// ویترین:  /shop  /cart  /checkout  /login  /profile  /blog
+//          /article  /about  /terms  /privacy  /returns  /product
+// پنل:     admin.html#/admin/<tab>   (فایل جدا، ایندکس نمی‌شود)
+//
+// آدرس‌های قدیمی `#/shop` هم خوانده می‌شوند تا لینک‌های پیش از این
+// تغییر و بوکمارک‌های کاربران نشکنند؛ ولی آدرس تازه‌ای که نوشته می‌شود
+// همیشه مسیر واقعی است.
+//
+// اگر سایت در زیرپوشه سرو می‌شود، پیش از این فایل مقدار
+// `window.ARYA_BASE_PATH = '/shop-name'` را بگذارید.
 // ═══════════════════════════════════════════════════════════════
 
 function _isAdminHtmlPage() {
@@ -13,60 +25,84 @@ function _isAdminHtmlPage() {
   catch (e) { return false; }
 }
 
-// آدرس (هش) درست را بر اساس وضعیت فعلی برنامه محاسبه می‌کند
-function computeCanonicalHash() {
-  try {
-    if (typeof state === 'undefined') return null;
-
-    if (_isAdminHtmlPage()) {
-      // در پنل مدیریت، فقط وقتی که لاگین موفق شده مسیر را همگام کن
-      // (تا پیش از ورود، هش صفحه دستکاری نشود)
-      if (!state.isAdmin) return null;
-      const tab = state.adminTab || 'dashboard';
-      return '#/admin/' + tab;
-    }
-
-    return '#/' + (state.page || 'home');
-  } catch (e) {
-    return null;
-  }
+/** مسیر پایه (برای استقرار در زیرپوشه) — خالی یعنی ریشهٔ دامنه. */
+function aryBasePath() {
+  return String(window.ARYA_BASE_PATH || '').replace(/\/+$/, '');
 }
 
-// بعد از هر رندر واقعی صدا زده می‌شود تا آدرس نوار مرورگر با وضعیت
-// فعلی برنامه هماهنگ شود. از history.pushState استفاده می‌شود
-// (نه location.hash) تا رویداد popstate/hashchange دوباره تریگر
-// نشود و حلقه بی‌نهایت رخ ندهد.
+/** بخش اول مسیر واقعی، با حذف base و index.html: '/shop/x' → 'shop'. */
+function aryPathSegment() {
+  try {
+    var p = String(location.pathname || '/');
+    var base = aryBasePath();
+    if (base && p.indexOf(base) === 0) p = p.slice(base.length);
+    p = p.replace(/^\/+/, '').replace(/index\.html?$/i, '').replace(/\/+$/, '');
+    return (p.split('/')[0] || '').toLowerCase();
+  } catch (e) { return ''; }
+}
+
+/** صفحهٔ جاری از روی آدرس: هش قدیمی اول، بعد مسیر واقعی. */
+function aryRouteFromLocation() {
+  if (_isAdminHtmlPage()) {
+    var raw = String(location.hash || '').replace(/^#\/?/, '');
+    var parts = raw.split('/').filter(Boolean);
+    if (parts[0] === 'admin') return { admin: true, tab: parts[1] || 'dashboard' };
+    return { admin: true, tab: 'dashboard' };
+  }
+  var h = String(location.hash || '').replace(/^#\/?/, '');
+  if (h) return { page: (h.split('/')[0] || 'home').toLowerCase() };
+  return { page: aryPathSegment() || 'home' };
+}
+
+/** آدرسی که باید در نوار مرورگر نوشته شود. */
+function computeCanonicalUrl() {
+  try {
+    if (typeof state === 'undefined') return null;
+    var base = aryBasePath();
+
+    if (_isAdminHtmlPage()) {
+      // پنل فایل جداست؛ فقط بعد از ورود، مسیرش را هم‌گام کن
+      if (!state.isAdmin) return null;
+      return '#/admin/' + (state.adminTab || 'dashboard');
+    }
+
+    var page = String(state.page || 'home').toLowerCase();
+    return (base || '') + '/' + (page === 'home' ? '' : page);
+  } catch (e) { return null; }
+}
+
+// نام قدیمی، برای سازگاری با فراخوانی‌های موجود
+function computeCanonicalHash() { return computeCanonicalUrl(); }
+
+/** بعد از هر رندر، آدرس را با وضعیت هم‌گام می‌کند (بدون حلقه). */
 function syncHistoryWithState() {
-  const target = computeCanonicalHash();
+  var target = computeCanonicalUrl();
   if (!target) return;
   try {
-    if (location.hash !== target) {
-      history.pushState({ __appNav: true, hash: target }, '', target);
+    var currentPath = _isAdminHtmlPage() ? (location.pathname + location.search + location.hash) : String(location.pathname || '/');
+    var wanted = _isAdminHtmlPage() ? (location.pathname + location.search + target) : target;
+    if (currentPath !== wanted) {
+      history.pushState({ __appNav: true, url: target }, '', wanted);
     }
   } catch (e) {}
 }
 
-// وقتی کاربر دکمه بازگشت/جلو مرورگر را می‌زند (یا هش به هر شکلی
-// تغییر می‌کند)، وضعیت برنامه را از روی آدرس فعلی بازسازی می‌کند
-function applyHashToState() {
+/** دکمهٔ بازگشت/جلو یا ورود مستقیم با آدرس: وضعیت را از آدرس می‌سازد. */
+function applyUrlToState() {
   try {
     if (typeof state === 'undefined') return;
-    const raw = location.hash.replace(/^#\/?/, '');
-    if (!raw) return;
+    var route = aryRouteFromLocation();
 
-    const parts = raw.split('/').filter(Boolean);
-
-    if (parts[0] === 'admin') {
-      if (!_isAdminHtmlPage()) return; // فقط در admin.html معنا دارد
-      const tab = parts[1] || 'dashboard';
-      if (state.adminTab !== tab) {
-        state.adminTab = tab;
+    if (route.admin) {
+      if (!_isAdminHtmlPage()) return;
+      if (state.adminTab !== route.tab) {
+        state.adminTab = route.tab;
         if (typeof render === 'function') render();
       }
       return;
     }
 
-    const page = parts[0];
+    var page = route.page;
     if (page && page !== state.page) {
       state.prevPage = state.page;
       state.page = page;
@@ -75,6 +111,9 @@ function applyHashToState() {
     }
   } catch (e) {}
 }
+
+// نام قدیمی، برای سازگاری
+function applyHashToState() { applyUrlToState(); }
 
 // ───────── goTo مشترک بین سایت اصلی و پنل مدیریت ─────────
 function resetProductFilters() {
@@ -87,7 +126,7 @@ function goTo(page, data = null) {
   var _prev = state.page;
   state.prevPage = state.page;
   state.page = page;
-  // ترک صفحهٔ فروشگاه/محصول ⇒ پاک‌سازی فیلترها (سفر بعدی از بالای صفحه و بدون فیلتر شروع می‌شود)
+  // ترک صفحهٔ فروشگاه/محصول ⇒ پاک‌سازی فیلترها
   if (_prev === 'shop' && page !== 'shop') resetProductFilters();
   if (_prev === 'product' && page !== 'product') resetProductFilters();
   state.mobileMenuOpen = false;
@@ -98,27 +137,27 @@ function goTo(page, data = null) {
 
   render();
   window.scrollTo({ top: 0, behavior: 'smooth' });
-  // هماهنگ‌سازی آدرس با تاخیر کوتاه، بعد از اینکه رندر واقعی انجام شد
-  // (doRender در functions.js نیز syncHistoryWithState را صدا می‌زند؛
-  // این فراخوانی برای اطمینان بیشتر و واکنش سریع‌تر است)
   setTimeout(syncHistoryWithState, 0);
 }
 
-// اعمال فوری صفحه از روی هش آدرس، پیش از اولین رندر واقعی
-// (چون render() با requestAnimationFrame به تاخیر می‌افتد، این فراخوانی
-// همزمان تضمین می‌کند state.page درست باشد پیش از نقاشی اول صفحه)
-// در «ورود اول» فقط لینک‌های عمیق (محصول/مقاله/بلاگ/ادمین با آی‌دی) از هش
-// خوانده می‌شوند؛ هش‌های عمومی مثل #/shop که از نشستِ پیشین باقی مانده‌اند
-// نادیده گرفته می‌شوند تا سایت همیشه با صفحهٔ هوم باز شود (تغییر درخواستی).
+// اعمال فوری مسیر پیش از اولین رندر واقعی.
+// در «ورود اول» فقط لینک‌های عمیق خوانده می‌شوند؛ مسیرهای عمومی مثل /shop که
+// از نشست پیشین مانده‌اند نادیده گرفته می‌شوند تا سایت با صفحهٔ هوم باز شود.
 try {
+  var _p0 = aryPathSegment();
   var _h0 = String(location.hash || '').replace(/^#\/?/, '');
-  if (/^(product|article|blog|admin)(\/|$)/.test(_h0)) applyHashToState();
+  var _deep = /^(product|article|blog|admin)(\/|$)/.test(_h0) ||
+              /^(product|article|blog)(\/|$)/.test(_p0);
+  if (_deep) applyUrlToState();
   else if (state.page !== 'home') { state.page = 'home'; }
-} catch (e) { applyHashToState(); }
+} catch (e) { applyUrlToState(); }
 
-window.addEventListener('popstate', applyHashToState);
-window.addEventListener('hashchange', applyHashToState);
+window.addEventListener('popstate', applyUrlToState);
+window.addEventListener('hashchange', applyUrlToState); // لینک‌های قدیمی #/
 
 window.goTo = goTo;
 window.syncHistoryWithState = syncHistoryWithState;
+window.applyUrlToState = applyUrlToState;
 window.applyHashToState = applyHashToState;
+window.computeCanonicalUrl = computeCanonicalUrl;
+window.aryPathSegment = aryPathSegment;

@@ -51,6 +51,25 @@ RedirectMatch 404 ^/.git(/|$)
     </IfModule>
 
 
+# ── مسیرهای واقعی SPA (بدون #/) ──────────────────────────────
+# /shop و /blog و … همان index.html هستند ولی آدرس واقعی دارند.
+# فایل/پوشهٔ موجود دست‌نخورده سرو می‌شود؛ /admin به admin.html می‌رود؛
+# هر مسیر ناشناس، ۴۰۴ واقعی است (نه یک ۲۰۰ با صفحهٔ خالی — برای سئو مهم است).
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /
+
+    RewriteRule ^admin(/.*)?$ admin.html [L]
+
+    RewriteCond %{REQUEST_FILENAME} -f [OR]
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteRule ^ - [L]
+
+    RewriteRule ^(shop|product|cart|checkout|login|profile|blog|article|about|terms|privacy|returns)(/.*)?$ index.html [L]
+    RewriteRule ^ - [R=404,L]
+</IfModule>
+ErrorDocument 404 /404.html
+
 # ── HTTPS enforcement (در صورت وجود گواهی، کامنت این ۴ خط را بردارید) ──
 # <IfModule mod_rewrite.c>
 #     RewriteEngine On
