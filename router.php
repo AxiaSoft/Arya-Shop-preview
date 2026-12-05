@@ -64,6 +64,13 @@ if (!str_ends_with($uri, '.php')) {
     }
     if ($uri !== '/' && !is_file($base . $uri)) {
         // /admin → admin.html؛ مسیرهای شناخته‌شدهٔ SPA → index.html؛ بقیه ۴۰۴ واقعی
+        if (preg_match('~^/invoice$~', $uri)) {
+            // فاکتور با همان اکشن Db.php سرو می‌شود
+            $_GET['action'] = 'invoice';
+            $_REQUEST['action'] = 'invoice';
+            require $base . '/Db.php';
+            exit;
+        }
         $spa = '~^/(shop|product|cart|checkout|login|profile|blog|article|about|terms|privacy|returns)(/|$)~';
         if (preg_match('~^/admin(/|$)~', $uri)) {
             $target = $base . '/admin.html';

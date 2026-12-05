@@ -126,6 +126,20 @@ These are real features of the other line, kept in `git log` (commits `9d96947`,
       shapes match the published APIs and are covered by 111 offline checks, but the first live
       transaction per gateway is still a step the shop owner has to take.
 
+## Ported in the sixth pass
+
+16. **Order invoices** — `/invoice?id=…&t=…` renders a standalone, printable receipt: shop identity
+    (with «در حال تکمیل» where it is genuinely missing), items, subtotal/shipping/discount/total,
+    payment state with gateway label and reference, delivery slot, tracking code, Jalali date and the
+    return window. The link is signed (HMAC over order id + creation time) and only issued by
+    `invoice_link`, which requires either an admin session or the phone number the order was placed
+    with — knowing an order id is not enough. Everything user-supplied is escaped (the test feeds a
+    `<script>` name and an `onerror` image through it). Clean route added to `.htaccess`, `router.php`
+    and the nginx sample.
+17. **SMS on order status** — changing an order's status used to mail the customer and silently stop
+    when there was no e-mail on file. Now the SMS goes out first (if the SMS panel is on), then the
+    e-mail — customers without an e-mail address finally hear about their order.
+
 ## What is left, and why it is not code-only
 
 1. **The scorecard — done.** `AUDIT_REPORT.md` §26 (EN) and ۲۶ (FA) score *this* tree on the same seven
@@ -138,7 +152,7 @@ These are real features of the other line, kept in `git log` (commits `9d96947`,
 
 `tests/php/shop_identity_test.php` 43 · `tests/php/mailer_test.php` 56 · `tests/php/sms_test.php` 64 ·
 `identity_site` 33 · `identity_admin` 22 · `pagination` 19 · `images` 18 · `email_admin` 31 ·
-`sms_admin` 31 · `routing` 21 · `seo` 28 · `payments` 111 · `payments_admin` 39 → **516 checks**, plus main's `tests/aria-regression.test.js` (r40→r46 ALL GREEN) and
+`sms_admin` 31 · `routing` 21 · `seo` 28 · `payments` 111 · `payments_admin` 39 · `invoice` 72 · `invoice_ui` 12 → **600 checks**, plus main's `tests/aria-regression.test.js` (r40→r46 ALL GREEN) and
 `php -l` on 22 files.
 
 ## Persian summary

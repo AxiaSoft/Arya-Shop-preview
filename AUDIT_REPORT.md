@@ -2269,3 +2269,21 @@ integration. Those are the next three numbers, in that order.
 تأیید دوباره با همان مبلغ انجام می‌شود و callback تکراری سفارش را عقب نمی‌برد. امتیاز وزنی از ۷۵ به
 **۷۹** و برداشت کلی به **۸۱** رسید؛ سقف بعدی: نخستین تراکنش واقعی هر درگاه، فاکتور/رسید، و اتصال به
 شرکت حمل.
+
+### 26.5 Update — invoices (batch 6)
+
+An order can now produce a document: `/invoice` renders a standalone, printable receipt with the shop
+identity, items, subtotal/shipping/discount, payment state and reference, delivery slot, tracking code
+and Jalali date. The link is signed, and only issued to an admin session or the phone the order was
+placed with. Order status changes also send an SMS now (previously e-mail only, and silently nothing
+when no e-mail was on file).
+
+| Dimension | §26.4 | **Now** | Why |
+|---|---:|---:|---|
+| E-commerce | 80 | **83** | receipts are a legal-ish expectation in Iranian e-commerce, and the missing-e-mail hole for status updates is closed |
+| Code quality | 77 | **78** | one self-contained renderer with 84 offline checks, no template engine, no external assets |
+| **Weighted** | 79 | **80** | |
+| *Holistic* | 81 | **82** | |
+
+Still capped by the same three things: no live payment transaction on a real merchant account, no
+carrier integration (tracking codes are manual), and no e-mail/PDF delivery of the invoice itself.
