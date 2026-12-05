@@ -4097,6 +4097,23 @@ function renderProductPage() {
     render();
   }
 
+  // ── فاکتور سفارش ────────────────────────────────────────────
+  // لینک امضاشده از سرور گرفته می‌شود؛ خودِ صفحهٔ فاکتور، HTML مستقل و قابل چاپ است.
+  function aryOpenInvoice(orderId) {
+    if (!window.AryaServer || typeof AryaServer.call !== 'function') {
+      if (window.toast) toast('فاکتور فقط در حالت سرور در دسترس است', 'warning');
+      return;
+    }
+    const phone = (state.user && state.user.phone) ? String(state.user.phone) : '';
+    AryaServer.call('invoice_link', { params: { id: String(orderId), phone } }).then(r => {
+      if (!r || !r.ok || !r.data || !r.data.url) {
+        if (window.toast) toast((r && r.msg) || 'فاکتور در دسترس نیست', 'warning');
+        return;
+      }
+      window.open(r.data.url, '_blank', 'noopener');
+    }).catch(() => { if (window.toast) toast('ارتباط با سرور برقرار نشد', 'error'); });
+  }
+
   function aryUserCopyTracking(orderId) {
     const o = (state.orders || []).find(x => String(x.id) === String(orderId));
     const code = o && String(o.tracking_code || '').trim();
@@ -4527,7 +4544,13 @@ function renderProductPage() {
                         </div>
                         <div class="flex items-center justify-between gap-3 text-sm">
                           <span class="text-white/60">${window.utils && utils.formatDate ? utils.formatDate(order.created_at) : (order.created_at || '')}</span>
-                          <span class="text-emerald-400 font-bold">${window.utils && utils.formatPrice ? utils.formatPrice(order.total) : (order.total || '')}</span>
+                          <div class="flex items-center gap-2">
+                            <button type="button" onclick="aryOpenInvoice('${aryEsc(String(order.id))}')"
+                                    class="text-[10px] px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-white/70 hover:text-white transition-colors inline-flex items-center gap-1">
+                              ${aryIcon('card', 'w-3 h-3')} فاکتور
+                            </button>
+                            <span class="text-emerald-400 font-bold">${window.utils && utils.formatPrice ? utils.formatPrice(order.total) : (order.total || '')}</span>
+                          </div>
                         </div>
                         ${addrTxt ? `<p class="text-[11px] text-white/40 leading-5 flex items-start gap-1.5"><span class="mt-0.5 inline-flex text-blue-300/70">${aryIcon('pin', 'w-3.5 h-3.5')}</span><span class="min-w-0 break-words">${aryEsc(addrTxt)}</span></p>` : ''}
                         ${st === 'canceled' && order.cancel_reason ? `<p class="text-[11px] text-rose-300/80">دلیل لغو: ${aryEsc(String(order.cancel_reason))}</p>` : ''}
@@ -4751,6 +4774,7 @@ function renderProductPage() {
   window.replyTicket          = replyTicket;
   window.toggleUserTicketThread = toggleUserTicketThread;
   window.aryUserCopyTracking   = aryUserCopyTracking;
+  window.aryOpenInvoice        = aryOpenInvoice;
   window.openUserTicketModal  = openUserTicketModal;
   window.closeUserTicketModal = closeUserTicketModal;
 })();

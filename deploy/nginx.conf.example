@@ -41,6 +41,9 @@ server {
         add_header X-Robots-Tag "noindex, nofollow" always;
     }
 
+    # ── فاکتور: آدرس تمیز ────────────────────────────────────
+    location = /invoice { rewrite ^ /Db.php?action=invoice last; }
+
     # ── API ──────────────────────────────────────────────────
     location = /Db.php {
         include fastcgi_params;

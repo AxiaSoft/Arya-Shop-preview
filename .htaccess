@@ -61,6 +61,9 @@ RedirectMatch 404 ^/.git(/|$)
 
     RewriteRule ^admin(/.*)?$ admin.html [L]
 
+    # فاکتور: آدرس تمیز، همان اکشن Db.php
+    RewriteRule ^invoice$ Db.php?action=invoice [L,QSA]
+
     RewriteCond %{REQUEST_FILENAME} -f [OR]
     RewriteCond %{REQUEST_FILENAME} -d
     RewriteRule ^ - [L]

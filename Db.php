@@ -47,6 +47,7 @@ require_once __DIR__ . '/includes/shop_identity.php';
 require_once __DIR__ . '/includes/mailer.php';
 require_once __DIR__ . '/includes/sms.php';
 require_once __DIR__ . '/includes/payments.php';
+require_once __DIR__ . '/includes/invoice.php';
 
 ary_session_start();
 ary_send_headers();
@@ -406,12 +407,24 @@ function ary_mail_order_status(string $orderId, string $status): void {
 
     $phone = (string) ($order['user_phone'] ?? '');
     if ($phone === '') return;
+
+    $name = (string) ($order['user_name'] ?? '');
+
+    // پیامک وضعیت: مشتریانی که ایمیل ندارند هم باید خبر بگیرند (هرگز باعث شکست ذخیره نمی‌شود)
+    try {
+        if (class_exists('Sms') && Sms::enabled()) {
+            Sms::send($phone, 'سفارش ' . $orderId . ' — ' . $label . ' | جمع: '
+                . number_format((float) ($order['total'] ?? 0)) . ' تومان', 'order_status');
+        }
+    } catch (Throwable $e) {
+        ary_log('sms_order_status', $e->getMessage());
+    }
+
     $su = $eng->pdo()->prepare('SELECT ' . $q('email') . ' FROM ' . $q('users') . ' WHERE ' . $q('phone') . ' = ? LIMIT 1');
     $su->execute([$phone]);
     $email = (string) ($su->fetchColumn() ?: '');
     if ($email === '') return;
 
-    $name = (string) ($order['user_name'] ?? '');
     $body = "سلام" . ($name !== '' ? ' ' . $name : '') . "،\n\n"
         . "وضعیت سفارش " . $orderId . " به «" . $label . "» تغییر کرد.\n\n"
         . "مبلغ سفارش: " . number_format((float) ($order['total'] ?? 0)) . " تومان\n"
@@ -669,6 +682,71 @@ if ($action === 'pay_callback') {
         ary_log('payment', 'CALLBACK error — ' . $e->getMessage());
         $go('fail', '', 'خطا در بررسی پرداخت.');
     }
+}
+
+// ── فاکتور سفارش: لینک امضاشده (صاحب سفارش یا مدیر) + صفحهٔ قابل چاپ ──
+if ($action === 'invoice_link') {
+    $id = trim((string) ($_GET['id'] ?? ''));
+    if (!ary_safe_id($id)) fail('شناسهٔ سفارش نامعتبر است.', 400);
+    $eng = engine();
+    createSchema($eng);
+    $Q = static fn(string $t): string => AryaDbEngine::quoteIdent($eng->driver, $t);
+    $st = $eng->pdo()->prepare('SELECT * FROM ' . $Q('orders') . ' WHERE ' . $Q('id') . ' = ? LIMIT 1');
+    $st->execute([$id]);
+    $order = $st->fetch();
+    if (!$order) fail('سفارش یافت نشد.', 404);
+
+    if (!$isAdmin) {
+        $phone = preg_replace('/\D/', '', ary_clean_text((string) ($_GET['phone'] ?? $_SESSION['user_phone'] ?? ''), 20));
+        if (!ary_is_ir_phone($phone) || (string) ($order['user_phone'] ?? '') !== $phone) {
+            fail('برای دریافت فاکتور باید با همان شمارهٔ ثبت سفارش وارد شده باشید.', 403);
+        }
+    }
+    $base = Payments::settings()['callback_base'] !== ''
+        ? rtrim((string) Payments::settings()['callback_base'], '/')
+        : Payments::guessBase();
+    $token = Invoice::token($id, (string) ($order['created_at'] ?? ''));
+    ok(['url' => $base . '/invoice?id=' . rawurlencode($id) . '&t=' . $token]);
+}
+
+if ($action === 'invoice') {
+    // صفحهٔ HTML است، نه JSON؛ خطاها هم به زبان انسان‌اند.
+    $escape = static function (string $m): void {
+        header('Content-Type: text/plain; charset=utf-8');
+        echo $m;
+        exit;
+    };
+    $id = trim((string) ($_GET['id'] ?? ''));
+    $token = trim((string) ($_GET['t'] ?? ''));
+    if (!ary_safe_id($id) || $token === '') {
+        http_response_code(400);
+        $escape('شناسهٔ سفارش یا امضای لینک نامعتبر است.');
+    }
+    $eng = engine();
+    createSchema($eng);
+    $Q = static fn(string $t): string => AryaDbEngine::quoteIdent($eng->driver, $t);
+    $st = $eng->pdo()->prepare('SELECT * FROM ' . $Q('orders') . ' WHERE ' . $Q('id') . ' = ? LIMIT 1');
+    $st->execute([$id]);
+    $order = $st->fetch();
+    if (!$order) {
+        http_response_code(404);
+        $escape('سفارش یافت نشد.');
+    }
+    if (!Invoice::tokenValid($id, (string) ($order['created_at'] ?? ''), $token)) {
+        http_response_code(403);
+        $escape('امضای لینک معتبر نیست. لینک فاکتور را از بخش «سفارش‌های من» دوباره بگیرید.');
+    }
+
+    $identity = [];
+    try { $identity = ShopIdentity::presentPublic(ShopIdentity::load()); } catch (Throwable $e) {}
+    $labels = [];
+    foreach (Payments::catalog() as $g) $labels[$g['id']] = $g['label'];
+
+    header('Content-Type: text/html; charset=utf-8');
+    header('Cache-Control: no-store, max-age=0');
+    header('X-Robots-Tag: noindex, nofollow');
+    echo Invoice::html($order, $identity, ['gatewayLabels' => $labels]);
+    exit;
 }
 
 // ── پنل ایمیل: حساب SMTP، کلید هر رویداد و گزارش ارسال ──
