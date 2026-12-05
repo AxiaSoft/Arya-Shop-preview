@@ -214,7 +214,11 @@ function goTo(page, data = null) {
 try {
   var _p0 = aryPathSegment();
   var _h0 = String(location.hash || '').replace(/^#\/?/, '');
-  var _deep = /^(product|article|blog|admin)(\/|$)/.test(_h0) ||
+  // هشِ موجود در آدرس، «قصد صریح» کاربر است (کلیک داخل سایت، رفرش، یا بازگشت
+  // از صفحهٔ ۴۰۴)؛ پس هر صفحهٔ شناخته‌شده در هش باز می‌شود، نه فقط مقاله/محصول.
+  // مسیر واقعی اما فقط برای لینک عمیق خوانده می‌شود تا نشست پیشین سایت را
+  // روی /shop باز نکند.
+  var _deep = /^(product|article|blog|admin|shop|cart|checkout|login|profile|about|terms|privacy|returns)(\/|$)/.test(_h0) ||
               /^(product|article|blog)(\/|$)/.test(_p0);
   if (_deep) applyUrlToState();
   else if (state.page !== 'home') { state.page = 'home'; }
