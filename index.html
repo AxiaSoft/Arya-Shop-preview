@@ -13,14 +13,24 @@
         'terms', 'privacy', 'returns', 'about', 'contact'];
       var path = location.pathname || '/';
       var parts = path.split('/').filter(Boolean);
-      var root = path;
+      var root = null;
+
+      // 1) a known route segment tells us where the app root is: /sub/product/x -> /sub/
       for (var i = 0; i < parts.length; i++) {
         if (segments.indexOf(parts[i].toLowerCase()) !== -1) {
           root = '/' + parts.slice(0, i).join('/');
           break;
         }
       }
-      root = root.replace(/\/index\.html$/i, '/');
+      // 2) a directory URL is its own root
+      if (root === null && /\/$/.test(path)) root = path;
+      // 3) an unknown route (e.g. /this-page-does-not-exist): the parent is the root.
+      //    This keeps assets loading even on a URL that renders the 404 view.
+      if (root === null) {
+        var cut = path.lastIndexOf('/');
+        root = cut > 0 ? path.slice(0, cut) : '/';
+      }
+
       if (!/\/$/.test(root)) root += '/';
       root = root.replace(/\/{2,}/g, '/');
       var base = document.createElement('base');

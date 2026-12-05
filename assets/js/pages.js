@@ -944,12 +944,25 @@ function getFilteredProducts() {
 
 function renderShopProductsOnly() {
   const filteredProducts = getFilteredProducts();
+  const loaded = (state.products || []).length;
+  const total = Number(state.catalogTotal) || loaded;
+  const hasMore = loaded < total;
+  const loadMore = hasMore
+    ? `<div class="flex flex-col items-center gap-2 mt-8">
+         <button type="button" onclick="API.loadMoreProducts()" ${state.catalogLoadingMore ? 'disabled' : ''}
+           class="btn-ghost px-8 py-3 rounded-xl font-bold text-sm">
+           ${state.catalogLoadingMore ? 'در حال دریافت…' : 'نمایش محصولات بیشتر'}
+         </button>
+         <span class="text-xs text-white/50">${utils.formatNumberFa(loaded)} از ${utils.formatNumberFa(total)} محصول نمایش داده شده</span>
+       </div>`
+    : '';
 
   if (filteredProducts.length > 0) {
     return `
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-6">
         ${filteredProducts.map((p, i) => renderProductCard(p, i)).join('')}
       </div>
+      ${loadMore}
     `;
   }
 
@@ -3945,6 +3958,33 @@ function renderProductPage() {
   window.openUserTicketModal  = openUserTicketModal;
   window.closeUserTicketModal = closeUserTicketModal;
 })();
+
+//═════════════════════════════════════════════════════════════════════════════════
+// 404 PAGE
+//═════════════════════════════════════════════════════════════════════════════════
+function renderNotFoundPage() {
+  const path = (typeof location !== 'undefined' ? location.pathname : '');
+
+  return `
+    ${typeof renderHeader === 'function' ? renderHeader() : ''}
+
+    <main id="main-content" class="max-w-2xl mx-auto px-4 lg:px-8 py-16 lg:py-24 text-center">
+      <div class="text-7xl mb-6">🧭</div>
+      <h1 class="text-2xl lg:text-4xl font-black mb-4">این صفحه پیدا نشد</h1>
+      <p class="text-white/70 mb-2">آدرسی که باز کرده‌اید در فروشگاه وجود ندارد یا حذف شده است.</p>
+      ${path && path !== '/' ? `<p class="text-xs text-white/40 mb-8 font-mono break-all" dir="ltr">${utils.escapeHtml(path)}</p>` : '<div class="mb-8"></div>'}
+      <div class="flex flex-col sm:flex-row gap-3 justify-center">
+        <button type="button" onclick="goTo('shop')" class="btn-primary px-6 py-3 rounded-xl font-bold">رفتن به فروشگاه</button>
+        <button type="button" onclick="goTo('home')" class="btn-ghost px-6 py-3 rounded-xl font-bold">صفحه اصلی</button>
+      </div>
+      <p class="text-white/50 text-xs mt-8">اگر فکر می‌کنید اشتباهی رخ داده، از <a href="/contact" class="text-violet-300 underline" onclick="event.preventDefault(); goTo('contact')">صفحه تماس</a> به ما اطلاع دهید.</p>
+    </main>
+
+    ${typeof renderFooter === 'function' ? renderFooter() : ''}
+  `;
+}
+
+window.renderNotFoundPage = renderNotFoundPage;
 
 //═════════════════════════════════════════════════════════════════════════════════
 // CHECKOUT PAGE

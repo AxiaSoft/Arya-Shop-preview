@@ -1375,13 +1375,76 @@ this sandbox. The fallback was reproduced in the test server instead.
 
 ---
 
-## ۲۰. گزارش فارسی — وضعیت پس از رفع مسدودکننده‌ها و بهینه‌سازی
+---
 
-### ۲۰.۱ چه اتفاقی افتاد
+## 20. Polish pass — catalogue pagination, a real 404 and the support badge
+
+Three loose ends found while testing §19.
+
+### 20.1 The catalogue silently stopped at 24 products (FUN-11)
+
+`API.loadCatalog()` asked for `limit: 50` once and never paged. The API caps a page at 50
+(`Catalog::products` — `min(50, …)`), so a shop with 80 products showed 50 and the rest were
+invisible; there was no way to reach them from the UI.
+
+- The first request is now `limit: 24, offset: 0` and `state.catalogTotal` keeps the server's
+  `total`.
+- `API.loadMoreProducts()` appends the next page (de-duplicated by id), re-renders only the grid
+  (`updateShopProductsOnly()`), and guards against double clicks with `state.catalogLoadingMore`.
+- The shop grid ends with a «نمایش محصولات بیشتر» button and a counter
+  («۲۴ از ۳۰ محصول نمایش داده شده»), both hidden once everything is loaded.
+- Client-side filtering (category, search, price, sort) still runs over what is loaded, so the
+  filter chips stay instant; the counter makes the loaded/total distinction explicit.
+
+### 20.2 Unknown URLs rendered the home page (SEO)
+
+`parseLocation()` mapped anything unknown to `home`, so `/typo` showed the storefront with the home
+canonical — a soft 404 that search engines index as duplicate content.
+
+- Unknown paths now resolve to a `notfound` route with its own view (`renderNotFoundPage()`): a real
+  `<h1>`, the requested path (escaped), links to the shop, home and contact page.
+- `PAGE_META.notfound` sets `noindex,follow`, and the canonical/`og:url` point at the requested URL
+  rather than at a page that does not exist.
+
+### 20.3 The admin sidebar had no signal for new tickets (FUN-12 follow-up)
+
+`adminBootstrap()` existed but was never called, and the support tab only loaded on first render, so
+the sidebar could not show anything. `startAdminPanel()` now calls `loadAdminTickets()` once after
+the session is verified, and the «پشتیبانی» tab renders an amber badge with the number of tickets
+still waiting for an admin reply (`status === 'open'`; `answered` means the customer is waiting, not
+the shop).
+
+### 20.4 A bug the 404 work exposed in the `<base>` bootstrap
+
+With `<base>` derived only from known route segments, `/this-page-does-not-exist` produced
+`<base href="/this-page-does-not-exist/">`, so `configuration.js` 404'd and the page died with
+`config is not defined`. The bootstrap now falls back to the parent directory of any unknown path,
+which is correct both at the root and inside a sub-directory.
+
+### 20.5 Verification
+
+```
+/shop                     first page 24 of 30 · «نمایش محصولات بیشتر» visible
+                          counter «۲۴ از ۳۰ محصول نمایش داده شده»
+API.loadMoreProducts()    30 loaded · button gone · requested offsets 0, 24
+/this-page-does-not-exist h1 «این صفحه پیدا نشد» · title «صفحه یافت نشد | آریا شاپ»
+                          robots noindex,follow · canonical = requested URL · 0 console errors
+admin panel (3 tickets)   sidebar «💬 1 پشتیبانی» (1 open, 1 answered, 1 closed)
+```
+
+All fourteen jsdom suites (storefront, checkout, admin login, XSS, images, CSS, SEO/a11y, tickets,
+coupons, admin tabs, path router, pagination/404, badge) pass with zero console errors, and
+`tools/check-markup.mjs` reports no markup defects.
+
+---
+
+## ۲۱. گزارش فارسی — وضعیت پس از رفع مسدودکننده‌ها و بهینه‌سازی
+
+### ۲۱.۱ چه اتفاقی افتاد
 
 پس از تأیید شما، فقط **مسدودکننده‌های P0** (مواردی که انتشار سایت را خطرناک یا فروش را غیرممکن می‌کردند) پیاده‌سازی شد. رویکرد این بود که هیچ چیز «وصله‌ای» نشود: لایهٔ بک‌اند از نو و به‌صورت ماژولار نوشته شد و فرانت‌اند به آن وصل شد.
 
-### ۲۰.۲ مهم‌ترین تغییرات
+### ۲۱.۲ مهم‌ترین تغییرات
 
 - **احراز هویت واقعی:** رمزها دیگر در مرورگر و به‌صورت Base64 ذخیره نمی‌شوند. رمزگذاری با Argon2id (یا bcrypt) روی سرور انجام می‌شود و نشست در کوکی `HttpOnly` قرار دارد. ورود، ثبت‌نام، خروج و تغییر رمز همه سمت سرور هستند.
 - **کد یک‌بارمصرف:** کد تأیید مدیر دیگر در پاسخ سرور برنمی‌گردد؛ به‌صورت هش‌شده در دیتابیس نگهداری می‌شود، ۵ بار تلاش دارد و منقضی می‌شود.
@@ -1393,30 +1456,30 @@ this sandbox. The fallback was reproduced in the test server instead.
 - **نصب امن:** ویزارد اتصال دیتابیس از صفحهٔ اصلی حذف شد. نصب فقط از خط فرمان (یا با توکن) انجام می‌شود و فایل تنظیمات **بیرون از ریشهٔ وب** با دسترسی `0600` ساخته می‌شود.
 - **حذف ابزار خطرناک:** `generate-password-hash.php` به `410 Gone` تبدیل شد و `Db.php` هم به یک پاسخ ثابت تبدیل شد تا لینک‌های قدیمی به‌جای اجرای کد، خطا بدهند.
 
-### ۲۰.۳ آنچه تست شد
+### ۲۱.۳ آنچه تست شد
 
 - سینتکس هر ۱۷ فایل PHP با PHP 8.4 بررسی شد: **همه سالم**.
 - ۳۲ آزمون امنیتی (هش رمز، رد هش‌های قدیمی، توکن، CSRF، اعتبارسنجی شمارهٔ فارسی، ماسک کد، اسلاگ) اجرا شد: **۳۲ از ۳۲ موفق**.
 - ثبت‌نام، تسویه‌حساب، پرداخت آزمایشی و ورود سه‌مرحله‌ای مدیر در محیط jsdom و روی همان HTML واقعی اجرا شد: **همه بدون خطا**؛ در ثبت‌نام دیگر هیچ داده‌ای در `localStorage` نوشته نمی‌شود و در تسویه‌حساب فقط `{id, qty}` به سرور می‌رود.
 - **آزمون XSS:** یک حملهٔ نمونه (`<img onerror>` و `<script>`) در عنوان محصول، توضیحات، مقاله، نام دسته، نظر و پیام تیکت تزریق شد؛ در خروجی هیچ تگ مخربی اجرا نشد و متن فارسی و تگ‌های مجاز مقاله سالم ماندند.
 
-### ۲۰.۴ آنچه هنوز تست نشده
+### ۲۱.۴ آنچه هنوز تست نشده
 
 اجرای واقعی PHP با MySQL در این محیط ممکن نیست (درایور MySQL نصب نیست). بنابراین **اسکیمای دیتابیس، منطق تراکنش‌ها و فراخوانی زرین‌پال بازبینی شده‌اند اما اجرا نشده‌اند**. پیش از انتشار، باید روی یک سرور آزمایشی نصب و یک چرخهٔ کامل سفارش → پرداخت → تغییر وضعیت اجرا شود.
 
-### ۲۰.۵ کارهای باقی‌مانده (به ترتیب اولویت)
+### ۲۱.۵ کارهای باقی‌مانده (به ترتیب اولویت)
 
 ۱. **انتقال دادهٔ محصولات** از نسخهٔ قبلی؛ فروشگاه جدید خالی شروع می‌شود.
 ۲. **اتصال پیامک و ایمیل واقعی**؛ در غیر این صورت کدهای تأیید در پوشهٔ `outbox` ذخیره می‌شوند.
 ۳. **صفحات حقوقی و اطلاعات تماس واقعی**؛ فوتر هنوز مقادیر نمونه دارد.
 ۴. **بهینه‌سازی سرعت** (Tailwind، تصاویر ۵ مگابایتی، حذف `adminP.js` از بستهٔ فروشگاه) که در این مرحله دست نخورده است.
-۵. **تیکت پشتیبانی، کد تخفیف و مسیرهای واقعی URL** انجام شد (بخش‌های ۲۰.۸، ۲۰.۱۰ و ۲۰.۱۱)؛ آنچه باقی است اتصال پیامک/ایمیل و اطلاعات حقوقی واقعی است.
+۵. **تیکت پشتیبانی، کد تخفیف، مسیرهای واقعی URL و پالایش نهایی** انجام شد (بخش‌های ۲۱.۸ تا ۲۱.۱۲)؛ آنچه باقی است اتصال پیامک/ایمیل و اطلاعات حقوقی واقعی است.
 
-### ۲۰.۶ جمع‌بندی
+### ۲۱.۶ جمع‌بندی
 
-با این تغییرات، چهار ریسک اصلی گزارش — **افشای داده، تسخیر حساب مدیر، تزریق اسکریپت (XSS) و عدم امکان ثبت سفارش** — برطرف شده است. امتیازهای بخش ۱۳ مربوط به کد **قبل از اصلاح** است و بازامتیازدهی نیازمند یک ارزیابی تازه روی نسخهٔ مستقر است. توصیه: پیش از انتشار عمومی، موارد ۲۰.۴ و ۲۰.۵ (به‌ویژه اتصال پیامک/ایمیل و اطلاعات حقوقی واقعی) تکمیل شود.
+با این تغییرات، چهار ریسک اصلی گزارش — **افشای داده، تسخیر حساب مدیر، تزریق اسکریپت (XSS) و عدم امکان ثبت سفارش** — برطرف شده است. امتیازهای بخش ۱۳ مربوط به کد **قبل از اصلاح** است و بازامتیازدهی نیازمند یک ارزیابی تازه روی نسخهٔ مستقر است. توصیه: پیش از انتشار عمومی، موارد ۲۱.۴ و ۲۱.۵ (به‌ویژه اتصال پیامک/ایمیل و اطلاعات حقوقی واقعی) تکمیل شود.
 
-### ۲۰.۷ بهینه‌سازی مرحلهٔ دوم (P2)
+### ۲۱.۷ بهینه‌سازی مرحلهٔ دوم (P2)
 
 در این مرحله، بدون نیاز به دیتابیس، سه محور اصلی بهبود داده شد:
 
@@ -1427,7 +1490,7 @@ this sandbox. The fallback was reproduced in the test server instead.
 
 آنچه هنوز باقی است: **اتصال پیامک/ایمیل واقعی** و **اطلاعات حقوقی واقعی**. آزمون Lighthouse و axe هم در این محیط ممکن نیست و اعداد بالا از اندازه‌گیری حجم فایل‌ها و اجرای jsdom به‌دست آمده‌اند، نه داده‌های میدانی.
 
-### ۲۰.۸ تیکت پشتیبانی سمت سرور (FUN-12)
+### ۲۱.۸ تیکت پشتیبانی سمت سرور (FUN-12)
 
 تیکت‌ها تا این مرحله فقط در مرورگر مشتری ذخیره می‌شدند؛ یعنی پشتیبانی هیچ‌وقت آن‌ها را نمی‌دید. اکنون:
 
@@ -1442,7 +1505,7 @@ this sandbox. The fallback was reproduced in the test server instead.
 
 باقی‌مانده در همین بخش: تیکت‌های قدیمی که فقط در مرورگر مشتری بودند قابل بازیابی نیستند؛ نشانگر «تیکت خوانده‌نشده» در منوی مدیر نیست؛ پیوست فایل و پاسخ‌های آمادهٔ مدیر هنوز سمت کلاینت است.
 
-### ۲۰.۹ دو ایراد رابط کاربری و یک ابزار بازرسی
+### ۲۱.۹ دو ایراد رابط کاربری و یک ابزار بازرسی
 
 در جریان آزمون تیکت‌ها دو مشکل پیدا شد. اول اینکه **مودال ارسال تیکت هیچ‌وقت رندر نمی‌شد**: دکمه «ارسال تیکت جدید» فقط یک فلگ را عوض می‌کرد و `renderUserTicketModal()` در هیچ قالبی فراخوانی نشده بود؛ یعنی مشتری عملاً نمی‌توانست تیکت ثبت کند. حالا مودال به صفحهٔ پروفایل اضافه شده است.
 
@@ -1450,7 +1513,7 @@ this sandbox. The fallback was reproduced in the test server instead.
 
 برای اینکه این نوع خطا تکرار نشود، اسکریپت `tools/check-markup.mjs` اضافه شد (`npm run check:markup`) که چهار چیز را بررسی می‌کند: `for=` بیرون از تگ، `for=` بدون `id` متناظر، شکل‌های خراب ویژگی‌ها، و برچسب بدون `for` و بدون فیلد تودرتو. نتیجهٔ فعلی: **صفر برچسب بی‌ارتباط** در فروشگاه و در هر هفت تب پنل مدیریت، **صفر `id` تکراری**، و دو برچسب صفحهٔ ورود مدیر اکنون به `auth-id` و `auth-pass` اشاره می‌کنند.
 
-### ۲۰.۱۰ کد تخفیف (FUN-08)
+### ۲۱.۱۰ کد تخفیف (FUN-08)
 
 فروشگاه اصلاً کد تخفیف نداشت: نه جدولی، نه فیلدی در تکمیل خرید و نه صفحه‌ای در پنل. اکنون:
 
@@ -1464,7 +1527,7 @@ this sandbox. The fallback was reproduced in the test server instead.
 
 باقی‌مانده: تخفیف روی کل سبد اعمال می‌شود نه روی محصول یا دستهٔ خاص؛ ترکیب چند کد و کمپین خودکار وجود ندارد؛ هزینهٔ ارسال بر اساس مبلغ پیش از تخفیف محاسبه می‌شود.
 
-### ۲۰.۱۱ مسیرهای واقعی به‌جای هش (SEO-01)
+### ۲۱.۱۱ مسیرهای واقعی به‌جای هش (SEO-01)
 
 تا اینجا کل فروشگاه از دید موتور جستجو یک آدرس بود: `#/product/123` و `#/shop` تکه‌ای از همان `/` هستند، پس هیچ صفحهٔ محصولی ایندکس نمی‌شد و `sitemap.xml` هم چیزی برای معرفی نداشت.
 
@@ -1477,3 +1540,15 @@ this sandbox. The fallback was reproduced in the test server instead.
 **آزمون:** یک سرور آزمایشی با همان قاعدهٔ fallback ساخته شد و در jsdom این موارد تأیید شد: باز کردن مستقیم `/shop` و `/product/<slug>` (با پرس‌وجوی `catalog.product`)، هم‌زمانی `canonical`/`og:url`/JSON-LD با مسیر، نوشتن مسیر با `goTo`، بازگشت با دکمهٔ back، و تبدیل `#/terms` به `/terms`. همهٔ آزمون‌های قبلی هم بدون خطای کنسول سبز ماندند. قواعد rewrite خود Apache/nginx در این محیط اجرا نشدند («بررسی‌شده، اجرانشده»).
 
 باقی‌مانده: پنل مدیریت همان هش را نگه می‌دارد (فایل جداگانه است و ارزش سئویی ندارد)؛ مسیر ناشناخته به‌جای صفحهٔ ۴۰۴ صفحهٔ اصلی را نشان می‌دهد؛ و متادیتای `og:` هنوز سمت کلاینت عوض می‌شود، بنابراین خزنده‌های شبکه‌های اجتماعی که جاوااسکریپت اجرا نمی‌کنند همان مقادیر صفحهٔ اصلی را می‌بینند.
+
+### ۲۱.۱۲ پالایش نهایی: صفحه‌بندی فهرست، صفحهٔ ۴۰۴ و نشان تیکت
+
+سه مورد باقی‌مانده در همین مرحله بسته شد:
+
+- **فهرست محصولات در ۲۴ مورد متوقف می‌شد:** فروشگاه یک‌بار `limit: 50` می‌گرفت و صفحه‌بندی نداشت. حالا صفحه اول ۲۴ محصول است، دکمهٔ «نمایش محصولات بیشتر» با شمارندهٔ «۲۴ از ۳۰ محصول» نمایش داده می‌شود و `API.loadMoreProducts()` صفحهٔ بعد را با حذف تکراری‌ها اضافه می‌کند.
+- **آدرس ناموجود صفحهٔ اصلی را نشان می‌داد:** یعنی هر آدرس اشتباه یک صفحهٔ تکراری برای موتور جستجو می‌ساخت. اکنون مسیر `notfound` با عنوان، `h1`، آدرس درخواست‌شده و لینک‌های بازگشت نمایش داده می‌شود و `robots` روی `noindex,follow` تنظیم می‌شود.
+- **نشان تیکت در منوی مدیریت:** پنل، فهرست تیکت‌ها را فقط وقتی تب پشتیبانی باز می‌شد می‌خواند. حالا پس از تأیید نشست یک‌بار خوانده می‌شود و تعداد تیکت‌های «باز» (نه «پاسخ داده شده») به‌صورت نشان کهربایی کنار تب نمایش داده می‌شود.
+
+در همین مسیر یک باگ دیگر پیدا شد: قاعدهٔ ساخت `<base>` برای آدرس‌های ناشناس پوشهٔ اشتباه را انتخاب می‌کرد، `configuration.js` بارگذاری نمی‌شد و صفحه با خطای `config is not defined` از کار می‌افتاد. اصلاح شد تا برای هر آدرس ناشناس از پوشهٔ والد استفاده کند (هم در ریشه و هم در نصب زیرپوشه درست کار می‌کند).
+
+**آزمون:** در jsdom تأیید شد که صفحهٔ اول ۲۴ محصول از ۳۰ را نشان می‌دهد، دکمه و شمارنده درست هستند، بعد از «بیشتر» هر ۳۰ محصول می‌آید و دکمه حذف می‌شود (درخواست‌ها با offset های ۰ و ۲۴)؛ آدرس ناموجود عنوان و `noindex` درست دارد؛ و در پنل با سه تیکت، نشان «۱» نمایش داده می‌شود. هر چهارده مجموعهٔ آزمون بدون خطای کنسول سبز ماندند.

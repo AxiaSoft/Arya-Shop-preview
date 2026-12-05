@@ -382,6 +382,15 @@
           state.currentUser = state.user;
         }
       } catch(e) { console.warn('[Admin] applyAdminState:', e); }
+
+      // Load the support inbox once so the sidebar can show the open-ticket badge
+      // before the support tab is opened.
+      try {
+        if (typeof loadAdminTickets === 'function' && !state._adminTicketsLoaded) {
+          state._adminTicketsLoaded = true;
+          loadAdminTickets();
+        }
+      } catch (e) {}
     }
 
     function waitAndRender(tries) {

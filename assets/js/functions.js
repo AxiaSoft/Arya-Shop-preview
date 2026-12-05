@@ -479,7 +479,8 @@ function logout() {
         case 'about':   return renderLegalPage('about');
         case 'contact': return renderLegalPage('contact');
         case 'profile': return renderProfilePage();
-        default:        return typeof renderHomePage === 'function' ? renderHomePage() : '';
+        case 'notfound': return typeof renderNotFoundPage === 'function' ? renderNotFoundPage() : '';
+        default:        return typeof renderNotFoundPage === 'function' ? renderNotFoundPage() : '';
       }
     });
 
@@ -523,7 +524,8 @@ function logout() {
     privacy:  { title: 'حریم خصوصی | آریا شاپ', desc: 'نحوه جمع‌آوری، استفاده و نگهداری اطلاعات شما.' },
     returns:  { title: 'بازگشت و تعویض کالا | آریا شاپ', desc: 'شرایط و مراحل بازگشت یا تعویض کالا.' },
     about:    { title: 'درباره ما | آریا شاپ', desc: 'درباره فروشگاه اینترنتی آریا.' },
-    contact:  { title: 'تماس با ما | آریا شاپ', desc: 'راه‌های ارتباط با پشتیبانی آریا شاپ.' }
+    contact:  { title: 'تماس با ما | آریا شاپ', desc: 'راه‌های ارتباط با پشتیبانی آریا شاپ.' },
+    notfound: { title: 'صفحه یافت نشد | آریا شاپ', desc: 'آدرس وارد شده در فروشگاه وجود ندارد.', noindex: true }
   };
 
   function setMeta(selector, attr, value) {
@@ -546,6 +548,7 @@ function logout() {
       : meta.desc;
 
     document.title = title;
+    setMeta('meta[name="robots"]', 'content', meta.noindex ? 'noindex,follow' : 'index,follow,max-image-preview:large');
     setMeta('meta[name="description"]', 'content', description);
     setMeta('meta[property="og:title"]', 'content', title);
     setMeta('meta[property="og:description"]', 'content', description);
@@ -558,8 +561,12 @@ function logout() {
     const pagePath = page === 'product' && product
       ? '/product/' + encodeURIComponent(String(product.slug || product.id || ''))
       : (page === 'home' ? '/' : '/' + page);
-    setMeta('link[rel="canonical"]', 'href', origin + pagePath);
-    setMeta('meta[property="og:url"]', 'content', origin + pagePath);
+    // A 404 has no canonical URL; point it at the address that was requested.
+    const canonicalUrl = page === 'notfound'
+      ? location.origin + location.pathname
+      : origin + pagePath;
+    setMeta('link[rel="canonical"]', 'href', canonicalUrl);
+    setMeta('meta[property="og:url"]', 'content', canonicalUrl);
 
     const image = product && product.image ? String(product.image) : 'assets/img/logo/logo-256.webp';
     const absoluteImage = /^https?:/i.test(image) ? image : location.origin + basePath + image.replace(/^\//, '');

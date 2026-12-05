@@ -75,7 +75,10 @@ function computeCanonicalPath() {
     if (page === 'reset') {
       return '/reset/' + encodeURIComponent(state.resetToken || '');
     }
-    return PAGE_PATHS[page] || '/';
+    const known = PAGE_PATHS[page];
+    if (known) return known;
+    // notfound: keep whatever the user typed so a refresh does not "fix" it to /
+    return location.pathname.replace(appBasePath().replace(/\/$/, ''), '') || '/';
   } catch (e) {
     return null;
   }
@@ -127,7 +130,8 @@ function parseLocation() {
   if (['shop', 'cart', 'checkout', 'profile', 'login', 'terms', 'privacy', 'returns', 'about', 'contact'].includes(head)) {
     return { page: head, slug: '', token: '' };
   }
-  return { page: 'home', slug: '', token: '' };
+  // A real URL that matches nothing is a 404, not the home page.
+  return { page: 'notfound', slug: '', token: '' };
 }
 
 // اگر محصول این مسیر در حافظه نبود، از سرور گرفته می‌شود (deep link)

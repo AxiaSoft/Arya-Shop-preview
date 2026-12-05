@@ -572,6 +572,10 @@ function renderAdminPanel() {
   ];
 
   const pendingReviewsCount = (state.reviews || []).filter(r => r.status === 'pending').length;
+  // Support inbox badge: anything a customer wrote that no admin has answered yet.
+  const openTicketsCount = Array.isArray(state.tickets)
+    ? state.tickets.filter(t => t && t.status !== 'closed' && (t.status === 'open' || !t.status)).length
+    : 0;
 
   return `
     <div class="flex flex-col lg:flex-row min-h-screen">
@@ -601,6 +605,13 @@ function renderAdminPanel() {
                     tab.id === 'reviews' && pendingReviewsCount > 0
                       ? `<span class="absolute -top-1 -right-1 bg-rose-500 text-white text-[10px] px-1.5 py-0.5 rounded-full">
                           ${pendingReviewsCount}
+                         </span>`
+                      : ''
+                  }
+                  ${
+                    tab.id === 'support' && openTicketsCount > 0
+                      ? `<span class="absolute -top-1 -right-1 bg-amber-500 text-slate-900 text-[10px] font-bold px-1.5 py-0.5 rounded-full">
+                          ${openTicketsCount}
                          </span>`
                       : ''
                   }

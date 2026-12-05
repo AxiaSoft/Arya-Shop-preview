@@ -196,10 +196,13 @@
       if (!result.online) return result;
 
       try {
-        const products = await request('catalog.products', { query: { limit: 50 } });
+        // PAGE_SIZE products at a time: the API caps a page at 50, so asking for
+        // 50 in one go silently hid everything after the first page (FUN-11).
+        const products = await request('catalog.products', { query: { limit: 24, offset: 0 } });
         if (products && Array.isArray(products.products) && typeof state !== 'undefined' && state) {
           state.products = products.products;
-          state.catalogTotal = products.total || products.products.length;
+          state.catalogTotal = Number(products.total) || products.products.length;
+          state.catalogLoadingMore = false;
         }
         const categories = await request('catalog.categories');
         if (categories && Array.isArray(categories.categories) && typeof state !== 'undefined' && state) {
@@ -225,12 +228,19 @@
         request('admin.products.list'),
         request('catalog.categories'),
         request('admin.orders.list'),
-        request('admin.overview')
+        request('admin.overview'),
+        // Needed for the "open tickets" badge on the sidebar before the tab is opened.
+        request('admin.tickets.list')
       ]);
 
       if (results[0].status === 'fulfilled' && results[0].value && Array.isArray(results[0].value.products)) {
         state.products = results[0].value.products;
         out.products = state.products;
+      }
+      if (results[4] && results[4].status === 'fulfilled' && results[4].value && Array.isArray(results[4].value.tickets)) {
+        state.tickets = results[4].value.tickets;
+        state._adminTicketsLoaded = true;
+        out.tickets = state.tickets;
       }
       if (results[1].status === 'fulfilled' && results[1].value && Array.isArray(results[1].value.categories)) {
         state.categories = results[1].value.categories;
@@ -248,6 +258,35 @@
         throw failure.reason;
       }
       return out;
+    },
+
+    /** Appends the next catalogue page (server-side pagination). */
+    loadMoreProducts: async function () {
+      if (typeof state === 'undefined' || !state) return false;
+      if (state.catalogLoadingMore) return false;
+      if (state.products.length >= (state.catalogTotal || 0)) return false;
+
+      state.catalogLoadingMore = true;
+      if (typeof renderShopProductsOnly === 'function' && typeof updateShopProductsOnly === 'function') {
+        updateShopProductsOnly();
+      }
+
+      try {
+        const page = await request('catalog.products', { query: { limit: 24, offset: state.products.length } });
+        const rows = (page && Array.isArray(page.products)) ? page.products : [];
+        const known = new Set(state.products.map(p => String(p.id)));
+        state.products = state.products.concat(rows.filter(p => !known.has(String(p.id))));
+        if (page && Number(page.total)) state.catalogTotal = Number(page.total);
+        return rows.length > 0;
+      } catch (e) {
+        if (typeof toast === 'function') toast(e.message || 'دریافت محصولات بیشتر ناموفق بود', 'error');
+        return false;
+      } finally {
+        state.catalogLoadingMore = false;
+        if (typeof renderShopProductsOnly === 'function' && typeof updateShopProductsOnly === 'function') {
+          updateShopProductsOnly();
+        }
+      }
     },
 
     /** Coupon preview; the cart is sent as ids + quantities so the server owns the price. */
