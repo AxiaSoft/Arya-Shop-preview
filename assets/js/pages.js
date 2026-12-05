@@ -255,7 +255,7 @@ function renderHomePage() {
               >
                 <div class="relative aspect-square bg-white/5 overflow-hidden">
                   ${img
-                    ? `<img src="${img}" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" loading="lazy">`
+                    ? `<img src="${utils.escapeHtml(img)}" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" loading="lazy" decoding="async" alt="${utils.escapeHtml(p.title || '')}">`
                     : `<div class="w-full h-full flex items-center justify-center text-5xl">📦</div>`
                   }
                   ${discount > 0 ? `
@@ -304,7 +304,14 @@ function renderHomePage() {
                   <div class="about-3d-square square-red w-28 h-28 -bottom-6 -right-6"></div>
 
                   <div class="w-56 h-56 lg:w-72 lg:h-72 rounded-3xl overflow-hidden shadow-2xl relative z-10 transition-transform duration-500 hover:scale-[1.03]">
-                    <img src="${IMAGE_BASE + b.image}" class="w-full h-full object-cover">
+                    ${utils.responsiveImage({
+                      webp: [IMAGE_BASE + b.image.replace('.png', '-480.webp') + ' 480w', IMAGE_BASE + b.image.replace('.png', '-960.webp') + ' 960w'],
+                      fallback: IMAGE_BASE + b.image.replace('.png', '-960.jpg'),
+                      alt: 'پیشنهاد ویژه فروشگاه آریا',
+                      className: 'w-full h-full object-cover',
+                      sizes: '(max-width: 768px) 100vw, 33vw',
+                      width: 960, height: 960
+                    })}
                   </div>
                 </div>
 
@@ -2423,7 +2430,7 @@ function renderProductPage() {
                 >
                   ${
                     img
-                      ? `<img src="${img}" alt="${utils.escapeHtml(product.title)}" class="w-full h-full object-cover">`
+                      ? `<img src="${utils.escapeHtml(img)}" alt="${utils.escapeHtml(product.title)}" class="w-full h-full object-cover" loading="lazy" decoding="async">`
                       : `<div class="w-full h-full flex items-center justify-center text-2xl">📦</div>`
                   }
                 </button>
@@ -2756,7 +2763,7 @@ function renderProductPage() {
               <div class="w-full aspect-[4/3] rounded-xl overflow-hidden bg-black/30 mb-3 flex items-center justify-center">
                 ${
                   p.image || p.main_image
-                    ? `<img src="${p.image || p.main_image}" alt="${utils.escapeHtml(p.title)}" class="w-full h-full object-contain">`
+                    ? `<img src="${utils.escapeHtml(p.image || p.main_image)}" alt="${utils.escapeHtml(p.title)}" class="w-full h-full object-contain" loading="lazy" decoding="async">`
                     : `<div class="text-4xl">📦</div>`
                 }
               </div>
@@ -3605,7 +3612,7 @@ function renderProductPage() {
                   <div class="glass rounded-xl p-4 flex items-center gap-3 hover:bg-white/5 transition-colors">
                     <button type="button" onclick="state.selectedProduct=state.products.find(p=>p.id==='${productId}'); if(state.selectedProduct)goTo('product')" class="flex-shrink-0">
                       ${wImg
-                        ? `<img src="${wImg}" class="w-16 h-16 rounded-xl object-cover hover:opacity-80 transition-opacity">`
+                        ? `<img src="${utils.escapeHtml(wImg)}" class="w-16 h-16 rounded-xl object-cover hover:opacity-80 transition-opacity" width="64" height="64" loading="lazy" decoding="async" alt="محصول">`
                         : `<div class="w-16 h-16 rounded-xl bg-white/10 flex items-center justify-center text-2xl">📦</div>`
                       }
                     </button>

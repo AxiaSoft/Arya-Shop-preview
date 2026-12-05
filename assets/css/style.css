@@ -991,3 +991,5 @@ form select option {
     height: 80px;
   }
 }
+/* Responsive image wrapper — the <picture> must not affect layout */
+picture.contents { display: contents; }

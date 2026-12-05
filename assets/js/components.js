@@ -238,7 +238,7 @@
             
             <!-- Logo -->
             <button onclick="navigate('home')" class="flex items-center gap-3 group" type="button">
-              <img src="assets/img/logo/logo.png" alt="Logo" class="w-10 h-10 object-contain">
+              ${utils.responsiveImage({ webp: ['assets/img/logo/logo-64.webp 64w', 'assets/img/logo/logo-128.webp 128w'], fallback: 'assets/img/logo/logo.png', alt: 'آریا شاپ', className: 'w-10 h-10 object-contain', width: 64, height: 64, sizes: '40px', loading: 'eager', priority: true })}
               <span class="font-black text-lg lg:text-xl gradient-text hidden sm:block">${config.store_name}</span>
             </button>
             
@@ -414,7 +414,7 @@
             <!-- Brand -->
             <div class="col-span-2 md:col-span-1">
               <div class="flex items-center gap-3 mb-4">
-                <img src="assets/img/logo/logo.png" alt="Logo" class="w-10 h-10 object-contain">
+                ${utils.responsiveImage({ webp: ['assets/img/logo/logo-64.webp 64w', 'assets/img/logo/logo-128.webp 128w'], fallback: 'assets/img/logo/logo.png', alt: 'آریا شاپ', className: 'w-10 h-10 object-contain', width: 64, height: 64, sizes: '40px', loading: 'eager', priority: true })}
                 <span class="font-black text-xl gradient-text">${config.store_name}</span>
               </div>
               <p class="text-white/60 text-sm leading-relaxed mb-6">
@@ -422,13 +422,13 @@
               </p>
               <div class="flex items-center justify-center gap-6 mt-6">
                 <a href="${socialLinks?.instagram || '#'}" target="_blank" class="transition hover:opacity-80">
-                  <img src="assets/img/logo/instagram.png" alt="Instagram" class="w-7 h-7 object-contain">
+                  ${utils.responsiveImage({ webp: ['assets/img/logo/instagram-64.webp 64w'], fallback: 'assets/img/logo/instagram.png', alt: 'اینستاگرام', className: 'w-7 h-7 object-contain', width: 64, height: 64, sizes: '28px' })}
                 </a>
                 <a href="${socialLinks?.telegram || '#'}" target="_blank" class="transition hover:opacity-80">
-                  <img src="assets/img/logo/telegram.png" alt="Telegram" class="w-7 h-7 object-contain">
+                  ${utils.responsiveImage({ webp: ['assets/img/logo/telegram-64.webp 64w'], fallback: 'assets/img/logo/telegram.png', alt: 'تلگرام', className: 'w-7 h-7 object-contain', width: 64, height: 64, sizes: '28px' })}
                 </a>
                 <a href="${socialLinks?.whatsapp || '#'}" target="_blank" class="transition hover:opacity-80">
-                  <img src="assets/img/logo/whatsapp.png" alt="WhatsApp" class="w-7 h-7 object-contain">
+                  ${utils.responsiveImage({ webp: ['assets/img/logo/whatsapp-64.webp 64w'], fallback: 'assets/img/logo/whatsapp.png', alt: 'واتس‌اپ', className: 'w-7 h-7 object-contain', width: 64, height: 64, sizes: '28px' })}
                 </a>
               </div>
             </div>
@@ -483,20 +483,12 @@
                 ? `
                 <div class="flex flex-wrap items-center gap-3">
                   ${trustBadges.map(b => `
-                    <img 
-                      src="${b.img}" 
-                      alt="${b.alt}" 
-                      class="h-10 w-10 md:h-12 md:w-12 lg:h-14 lg:w-14 object-contain rounded-lg glass p-1"
-                    >
+                    ${utils.imgTag({ src: b.img, alt: b.alt || '', width: 56, height: 56, className: 'h-10 w-10 md:h-12 md:w-12 lg:h-14 lg:w-14 object-contain rounded-lg glass p-1' })}
                   `).join('')}
                 </div>
                 `
                 : badges.map(b => `
-                  <img 
-                    src="${b.img}" 
-                    alt="${b.alt || ''}" 
-                    class="h-10 w-10 md:h-12 md:w-12 lg:h-14 lg:w-14 object-contain rounded-lg glass p-1"
-                  >
+                  ${utils.imgTag({ src: b.img, alt: b.alt || '', width: 56, height: 56, className: 'h-10 w-10 md:h-12 md:w-12 lg:h-14 lg:w-14 object-contain rounded-lg glass p-1' })}
                 `).join('')}
             </div>
           </div>

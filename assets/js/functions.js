@@ -103,6 +103,33 @@ const utils = {
     }
   },
 
+  // ── Images ────────────────────────────────────────────────────────────
+  // Emits a <picture> with a WebP source set and a raster fallback, plus the
+  // intrinsic size and lazy loading. `picture { display: contents }` keeps the
+  // existing layout rules working on the inner <img>.
+  responsiveImage: (opts) => {
+    const o = opts || {};
+    const alt = utils.escapeHtml(o.alt || '');
+    const className = o.className || '';
+    const loading = o.loading || 'lazy';
+    const fetchPriority = o.priority ? ' fetchpriority="high"' : '';
+    const dims = (o.width ? ` width="${o.width}"` : '') + (o.height ? ` height="${o.height}"` : '');
+    const sizes = o.sizes ? ` sizes="${o.sizes}"` : '';
+    const img = `<img src="${utils.escapeHtml(o.fallback || '')}" alt="${alt}" class="${className}"${dims} loading="${loading}" decoding="async"${fetchPriority}>`;
+
+    if (!o.webp || !o.webp.length) return img;
+    return `<picture class="contents"><source type="image/webp" srcset="${o.webp.join(', ')}"${sizes}>${img}</picture>`;
+  },
+
+  // Plain <img> with sane defaults (dimensions + lazy loading + async decode).
+  imgTag: (opts) => {
+    const o = opts || {};
+    const dims = (o.width ? ` width="${o.width}"` : '') + (o.height ? ` height="${o.height}"` : '');
+    return `<img src="${utils.escapeHtml(o.src || '')}" alt="${utils.escapeHtml(o.alt || '')}"` +
+      (o.className ? ` class="${o.className}"` : '') + dims +
+      ` loading="${o.loading || 'lazy'}" decoding="async">`;
+  },
+
   // IDs & tokens
   generateId: () => Date.now().toString(36) + Math.random().toString(36).substring(2, 10),
 
@@ -436,7 +463,7 @@ function logout() {
       // Admin UI is only mounted after the server confirmed the admin session;
       // flipping state.isAdmin in the console no longer reveals the panel.
       if (state.isAdmin === true && state.adminVerified === true && state.page === 'admin') {
-        return renderAdminPanel();
+        return typeof renderAdminPanel === 'function' ? renderAdminPanel() : renderHomePage();
       }
       switch (state.page) {
         case 'home':    return renderHomePage();

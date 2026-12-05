@@ -1,0 +1,15 @@
+{
+  "name": "arya-shop",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Arya Shop storefront and admin panel",
+  "scripts": {
+    "build:css": "tailwindcss -c tailwind.config.js -i assets/css/tailwind.input.css -o assets/css/tailwind.build.css --minify",
+    "watch:css": "tailwindcss -c tailwind.config.js -i assets/css/tailwind.input.css -o assets/css/tailwind.build.css --watch",
+    "test:php": "php tests/php/security_test.php"
+  },
+  "devDependencies": {
+    "tailwindcss": "^3.4.17",
+    "@tailwindcss/typography": "^0.5.15"
+  }
+}

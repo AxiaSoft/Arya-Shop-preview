@@ -33,10 +33,13 @@
   <script src="assets/js/pages.js"></script>
   
   <!-- ====== ADMIN ====== -->
-  <script src="assets/js/adminP.js"></script>
+  <!-- adminP.js is only loaded by admin.html: it is one third of the
+       JavaScript weight and no storefront code depends on it. -->
   
   <!-- ====== STYLES ====== -->
-  <script src="assets/js/tailwind-cdn.js"></script>
+  <!-- Tailwind is compiled at build time (npm run build:css) instead of the
+       400 KB Play CDN runtime that shipped a production warning. -->
+  <link rel="stylesheet" href="assets/css/tailwind.build.css">
   <link rel="stylesheet" href="assets/css/style.css">
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
   
