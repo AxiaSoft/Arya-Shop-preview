@@ -135,9 +135,10 @@ function goTo(page, data = null) {
     state.selectedProduct = data;
   }
 
+  // آدرس پیش از رندر نوشته می‌شود تا canonical و og:url همان لحظه درست باشند
+  try { syncHistoryWithState(); } catch (e) { setTimeout(syncHistoryWithState, 0); }
   render();
   window.scrollTo({ top: 0, behavior: 'smooth' });
-  setTimeout(syncHistoryWithState, 0);
 }
 
 // اعمال فوری مسیر پیش از اولین رندر واقعی.

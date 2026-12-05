@@ -95,6 +95,13 @@ These are real features of the other line, kept in `git log` (commits `9d96947`,
     * `deploy/nginx.conf.example`: the same three rules for nginx + PHP-FPM, with the internal folders
       denied and `Db.php` marked `no-store`.
     * `robots.txt`: allows the real paths, disallows `/admin`, `Db.php` and the internal folders.
+14. **Per-page metadata** — `assets/js/seo.js` rewrites `document.title`, `meta description`,
+    `link rel=canonical` and the `og:*`/`twitter:card` set after every render: the shop pages get their
+    own title, a product page takes the product name, price and cover image, an article takes the
+    post's title/excerpt/cover, and the admin is `noindex, nofollow`. The canonical drops the query
+    string so `?utm=…` cannot mint a duplicate, keeps the base path on sub-folder installs, and treats
+    `/index.html` as `/`. `goTo()` now writes the URL *before* rendering, so canonical and `og:url`
+    are never one page behind.
 
 ## What is left, and why it is not code-only
 
@@ -108,7 +115,7 @@ These are real features of the other line, kept in `git log` (commits `9d96947`,
 
 `tests/php/shop_identity_test.php` 43 · `tests/php/mailer_test.php` 56 · `tests/php/sms_test.php` 64 ·
 `identity_site` 33 · `identity_admin` 22 · `pagination` 19 · `images` 18 · `email_admin` 31 ·
-`sms_admin` 31 · `routing` 21 → **338 checks**, plus main's `tests/aria-regression.test.js` (r40→r46 ALL GREEN) and
+`sms_admin` 31 · `routing` 21 · `seo` 28 → **366 checks**, plus main's `tests/aria-regression.test.js` (r40→r46 ALL GREEN) and
 `php -l` on 20 files.
 
 ## Persian summary

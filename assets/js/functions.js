@@ -615,6 +615,9 @@ function logout() {
       window.syncHistoryWithState();
     }
 
+    // عنوان/توضیح/canonical هم‌راستا با صفحهٔ فعلی (assets/js/seo.js)
+    try { if (window.AryaSeo) window.AryaSeo.apply(state); } catch (e) {}
+
     if (state.prevPage !== state.page && lastHTML !== '') {
       // رندر اول صفحه: اسکرول را دست نزن تا بازیابی طبیعی مرورگر (رفرش) حفظ شود
       try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch {}
