@@ -2287,3 +2287,22 @@ when no e-mail was on file).
 
 Still capped by the same three things: no live payment transaction on a real merchant account, no
 carrier integration (tracking codes are manual), and no e-mail/PDF delivery of the invoice itself.
+
+### 26.6 Update — carriers, invoice delivery, structured data (batch 7)
+
+Three gaps closed at once. Carriers: an order has a carrier and the admin can finally **enter a tracking
+code** (the column existed, the UI never did), and the customer gets a real tracking link. Invoice
+delivery: a verified payment now sends the signed invoice link by SMS and e-mail. Discoverability:
+`Product`/`BlogPosting`/`Store` JSON-LD plus a generated `/sitemap.xml`.
+
+| Dimension | §26.5 | **Now** | Why |
+|---|---:|---:|---|
+| E-commerce | 83 | **86** | tracking + receipt delivery close the post-purchase loop; still no carrier API (tracking codes are typed in) |
+| SEO | 62 | **72** | structured data and a sitemap from the real catalogue; the content is still client-rendered, which is the remaining cap |
+| UI/UX | 86 | **87** | the shipping block sits where the admin already looks, and the customer sees one obvious «پیگیری مرسوله» |
+| Code | 78 | **79** | two more registries, 101 new offline checks, no new framework |
+| **Weighted** | 80 | **82** | |
+| *Holistic* | 82 | **84** | |
+
+What still caps it: no live payment transaction on a real merchant account, client-rendered pages for
+crawlers without JS, and carrier templates that live in code rather than the panel.

@@ -43,6 +43,7 @@ server {
 
     # ── فاکتور: آدرس تمیز ────────────────────────────────────
     location = /invoice { rewrite ^ /Db.php?action=invoice last; }
+    location = /sitemap.xml { rewrite ^ /Db.php?action=sitemap last; }
 
     # ── API ──────────────────────────────────────────────────
     location = /Db.php {
