@@ -8,7 +8,9 @@
     "test:mailer": "php tests/php/mailer_test.php",
     "test:sms": "php tests/php/sms_test.php",
     "test:payments": "php tests/php/payments_test.php",
-    "test:invoice": "php tests/php/invoice_test.php"
+    "test:invoice": "php tests/php/invoice_test.php",
+    "test:shipping": "php tests/php/shipping_test.php",
+    "test:sitemap": "php tests/php/sitemap_test.php"
   },
   "devDependencies": {
     "tailwindcss": "^3.4.17",

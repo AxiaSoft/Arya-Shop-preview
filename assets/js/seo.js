@@ -170,6 +170,131 @@ window.AryaSeo = (function () {
     el.setAttribute('href', href);
   }
 
+  // ── دادهٔ ساخت‌یافته (JSON-LD) ─────────────────────────────
+  var LD_ID = 'arya-jsonld';
+
+  function ldSafe(obj) {
+    // '<' همیشه escape می‌شود تا محتوای کاربر نتواند تگ بسازد
+    return JSON.stringify(obj).replace(/</g, '\\u003c');
+  }
+
+  function setJsonLd(obj) {
+    var el = document.getElementById(LD_ID);
+    if (!obj) { if (el && el.parentNode) el.parentNode.removeChild(el); return null; }
+    if (!el) {
+      el = document.createElement('script');
+      el.type = 'application/ld+json';
+      el.id = LD_ID;
+      document.head.appendChild(el);
+    }
+    el.textContent = ldSafe(obj);
+    return el;
+  }
+
+  function siteUrl(path) {
+    return origin() + String(path || canonicalPath());
+  }
+
+  /** JSON-LD صفحهٔ فعلی: سازمان/فروشگاه، محصول، مقاله. */
+  function structured(info, state) {
+    state = state || {};
+    var site = siteName();
+    var url = siteUrl();
+    var org = {
+      '@type': 'Organization',
+      '@id': siteUrl('/') + '#organization',
+      name: site,
+      url: siteUrl('/')
+    };
+    try {
+      if (window.AryaSiteInfo) {
+        var logo = AryaSiteInfo.get('logo') || '';
+        if (logo) org.logo = logo;
+        var tel = AryaSiteInfo.get('phone') || '';
+        if (tel) org.telephone = tel;
+        var mail = AryaSiteInfo.get('email') || '';
+        if (mail) org.email = mail;
+        var addr = AryaSiteInfo.get('address') || '';
+        if (addr) org.address = { '@type': 'PostalAddress', streetAddress: addr, addressCountry: 'IR' };
+      }
+    } catch (e) {}
+
+    if (info.page === 'product' && state.selectedProduct) {
+      var p = state.selectedProduct;
+      var priceToman = Number(p.price);
+      var available = p.stock === undefined || p.stock === null || Number(p.stock) > 0;
+      var prod = {
+        '@context': 'https://schema.org',
+        '@type': 'Product',
+        name: clean(p.name || p.title) || 'محصول',
+        sku: String(p.id || ''),
+        url: url,
+        description: truncate(clean(p.description) || ('خرید ' + (clean(p.name || p.title) || 'محصول') + ' از ' + site), 300)
+      };
+      if (info.image) prod.image = [info.image];
+      if (Number.isFinite(priceToman) && priceToman > 0) {
+        prod.offers = {
+          '@type': 'Offer',
+          priceCurrency: 'IRR',           // ریال؛ مبلغ فروشگاه تومان است
+          price: String(Math.round(priceToman * 10)),
+          availability: available ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+          url: url,
+          seller: { '@type': 'Organization', name: site }
+        };
+      }
+      return [prod, org];
+    }
+
+    if (info.page === 'article') {
+      var post = findPost(state);
+      if (post) {
+        var art = {
+          '@context': 'https://schema.org',
+          '@type': 'BlogPosting',
+          headline: clean(post.title) || 'مقاله',
+          url: url,
+          mainEntityOfPage: { '@type': 'WebPage', '@id': url }
+        };
+        if (post.excerpt) art.description = truncate(clean(post.excerpt), 300);
+        if (info.image) art.image = [info.image];
+        if (post.created_at) art.datePublished = String(post.created_at);
+        if (post.updated_at) art.dateModified = String(post.updated_at);
+        if (post.author) art.author = { '@type': 'Person', name: clean(post.author) || site };
+        else art.author = { '@type': 'Organization', name: site };
+        art.publisher = { '@type': 'Organization', name: site };
+        return [art, org];
+      }
+    }
+
+    if (info.page === 'admin') return null;
+
+    // فروشگاه/صفحه‌های عمومی: سازمان + وب‌سایت
+    var website = {
+      '@context': 'https://schema.org',
+      '@type': 'WebSite',
+      name: site,
+      url: siteUrl('/'),
+      inLanguage: 'fa-IR'
+    };
+    if (info.page === 'home') {
+      var store = {
+        '@context': 'https://schema.org',
+        '@type': 'Store',
+        name: site,
+        url: siteUrl('/'),
+        image: siteUrl('/assets/img/og-default.png')
+      };
+      try {
+        if (window.AryaSiteInfo) {
+          var t2 = AryaSiteInfo.get('phone'); if (t2) store.telephone = t2;
+          var a2 = AryaSiteInfo.get('address'); if (a2) store.address = { '@type': 'PostalAddress', streetAddress: a2, addressCountry: 'IR' };
+        }
+      } catch (e) {}
+      return [store, website, org];
+    }
+    return [website, org];
+  }
+
   /** اعمال متادیتای صفحهٔ فعلی روی head. */
   function apply(state) {
     state = state || (typeof window.state === 'object' ? window.state : {});
@@ -192,6 +317,11 @@ window.AryaSeo = (function () {
     setMeta('property', 'og:url', url);
     if (info.image) setMeta('property', 'og:image', info.image);
     else setMeta('property', 'og:image', '');
+
+    try {
+      var ld = structured(info, state);
+      setJsonLd(ld && ld.length ? (ld.length === 1 ? ld[0] : { '@context': 'https://schema.org', '@graph': ld.map(function (x) { delete x['@context']; return x; }) }) : null);
+    } catch (e) {}
 
     setMeta('name', 'twitter:card', info.image ? 'summary_large_image' : 'summary');
     setMeta('name', 'twitter:title', info.fullTitle);

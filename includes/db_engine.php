@@ -236,6 +236,7 @@ final class AryaDbEngine
                     ['return_reason','text'], ['return_at','str',32],
                     ['tracking_code','str',120], ['admin_note','text'],
                     ['payment_gateway','str',40], ['payment_ref','str',120], ['paid_at','str',32],
+                    ['carrier','str',40],
                 ],
                 'indexes' => ['idx_orders_user_phone' => ['user_phone'], 'idx_orders_status' => ['status']],
             ],

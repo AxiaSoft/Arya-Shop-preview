@@ -64,6 +64,12 @@ if (!str_ends_with($uri, '.php')) {
     }
     if ($uri !== '/' && !is_file($base . $uri)) {
         // /admin → admin.html؛ مسیرهای شناخته‌شدهٔ SPA → index.html؛ بقیه ۴۰۴ واقعی
+        if (preg_match('~^/sitemap\.xml$~', $uri)) {
+            $_GET['action'] = 'sitemap';
+            $_REQUEST['action'] = 'sitemap';
+            require $base . '/Db.php';
+            exit;
+        }
         if (preg_match('~^/invoice$~', $uri)) {
             // فاکتور با همان اکشن Db.php سرو می‌شود
             $_GET['action'] = 'invoice';

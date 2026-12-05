@@ -140,6 +140,20 @@ These are real features of the other line, kept in `git log` (commits `9d96947`,
     when there was no e-mail on file. Now the SMS goes out first (if the SMS panel is on), then the
     e-mail — customers without an e-mail address finally hear about their order.
 
+## Ported in the seventh pass
+
+18. **Carriers and tracking** — `includes/shipping.php` is a registry of Iranian carriers (post, tipax,
+    chapar, mahex, courier, freight, in-person). An order now carries a carrier, and the admin order
+    card finally has a place to **enter the tracking code** (it had none — the field existed in the
+    database and was never writable). The customer gets a «پیگیری مرسوله» link when the carrier has a
+    direct template, or the carrier's own tracking page otherwise — no guessed deep links.
+19. **Invoice delivery** — when a payment verifies, the signed invoice link goes out by SMS (and by
+    e-mail when the customer has one). A failed send is logged and never fails the payment.
+20. **JSON-LD + sitemap** — product pages emit `Product` with price (rial) and availability, articles
+    emit `BlogPosting`, the front page emits `Store`/`WebSite`/`Organization`. `/sitemap.xml` is built
+    from the static pages, the catalogue and the published articles, with an empty urlset when no
+    domain is known rather than fake `example.com` URLs.
+
 ## What is left, and why it is not code-only
 
 1. **The scorecard — done.** `AUDIT_REPORT.md` §26 (EN) and ۲۶ (FA) score *this* tree on the same seven
@@ -152,7 +166,7 @@ These are real features of the other line, kept in `git log` (commits `9d96947`,
 
 `tests/php/shop_identity_test.php` 43 · `tests/php/mailer_test.php` 56 · `tests/php/sms_test.php` 64 ·
 `identity_site` 33 · `identity_admin` 22 · `pagination` 19 · `images` 18 · `email_admin` 31 ·
-`sms_admin` 31 · `routing` 21 · `seo` 28 · `payments` 111 · `payments_admin` 39 · `invoice` 72 · `invoice_ui` 12 → **600 checks**, plus main's `tests/aria-regression.test.js` (r40→r46 ALL GREEN) and
+`sms_admin` 31 · `routing` 21 · `seo` 28 · `payments` 111 · `payments_admin` 39 · `invoice` 72 · `invoice_ui` 12 · `shipping` 28 · `sitemap` 19 · `seo_ld` 27 · `carriers_ui` 27 → **701 checks**, plus main's `tests/aria-regression.test.js` (r40→r46 ALL GREEN) and
 `php -l` on 22 files.
 
 ## Persian summary

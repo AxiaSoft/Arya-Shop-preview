@@ -48,6 +48,8 @@ require_once __DIR__ . '/includes/mailer.php';
 require_once __DIR__ . '/includes/sms.php';
 require_once __DIR__ . '/includes/payments.php';
 require_once __DIR__ . '/includes/invoice.php';
+require_once __DIR__ . '/includes/shipping.php';
+require_once __DIR__ . '/includes/sitemap.php';
 
 ary_session_start();
 ary_send_headers();
@@ -390,6 +392,62 @@ function ary_order_status_labels(): array {
     ];
 }
 
+/**
+ * لینک امضاشدهٔ فاکتور را برای مشتری می‌فرستد (پیامک، و اگر ایمیل داشت ایمیل).
+ * هرگز خطا پرتاب نمی‌کند: پرداخت نباید به خاطر پیامک شکست بخورد.
+ */
+function ary_send_invoice_link(string $orderId): void
+{
+    try {
+        if (!class_exists('Invoice')) return;
+        $eng = engine();
+        createSchema($eng);
+        $q = static fn(string $t): string => AryaDbEngine::quoteIdent($eng->driver, $t);
+        $st = $eng->pdo()->prepare('SELECT ' . $q('id') . ', ' . $q('user_name') . ', ' . $q('user_phone')
+            . ', ' . $q('created_at') . ' FROM ' . $q('orders') . ' WHERE ' . $q('id') . ' = ? LIMIT 1');
+        $st->execute([$orderId]);
+        $order = $st->fetch();
+        if (!$order) return;
+
+        $base = '';
+        try {
+            $s = Payments::settings();
+            $base = (string) ($s['callback_base'] ?? '');
+        } catch (Throwable $e) {}
+        if ($base === '') $base = Payments::guessBase();
+        $base = rtrim($base, '/');
+        if ($base === '') return;
+
+        $token = Invoice::token($orderId, (string) ($order['created_at'] ?? ''));
+        $link = $base . '/invoice?id=' . rawurlencode($orderId) . '&t=' . $token;
+        $phone = (string) ($order['user_phone'] ?? '');
+
+        if ($phone !== '' && class_exists('Sms')) {
+            try {
+                Sms::send($phone, 'پرداخت سفارش ' . $orderId . ' تأیید شد. فاکتور: ' . $link, 'order_status');
+            } catch (Throwable $e) { ary_log('invoice_sms', $e->getMessage()); }
+        }
+
+        if ($phone !== '' && class_exists('Mailer')) {
+            $su = $eng->pdo()->prepare('SELECT ' . $q('email') . ' FROM ' . $q('users') . ' WHERE ' . $q('phone') . ' = ? LIMIT 1');
+            $su->execute([$phone]);
+            $email = (string) ($su->fetchColumn() ?: '');
+            if ($email !== '') {
+                $name = trim((string) ($order['user_name'] ?? ''));
+                $body = 'سلام' . ($name !== '' ? ' ' . $name : '') . "،\n\n"
+                    . 'پرداخت سفارش ' . $orderId . ' با موفقیت تأیید شد.' . "\n"
+                    . 'فاکتور سفارش: ' . $link . "\n\n"
+                    . 'با تشکر';
+                try {
+                    Mailer::send($email, 'فاکتور سفارش ' . $orderId, $body, 'order_status');
+                } catch (Throwable $e) { ary_log('invoice_mail', $e->getMessage()); }
+            }
+        }
+    } catch (Throwable $e) {
+        ary_log('invoice_link', $e->getMessage());
+    }
+}
+
 function ary_mail_order_status(string $orderId, string $status): void {
     if (!defined('ARYA_GUARD') || !class_exists('Mailer')) return;
     $labels = ary_order_status_labels();
@@ -673,6 +731,8 @@ if ($action === 'pay_callback') {
                 $orderId,
             ]);
             ary_log('payment', 'PAID order=' . $orderId . ' gateway=' . (string) ($row['gateway'] ?? '') . ' ref=' . (string) ($result['refId'] ?? ''));
+            // فاکتور: پیامک + ایمیل با لینک امضاشده (شکستش پرداخت را باطل نمی‌کند)
+            ary_send_invoice_link($orderId);
         } else {
             ary_log('payment', 'FAILED order=' . $orderId . ' gateway=' . (string) ($row['gateway'] ?? '') . ' — ' . (string) ($result['message'] ?? ''));
         }
@@ -682,6 +742,41 @@ if ($action === 'pay_callback') {
         ary_log('payment', 'CALLBACK error — ' . $e->getMessage());
         $go('fail', '', 'خطا در بررسی پرداخت.');
     }
+}
+
+// ── نقشهٔ سایت: آدرس‌های واقعی + محصول‌ها + مقاله‌ها (XML) ──
+if ($action === 'sitemap') {
+    header('Content-Type: application/xml; charset=utf-8');
+    header('Cache-Control: public, max-age=3600');
+    header('X-Robots-Tag: noindex'); // خودِ sitemap نیازی به ایندکس ندارد
+    $base = '';
+    try {
+        $pay = Payments::settings();
+        $base = (string) ($pay['callback_base'] ?? '');
+    } catch (Throwable $e) {}
+    if ($base === '') {
+        try { $base = Payments::guessBase(); } catch (Throwable $e) {}
+    }
+
+    $products = [];
+    $posts = [];
+    try {
+        $eng = engine();
+        createSchema($eng);
+        $Q = static fn(string $t): string => AryaDbEngine::quoteIdent($eng->driver, $t);
+        $products = (array) $eng->pdo()->query('SELECT ' . $Q('id') . ' FROM ' . $Q('products') . ' ORDER BY ' . $Q('created_at') . ' DESC LIMIT 2000')->fetchAll();
+        $posts = (array) $eng->pdo()->query('SELECT ' . $Q('id') . ', ' . $Q('created_at') . ' FROM ' . $Q('blog') . " WHERE " . $Q('status') . " = 'published' ORDER BY " . $Q('created_at') . ' DESC LIMIT 1000')->fetchAll();
+    } catch (Throwable $e) {
+        ary_log('sitemap', $e->getMessage());
+    }
+
+    echo Sitemap::xml($base, $products, $posts);
+    exit;
+}
+
+// ── حامل‌ها: فهرست عمومی (برای انتخاب در پنل و لینک پیگیری مشتری) ──
+if ($action === 'carriers') {
+    ok(['carriers' => Carriers::present()]);
 }
 
 // ── فاکتور سفارش: لینک امضاشده (صاحب سفارش یا مدیر) + صفحهٔ قابل چاپ ──

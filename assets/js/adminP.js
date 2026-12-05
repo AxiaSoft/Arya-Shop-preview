@@ -549,6 +549,24 @@ function renderAdminOrderCard(order, i) {
         <div class="rounded-xl bg-white/4 border border-white/8 p-3">
           <p class="text-[10px] text-white/50 font-bold mb-1 flex items-center gap-1">${ai('truck','w-3.5 h-3.5')} ارسال${slot ? ` <span class="mr-auto text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-sky-500/12 text-sky-300">${escapeHtml(slot)}</span>` : ''}</p>
           <p class="text-[11px] text-white/75">${ship > 0 ? utils.formatPrice(ship) + ' تومان' : '<span class="text-emerald-300 font-bold">رایگان</span>'}</p>
+          <div class="mt-2 pt-2 border-t border-white/5 space-y-1.5">
+            <select id="car-${oid}" class="w-full text-[11px] rounded-lg px-2 py-1 bg-white/8 border border-white/15 text-white/85">
+              <option value="">بدون حامل</option>
+              ${aryCarrierList().map(c => `<option value="${escapeHtml(c.id)}" ${String(order.carrier || '') === c.id ? 'selected' : ''}>${escapeHtml(c.label)}</option>`).join('')}
+            </select>
+            <input id="trk-${oid}" value="${escapeHtml(trk)}" placeholder="کد رهگیری مرسوله" dir="ltr"
+                   class="w-full text-[11px] font-mono rounded-lg px-2 py-1 bg-white/8 border border-white/15 text-white/85">
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="arySaveShipment('${oid}')" class="text-[10px] font-black px-2 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white transition">ذخیرهٔ ارسال</button>
+              ${(() => {
+                const u = aryCarrierTrackUrl(order.carrier, trk);
+                const s2 = (aryCarrierMeta(order.carrier) || {}).search || '';
+                if (u) return `<a href="${escapeHtml(u)}" target="_blank" rel="noopener" class="text-[10px] font-bold text-sky-300 hover:text-sky-200">پیگیری مرسوله ↗</a>`;
+                if (s2) return `<a href="${escapeHtml(s2)}" target="_blank" rel="noopener" class="text-[10px] font-bold text-sky-300 hover:text-sky-200">صفحهٔ پیگیری حامل ↗</a>`;
+                return '';
+              })()}
+            </div>
+          </div>
         </div>
         <div class="rounded-xl bg-white/4 border border-white/8 p-3">
           <p class="text-[10px] text-white/50 font-bold mb-1">مالی</p>
@@ -757,6 +775,10 @@ function renderAdminPanel() {
     state.adminIdentityTried = true;
     setTimeout(function () { try { aryAdminIdentityLoad(); } catch (e) {} }, 0);
   }
+  if (state.adminTab === 'orders' && !aryCarrierList().length) {
+    setTimeout(function () { try { aryLoadCarriers(); } catch (e) {} }, 0);
+  }
+
   const tabs = [
     { id: 'dashboard', icon: 'trending', label: 'داشبورد' },
     { id: 'products', icon: 'box', label: 'محصولات' },
@@ -969,6 +991,51 @@ window.aryAdminReturnDecision = function (orderId, decision) {
   }
   updateOrder(orderId, { return_status: decision });
 };
+
+// ── حامل و کد رهگیری (پنل) ──────────────────────────────────
+// انتخاب حامل + ثبت کد رهگیری، با لینک پیگیری آماده برای مشتری.
+function aryCarrierList() {
+  return Array.isArray(state.carrierCatalog) ? state.carrierCatalog : [];
+}
+
+function aryLoadCarriers(force) {
+  if (!window.AryaServer || typeof AryaServer.call !== 'function') return Promise.resolve([]);
+  if (!force && aryCarrierList().length) return Promise.resolve(aryCarrierList());
+  return AryaServer.call('carriers').then(r => {
+    if (r && r.ok && r.data && Array.isArray(r.data.carriers)) {
+      state.carrierCatalog = r.data.carriers;
+      render();
+    }
+    return aryCarrierList();
+  }).catch(() => aryCarrierList());
+}
+window.aryLoadCarriers = aryLoadCarriers;
+
+function aryCarrierMeta(id) {
+  return aryCarrierList().find(c => c.id === id) || null;
+}
+
+function aryCarrierTrackUrl(carrier, code) {
+  const c = aryCarrierMeta(carrier);
+  const clean = String(code || '').replace(/\s+/g, '');
+  if (!c || !c.url || !clean) return '';
+  return String(c.url).replace('{code}', encodeURIComponent(clean));
+}
+window.aryCarrierTrackUrl = aryCarrierTrackUrl;
+
+function arySaveShipment(oid) {
+  const order = (state.orders || []).find(o => String(o.id) === String(oid));
+  if (!order) return;
+  const carrierEl = document.getElementById('car-' + oid);
+  const trkEl = document.getElementById('trk-' + oid);
+  const carrier = carrierEl ? String(carrierEl.value || '') : '';
+  const code = trkEl ? String(trkEl.value || '').trim() : '';
+  if (code !== '' && carrier === '') { toast('برای کد رهگیری، حامل را هم انتخاب کنید', 'warning'); return; }
+  if (code !== '' && code.length < 4) { toast('کد رهگیری خیلی کوتاه است', 'warning'); return; }
+  updateOrder(oid, { carrier: carrier, tracking_code: code });
+  toast(code !== '' ? 'حامل و کد رهگیری ذخیره شد ✓' : 'حامل ذخیره شد', 'success');
+}
+window.arySaveShipment = arySaveShipment;
 
 function updateOrderStatus(order, nextStatus) {
   if (!order || !order.id) return;

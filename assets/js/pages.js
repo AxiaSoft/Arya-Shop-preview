@@ -4114,6 +4114,30 @@ function renderProductPage() {
     }).catch(() => { if (window.toast) toast('ارتباط با سرور برقرار نشد', 'error'); });
   }
 
+  // ── حامل و پیگیری مرسوله ───────────────────────────────────
+  function aryLoadCarriersOnce() {
+    if (state.carrierCatalog || state.carrierTried) return;
+    state.carrierTried = true;
+    if (!window.AryaServer || typeof AryaServer.call !== 'function') return;
+    AryaServer.call('carriers').then(r => {
+      if (r && r.ok && r.data && Array.isArray(r.data.carriers)) {
+        state.carrierCatalog = r.data.carriers;
+        render();
+      }
+    }).catch(() => {});
+  }
+
+  function aryUserCarrierMeta(id) {
+    return (state.carrierCatalog || []).find(c => c.id === id) || null;
+  }
+
+  function aryUserTrackUrl(carrier, code) {
+    const c = aryUserCarrierMeta(carrier);
+    const clean = String(code || '').replace(/\s+/g, '');
+    if (!c || !c.url || !clean) return '';
+    return String(c.url).replace('{code}', encodeURIComponent(clean));
+  }
+
   function aryUserCopyTracking(orderId) {
     const o = (state.orders || []).find(x => String(x.id) === String(orderId));
     const code = o && String(o.tracking_code || '').trim();
@@ -4308,6 +4332,7 @@ function renderProductPage() {
 
   // ───────── Render profile page ─────────
   function renderProfilePage() {
+    aryLoadCarriersOnce();
     if (typeof wlSync === 'function') wlSync();
     if (!state.user) {
       navigate('login');
@@ -4567,7 +4592,16 @@ function renderProductPage() {
                               <span class="text-[10px] ${si === oi ? 'text-blue-300 font-bold' : si < oi ? 'text-white/60' : 'text-white/30'}">${sp[1]}</span>
                               ${si < 3 ? `<span class="w-3 h-px ${si < oi ? 'bg-blue-400/60' : 'bg-white/10'}"></span>` : ''}
                             </div>`).join('')}
-                          ${trk ? `<button type="button" onclick="aryUserCopyTracking('${aryEsc(String(order.id))}')" title="کپی کد رهگیری" dir="ltr" class="ms-auto inline-flex items-center gap-1 text-[10px] font-mono text-blue-200/90 bg-blue-500/10 hover:bg-blue-500/20 rounded-lg px-2 py-1 border border-blue-500/25 transition-all">${aryIcon('truck', 'w-3 h-3')}${aryEsc(trk)} ⧉</button>` : (st === 'shipped' || st === 'delivered' ? `<span class="ms-auto text-[10px] text-white/35">کد رهگیری به‌زودی ثبت می‌شود</span>` : '')}
+                          ${trk ? `<span class="ms-auto inline-flex items-center gap-1.5">
+                            <button type="button" onclick="aryUserCopyTracking('${aryEsc(String(order.id))}')" title="کپی کد رهگیری" dir="ltr" class="inline-flex items-center gap-1 text-[10px] font-mono text-blue-200/90 bg-blue-500/10 hover:bg-blue-500/20 rounded-lg px-2 py-1 border border-blue-500/25 transition-all">${aryIcon('truck', 'w-3 h-3')}${aryEsc(trk)} ⧉</button>
+                            ${(() => {
+                              const u = aryUserTrackUrl(order.carrier, trk);
+                              const meta = aryUserCarrierMeta(order.carrier);
+                              if (u) return `<a href="${aryEsc(u)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-[10px] font-bold text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 rounded-lg px-2 py-1 border border-sky-500/25 transition-all">پیگیری مرسوله ↗</a>`;
+                              if (meta && meta.search) return `<a href="${aryEsc(meta.search)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-[10px] font-bold text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 rounded-lg px-2 py-1 border border-sky-500/25 transition-all">صفحهٔ پیگیری ${aryEsc(meta.label)} ↗</a>`;
+                              return '';
+                            })()}
+                          </span>` : (st === 'shipped' || st === 'delivered' ? `<span class="ms-auto text-[10px] text-white/35">کد رهگیری به‌زودی ثبت می‌شود</span>` : '')}
                         </div>`;
                         })()}
                         ${order.admin_note ? `<p class="text-[11px] text-amber-200/85 bg-amber-500/5 border border-amber-500/15 rounded-xl px-3 py-2 flex items-start gap-1.5"><span class="mt-0.5 inline-flex shrink-0">${aryIcon('info','w-3.5 h-3.5')}</span><span>یادداشت پشتیبانی: ${aryEsc(String(order.admin_note))}</span></p>` : ''}
