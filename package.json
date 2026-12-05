@@ -9,7 +9,8 @@
     "test:php": "php tests/php/security_test.php",
     "check:markup": "node tools/check-markup.mjs",
     "test:tickets": "php tests/php/tickets_test.php",
-    "test:sms": "php tests/php/sms_test.php"
+    "test:sms": "php tests/php/sms_test.php",
+    "test:mail": "php tests/php/mailer_test.php"
   },
   "devDependencies": {
     "tailwindcss": "^3.4.17",

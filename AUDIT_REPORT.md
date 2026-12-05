@@ -967,14 +967,18 @@ includes/notify.php         SMS / e-mail / secure file outbox
 includes/tickets.php        support tickets: owner-scoped reads, admin inbox, audit, limiter
 includes/coupons.php        discount codes: validation, atomic use, admin CRUD
 includes/sms.php            SMS panel: providers, encrypted key, per-event switches, budget, log
+includes/mailer.php          e-mail panel: SMTP, per-event switches, delivery log
+includes/secret.php          secrets at rest (sodium / AES-GCM / HMAC keystream)
 includes/compat.php         mbstring polyfills
 schema/001_init.sql         14 tables, FKs, indexes
 schema/002_coupons.sql      discounts + per-order code columns
 schema/003_sms.sql          sms_settings (single row) + sms_log
+schema/004_email.sql        email_settings (single row) + email_log
 assets/js/api_client.js     fetch wrapper: CSRF, retry, typed errors
 bin/hash-password.php       CLI-only hash helper
 tests/php/tickets_test.php  tickets service tests (in-memory Db double, no MySQL)
 tests/php/sms_test.php      SMS panel: guards, cost model, budget, key storage (no MySQL, no network)
+tests/php/mailer_test.php   e-mail panel: guards, SMTP flow via a seam, log (no MySQL, no network)
 deploy/*.conf.example       Apache / Nginx hardening
 .htaccess  .gitignore
 tests/php/security_test.php 32 assertions (no DB required)
@@ -1707,3 +1711,121 @@ exempt from the budget (today they are blocked by it like everything else, by de
 ### ۲۲.۷ آنچه اجرا نشده
 
 هیچ حساب واقعی سرویس‌دهنده در این محیط نبود، بنابراین ارسال کاوه‌نگار/SMS.ir/سرویس اختصاصی فقط از طریق نقطهٔ تعویض HTTP آزموده شد. پیش از راه‌اندازی: یک پیام آزمایشی واقعی از پنل بفرستید، خط فرستنده و تعرفهٔ هر بخش را تأیید کنید و تصمیم بگیرید کد ورود مدیر از سقف بودجه معاف باشد یا نه (اکنون مثل بقیه مشمول است و این انتخاب عمدی است).
+
+---
+
+## 22. The e-mail panel — SMTP in the admin panel, and order mails that finally exist
+
+The SMS panel (§21) covered the messages that cost money. This closes the other half of the same
+roadmap item: the shop's e-mail. Two things were missing, and they were not the same thing.
+
+1. `Notifier::sendMail()` read host, port, user and password from the **config file**, so changing a
+   mailbox meant editing a file outside the web root and restarting the shop's story. In practice
+   nobody does that, so in practice the shop sent nothing.
+2. `Notifier::sendOrderUpdate()` existed but **no code ever called it** — a customer could order,
+   pay and receive a parcel without a single e-mail. Tickets and password resets did call the
+   notifier, but fell into the outbox whenever `mail.transport` stayed at its `file` default.
+
+### 22.1 What was built
+
+- `schema/004_email.sql` — `email_settings` (single row) and `email_log`, applied by `install.php`
+  with the rest.
+- `includes/secret.php` — one implementation of "secrets at rest" (`Secret::encrypt/decrypt/mask`)
+  with the same four modes as before (sodium → AES-256-GCM → HMAC-SHA256 keystream → base64 with a
+  warning). `Sms` now delegates to it instead of keeping a private copy, so both panels share one
+  audited path. New `hmac1` mode was added to `schema/003_sms.sql`'s enum as well.
+- `includes/mailer.php` — `Mailer`: settings, validation, the guard chain, SMTP and `mail()`
+  transports, log, totals and a test send.
+- `api.php` — `admin.email.get|save|test|log`, admin roles + CSRF, same shape as the SMS routes.
+- Admin panel — «✉️ پنل ایمیل» tab: status pill, this month's sent/failed/blocked counters, the
+  transport in use, the SMTP form (host, port, encryption, username, password with a masked
+  preview and a "delete stored password" switch), from address/name, per-event switches, a test
+  send that defaults to the admin's own address, and the delivery log with masked recipients and
+  block reasons. A rose badge on the sidebar shows the number of failed mails this month.
+- `Orders::adminStatus()` — after the status change is committed and audited, the owner gets an
+  e-mail through the panel (`order_status`). It is wrapped in `try/catch`: a broken mail server can
+  never roll back an order, it only writes an `order_email_failed` log line.
+
+### 22.2 Guard chain
+
+Same order as SMS, minus money:
+
+1. unknown event → treated as `test`;
+2. event switched off → `blocked` / `event_disabled`;
+3. transport `outbox` → queued into `<storage>/outbox` (that is the default, so a fresh install is
+   honest about sending nothing);
+4. panel disabled → `blocked` / `disabled`;
+5. recipient fails `filter_var(..., FILTER_VALIDATE_EMAIL)` → `failed` / `invalid_recipient`,
+   without opening a socket;
+6. otherwise: `smtp` (EHLO → optional STARTTLS → optional AUTH LOGIN → MAIL FROM → RCPT TO → DATA →
+   QUIT) or `mail()`. The result and the server's first reply line are logged either way.
+
+SMTP connects with `verify_peer`/`verify_peer_name` on, so a self-signed certificate fails loudly
+instead of silently downgrading. `tls` means STARTTLS on 587, `ssl` means implicit TLS on 465,
+`none` is offered for an internal relay only.
+
+### 22.3 Verification
+
+`tests/php/mailer_test.php` — 53 checks, 0 failures, no MySQL and no sockets (`Mailer::$deliver`
+is replaced by a closure):
+
+```
+settings        validation: transport/encryption/from/port/host/sender → 422
+key at rest     password encrypted, decrypts back, never returned, empty field keeps it, clear drops it
+guards          event off · panel off · bad recipient (no delivery attempt) · outbox queued
+delivery        settings (host/port/user) reach the transport · success → sent + audit · 535 → failed + reason
+log/stats       masked recipients (s***@shop.test) · event labels · monthly counts by status · customers 403
+test send       defaults to the admin address · ignores the event switch · invalid → 422 · audited
+```
+
+`/tmp/audit/email_admin.mjs` (jsdom, mocked API) — 35 checks, 0 console errors: the tab renders, the
+counters and the failure banner are correct, SMTP fields appear/disappear with the transport, the
+save payload carries host/port/from/switches and never echoes the stored password, an empty test
+address is sent as empty (the server then uses the admin's address), a failed test send is reported,
+and the sidebar badge disappears once the failures are gone.
+
+All existing suites stay green: fourteen jsdom harnesses, `check-markup`, `php -l` on 26 files,
+security 36, tickets 35, coupons 46, SMS 63. Tailwind rebuilt: 13 440 B gz.
+
+### 22.4 Reviewed, not run
+
+The SMTP dialogue itself (STARTTLS handshake, AUTH LOGIN) was exercised only through the delivery
+seam — this environment has no mail server and no outbound port 587. Before going live: set the real
+host/port, send the test message, and check the log row says `sent`; for Gmail use an app password
+(2FA accounts reject normal passwords) and keep `tls` + 587.
+
+---
+
+## ۲۳. گزارش فارسی — پنل ایمیل و ایمیل‌های سفارش
+
+### ۲۳.۱ دو مشکل جدا بود، نه یکی
+
+پنل پیامک (بند ۲۲) نیمی از نقشهٔ راه بود؛ این بخش نیم دیگر را می‌بندد:
+
+۱. تنظیمات ایمیل از **فایل کانفیگ** خوانده می‌شد (میزبان، پورت، کاربر، رمز). یعنی برای عوض کردن صندوق پستی باید فایلی بیرون از ریشهٔ سایت ویرایش می‌شد — کاری که در عمل هیچ‌کس نمی‌کند، پس در عمل فروشگاه هیچ ایمیلی نمی‌فرستاد.
+۲. تابع `sendOrderUpdate()` وجود داشت ولی **هیچ‌جا صدا زده نمی‌شد**: مشتری سفارش می‌داد، پول می‌داد و بسته می‌رسید، بدون یک ایمیل.
+
+### ۲۳.۲ چه ساخته شد
+
+- جدول‌های `email_settings` و `email_log` در `schema/004_email.sql` (همراه بقیهٔ فایل‌ها با `install.php` ساخته می‌شوند).
+- `includes/secret.php`: یک پیاده‌سازی مشترک برای نگه‌داری رمزها (sodium، سپس AES-256-GCM، سپس جریان HMAC-SHA256 و در آخر base64 با هشدار). پنل پیامک هم دیگر نسخهٔ خصوصی خودش را ندارد و از همین استفاده می‌کند.
+- `includes/mailer.php`: کلاس `Mailer` با تنظیمات، اعتبارسنجی، زنجیرهٔ نگهبان‌ها، ارسال SMTP یا `mail()`، گزارش و ارسال آزمایشی.
+- چهار مسیر `admin.email.get|save|test|log` در `api.php` با همان الگوی مدیریتی و CSRF.
+- تب «✉️ پنل ایمیل» در پنل ادمین: وضعیت روشن/خاموش، شمارندهٔ ارسال‌شده/ناموفق/مسدود این ماه، روش ارسال، فرم SMTP (میزبان، پورت، نوع اتصال امن، نام کاربری، رمز با پیش‌نمایش ماسک‌شده و کلید حذف رمز)، نشانی و نام فرستنده، کلید روشن/خاموش هر رویداد، ارسال آزمایشی (پیش‌فرض به ایمیل خود مدیر) و جدول آخرین تلاش‌ها با گیرندهٔ ماسک‌شده و دلیل مسدودی. تعداد ایمیل‌های ناموفق ماه به‌صورت نشان قرمز در منو دیده می‌شود.
+- `Orders::adminStatus()`: بعد از ثبت و ممیزی تغییر وضعیت، به مشتری ایمیل می‌رود. داخل `try/catch` است؛ خرابی سرور ایمیل هرگز تغییر وضعیت سفارش را برنمی‌گرداند و فقط یک خط `order_email_failed` در لاگ می‌نویسد.
+
+### ۲۳.۳ زنجیرهٔ نگهبان‌ها
+
+به همان ترتیب پیامک، بدون بخش پول: رویداد ناشناس → آزمایشی؛ رویداد خاموش → مسدود؛ روش «آزمایشی» → ذخیره در `outbox` (پیش‌فرض، تا نصب تازه صادق باشد)؛ پنل خاموش → مسدود؛ نشانی نامعتبر → ناموفق بدون باز کردن سوکت؛ و در آخر SMTP (EHLO، STARTTLS اختیاری، AUTH LOGIN اختیاری، MAIL FROM، RCPT TO، DATA، QUIT) یا `mail()`. نتیجه و اولین خط پاسخ سرور ثبت می‌شود.
+
+اتصال با بررسی گواهی (`verify_peer` و `verify_peer_name`) برقرار می‌شود تا گواهی خودامضا بی‌صدا پذیرفته نشود. `tls` یعنی STARTTLS روی ۵۸۷، `ssl` یعنی TLS مستقیم روی ۴۶۵ و `none` فقط برای رلهٔ داخلی است.
+
+### ۲۳.۴ آزمون
+
+- `tests/php/mailer_test.php`: ۵۳ بررسی، صفر خطا، بدون MySQL و بدون سوکت (با نقطهٔ تعویض ارسال). اعتبارسنجی‌ها، رمزنگاری و بازگشتی رمز، همهٔ نگهبان‌ها، رسیدن تنظیمات به لایهٔ ارسال، موفقیت و خطای ۵۳۵، ماسک گیرنده، شمارنده‌ها، دسترسی ۴۰۳ و ارسال آزمایشی.
+- در jsdom با API شبیه‌سازی‌شده: ۳۵ بررسی سبز و صفر خطای کنسول — شمارنده‌ها و بنر خطا، ظاهر/محو شدن فیلدهای SMTP با تغییر روش ارسال، محتوای درخواست ذخیره (بدون رمز)، ارسال آزمایشی به ایمیل پیش‌فرض مدیر، گزارش ارسال ناموفق و حذف نشان منو پس از رفع خطاها.
+- بقیه سبز ماندند: چهارده مجموعهٔ jsdom، `check-markup`، `php -l` روی ۲۶ فایل، امنیت ۳۶، تیکت ۳۵، تخفیف ۴۶، پیامک ۶۳. حجم CSS: ۱۳٬۴۴۰ بایت gzip.
+
+### ۲۳.۵ اجرانشده
+
+گفت‌وگوی واقعی SMTP (دست‌دادن STARTTLS و AUTH LOGIN) فقط از طریق نقطهٔ تعویض آزموده شد؛ در این محیط سرور ایمیل و پورت خروجی ۵۸۷ وجود ندارد. پیش از راه‌اندازی: میزبان و پورت واقعی را بگذارید، پیام آزمایشی بفرستید و ببینید ردیف لاگ «ارسال شد» است؛ برای Gmail از «رمز برنامه» استفاده کنید (حساب‌های دارای تأیید دومرحله‌ای رمز معمولی را رد می‌کنند) و `tls` با پورت ۵۸۷ را نگه دارید.

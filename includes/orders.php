@@ -13,6 +13,15 @@ final class Orders
 {
     private const STATUSES = ['pending', 'processing', 'shipped', 'delivered', 'canceled'];
 
+    /** Persian labels, shared by the API response and the status e-mail. */
+    public const STATUS_LABELS = [
+        'pending' => 'در انتظار تایید',
+        'processing' => 'در حال پردازش',
+        'shipped' => 'ارسال شده',
+        'delivered' => 'تحویل داده شده',
+        'canceled' => 'لغو شده',
+    ];
+
     /** Allowed manual transitions for admins. */
     private const TRANSITIONS = [
         'pending' => ['processing', 'canceled'],
@@ -318,6 +327,21 @@ final class Orders
         });
 
         Security::audit('order_status_changed', 'order', (string) $order['id'], ['from' => $current, 'to' => $next, 'actor' => $admin['id']]);
+
+        // The customer e-mail is best-effort: a mail server problem must never
+        // undo a status change the shop has already committed.
+        try {
+            $userId = (string) ($order['user_id'] ?? '');
+            if ($userId !== '' && class_exists('Notifier')) {
+                $user = Db::one('SELECT id, email, phone, name FROM users WHERE id = :id LIMIT 1', [':id' => $userId]);
+                if ($user !== null && (string) ($user['email'] ?? '') !== '') {
+                    Notifier::sendOrderUpdate($user, (string) $order['id'], self::STATUS_LABELS[$next] ?? $next);
+                }
+            }
+        } catch (Throwable $e) {
+            log_error('order_email_failed', ['order' => (string) $order['id'], 'message' => $e->getMessage()]);
+        }
+
         return ['id' => (string) $order['id'], 'status' => $next];
     }
 
@@ -337,13 +361,7 @@ final class Orders
     {
         $status = (string) ($row['status'] ?? 'pending');
         $paymentStatus = (string) ($row['payment_status'] ?? 'unpaid');
-        $labels = [
-            'pending' => 'در انتظار تایید',
-            'processing' => 'در حال پردازش',
-            'shipped' => 'ارسال شده',
-            'delivered' => 'تحویل داده شده',
-            'canceled' => 'لغو شده',
-        ];
+        $labels = self::STATUS_LABELS;
 
         return [
             'id' => (string) $row['id'],

@@ -569,6 +569,7 @@ function renderAdminPanel() {
     { id: 'coupons', icon: '🎟️', label: 'کدهای تخفیف' },
     { id: 'support', icon: '💬', label: 'پشتیبانی' },
     { id: 'sms', icon: '📱', label: 'پنل پیامک' },
+    { id: 'email', icon: '✉️', label: 'پنل ایمیل' },
     { id: 'admins', icon: '🛡️', label: 'کاربران مدیر' }
   ];
 
@@ -617,6 +618,11 @@ function renderAdminPanel() {
                       : ''
                   }
                   ${
+                    tab.id === 'email' && emailFailureCount() > 0
+                      ? `<span class="absolute -top-1 -right-1 bg-rose-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full" title="ایمیل ناموفق در این ماه">${smsNum(emailFailureCount())}</span>`
+                      : ''
+                  }
+                  ${
                     tab.id === 'sms' && smsBudgetFull()
                       ? `<span class="absolute -top-1 -right-1 bg-rose-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full" title="سقف بودجهٔ پیامک تکمیل شده">!</span>`
                       : ''
@@ -660,6 +666,7 @@ function renderAdminPanel() {
         ${state.adminTab === 'coupons' ? renderAdminCouponsSafe() : ''}
         ${state.adminTab === 'support' ? renderAdminSupportSafe() : ''}
         ${state.adminTab === 'sms' ? renderAdminSmsSafe() : ''}
+        ${state.adminTab === 'email' ? renderAdminEmailSafe() : ''}
         ${state.adminTab === 'admins' ? (typeof renderAdminUsersManagement === 'function' ? renderAdminUsersManagement() : '') : ''}
       </main>
 
@@ -2278,6 +2285,452 @@ function renderAdminSmsSafe() {
                     </td>
                     <td class="py-2.5 px-2 text-xs text-white/60">${smsNum(row.segments || 0)}</td>
                     <td class="py-2.5 px-2 text-xs ${row.cost > 0 ? 'text-white/80' : 'text-white/35'}">${smsNum(row.cost || 0)}</td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      `}
+    </div>
+  `;
+}
+
+// ── E-mail panel: SMTP account, per-event switches and delivery log ────────
+// The SMS tab is about money; this one is about deliverability. The shop's own
+// SMTP account lives here instead of in a config file, so the owner can fix a
+// broken mailbox without touching the server. The backend (includes/mailer.php)
+// is authoritative; this tab mirrors it.
+
+const EMAIL_TRANSPORT_LABELS = {
+  outbox: 'آزمایشی (ذخیره در outbox، بدون ارسال)',
+  smtp: 'SMTP (سرور ایمیل اختصاصی)',
+  mail: 'تابع mail() هاست'
+};
+
+const EMAIL_STATUS_STYLE = {
+  sent: { label: 'ارسال شد', cls: 'bg-emerald-500/15 text-emerald-300' },
+  failed: { label: 'ناموفق', cls: 'bg-rose-500/15 text-rose-300' },
+  blocked: { label: 'مسدود شد', cls: 'bg-amber-500/15 text-amber-300' },
+  queued: { label: 'در صف', cls: 'bg-sky-500/15 text-sky-300' }
+};
+
+const EMAIL_BLOCK_REASONS = {
+  event_disabled: 'رویداد خاموش است',
+  disabled: 'ارسال خاموش است',
+  invalid_recipient: 'نشانی نامعتبر',
+  outbox: 'حالت آزمایشی'
+};
+
+function emailStats() {
+  return (state.adminEmail && state.adminEmail.stats) || null;
+}
+
+function emailFailureCount() {
+  const stats = emailStats();
+  return stats && stats.counts ? safeNumber(stats.counts.failed, 0) : 0;
+}
+
+function emailFormFromSettings(settings) {
+  const s = settings || {};
+  return {
+    enabled: !!s.enabled,
+    transport: s.transport || 'outbox',
+    host: s.host || '',
+    port: safeNumber(s.port, 587),
+    encryption: s.encryption || 'tls',
+    username: s.username || '',
+    password: '',
+    clearPassword: false,
+    fromAddress: s.fromAddress || '',
+    fromName: s.fromName || '',
+    events: Object.assign({}, s.events || {})
+  };
+}
+
+function emailEnsureForm() {
+  if (!state.emailForm) {
+    state.emailForm = emailFormFromSettings(state.adminEmail && state.adminEmail.settings);
+  }
+  return state.emailForm;
+}
+
+function emailSetField(key, value) {
+  emailEnsureForm()[key] = value;
+}
+
+function emailSetTransport(value) {
+  emailEnsureForm().transport = value;
+  render();
+}
+
+function emailSetEncryption(value) {
+  emailEnsureForm().encryption = value;
+  render();
+}
+
+function emailToggleEnabled(checked) {
+  emailEnsureForm().enabled = !!checked;
+  render();
+}
+
+function emailClearPasswordToggle(checked) {
+  emailEnsureForm().clearPassword = !!checked;
+  render();
+}
+
+function emailToggleEvent(key, checked) {
+  const form = emailEnsureForm();
+  form.events = form.events || {};
+  form.events[key] = !!checked;
+}
+
+async function loadAdminEmail() {
+  if (!window.API || !API.admin || typeof API.admin.email !== 'function') return;
+  state.adminEmailLoading = true;
+  render();
+  try {
+    const data = await API.admin.email();
+    if (data) {
+      state.adminEmail = {
+        settings: data.settings || null,
+        stats: data.stats || null,
+        log: Array.isArray(data.log) ? data.log : []
+      };
+      state.emailForm = emailFormFromSettings(data.settings);
+      state._adminEmailLoaded = true;
+    }
+  } catch (err) {
+    toast(err.message || 'دریافت تنظیمات ایمیل ناموفق بود', 'error');
+  }
+  state.adminEmailLoading = false;
+  render();
+}
+
+async function emailRefreshStats() {
+  if (!window.API || !API.admin || typeof API.admin.email !== 'function') return;
+  try {
+    const data = await API.admin.email();
+    if (data) {
+      state.adminEmail = {
+        settings: data.settings || (state.adminEmail && state.adminEmail.settings) || null,
+        stats: data.stats || null,
+        log: Array.isArray(data.log) ? data.log : []
+      };
+      state._adminEmailLoaded = true;
+    }
+  } catch (err) {
+    /* the caller already reports a message */
+  }
+}
+
+async function emailSave() {
+  if (!window.API || !API.admin || state.adminEmailSaving) return;
+  const form = emailEnsureForm();
+
+  const port = Number(form.port);
+  if (!Number.isFinite(port) || port < 1 || port > 65535) return toast('پورت را بین ۱ تا ۶۵۵۳۵ وارد کنید', 'error');
+  if (form.transport === 'smtp' && !String(form.host || '').trim()) return toast('آدرس سرور SMTP را وارد کنید', 'error');
+  if (form.transport !== 'outbox' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(form.fromAddress || '').trim())) {
+    return toast('نشانی ایمیل فرستنده معتبر نیست', 'error');
+  }
+
+  state.adminEmailSaving = true;
+  render();
+  try {
+    const data = await API.admin.saveEmail({
+      enabled: !!form.enabled,
+      transport: form.transport,
+      host: String(form.host || ''),
+      port: Math.round(port),
+      encryption: form.encryption,
+      username: String(form.username || ''),
+      password: String(form.password || ''),
+      clear_password: !!form.clearPassword,
+      from_address: String(form.fromAddress || ''),
+      from_name: String(form.fromName || ''),
+      events: Object.assign({}, form.events)
+    });
+    state.adminEmail = {
+      settings: data.settings || null,
+      stats: data.stats || (state.adminEmail && state.adminEmail.stats) || null,
+      log: (state.adminEmail && state.adminEmail.log) || []
+    };
+    state.emailForm = emailFormFromSettings(data.settings);
+    state._adminEmailLoaded = true;
+    toast('تنظیمات ایمیل ذخیره شد');
+    await emailRefreshStats();
+  } catch (err) {
+    toast(err.message || 'ذخیرهٔ تنظیمات ایمیل ناموفق بود', 'error');
+  }
+  state.adminEmailSaving = false;
+  render();
+}
+
+async function emailSendTest() {
+  if (!window.API || !API.admin || state.adminEmailTesting) return;
+  const to = String(state.emailTestTo || '').trim();
+
+  state.adminEmailTesting = true;
+  state.emailTestResult = null;
+  render();
+  try {
+    const data = await API.admin.testEmail({ to: to });
+    const result = (data && data.result) || {};
+    state.emailTestResult = {
+      ok: !!result.ok,
+      status: result.status || '',
+      text: result.ok ? 'ایمیل آزمایشی ارسال شد.' : result.message || 'ارسال آزمایشی ناموفق بود.'
+    };
+    await emailRefreshStats();
+  } catch (err) {
+    state.emailTestResult = { ok: false, status: 'failed', text: err.message || 'ارسال آزمایشی ناموفق بود' };
+  }
+  state.adminEmailTesting = false;
+  render();
+}
+
+function renderAdminEmailSafe() {
+  if (!state._adminEmailLoaded) {
+    state._adminEmailLoaded = true;
+    loadAdminEmail();
+  }
+
+  const form = emailEnsureForm();
+  const settings = (state.adminEmail && state.adminEmail.settings) || {};
+  const stats = emailStats();
+  const log = (state.adminEmail && Array.isArray(state.adminEmail.log)) ? state.adminEmail.log : [];
+  const catalog = settings.eventsCatalog || {};
+  const events = Object.keys(catalog).length ? Object.keys(catalog) : Object.keys(form.events || {});
+  const transport = form.transport || 'outbox';
+  const isLive = !!settings.enabled && transport !== 'outbox';
+  const counts = (stats && stats.counts) || {};
+  const failures = safeNumber(counts.failed, 0);
+
+  const field = (label, id, hint, control) => `
+    <div>
+      <label for="${id}" class="block text-xs text-white/70 mb-1">${label}</label>
+      ${control}
+      ${hint ? `<p class="text-[11px] text-white/45 mt-1 leading-5">${hint}</p>` : ''}
+    </div>
+  `;
+
+  return `
+    <div class="flex items-start justify-between mb-6 flex-wrap gap-3">
+      <div>
+        <h1 class="text-2xl font-black flex items-center gap-2">✉️ پنل ایمیل</h1>
+        <p class="text-xs text-white/55 mt-2 leading-6 max-w-2xl">
+          حساب SMTP فروشگاه این‌جا تنظیم می‌شود: کدام ایمیل‌ها بروند، با چه سروری و از طرف چه نشانی.
+          اگر چیزی اشتباه باشد، در جدول پایین همان لحظه دیده می‌شود؛ لازم نیست به فایل تنظیمات سرور دست بزنید.
+        </p>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="email-status-pill"
+          class="px-3 py-1.5 rounded-full text-xs font-bold ${
+            isLive
+              ? 'bg-emerald-500/15 text-emerald-300'
+              : settings.enabled
+                ? 'bg-sky-500/15 text-sky-300'
+                : 'bg-white/10 text-white/60'
+          }">
+          ${isLive ? 'فعال — ارسال واقعی' : settings.enabled ? 'فعال — حالت آزمایشی' : 'خاموش'}
+        </span>
+        <button type="button" onclick="loadAdminEmail()" class="btn-ghost px-4 py-2.5 rounded-xl text-sm">🔄 بروزرسانی</button>
+      </div>
+    </div>
+
+    ${settings.needsSetup ? `
+      <div class="mb-4 rounded-2xl bg-amber-500/10 border border-amber-500/25 p-4 text-sm text-amber-200 leading-6">
+        جدول‌های ایمیل هنوز در دیتابیس ساخته نشده‌اند. یک‌بار <span dir="ltr" class="font-mono">install.php</span>
+        را اجرا کنید تا تنظیمات ذخیره شوند؛ تا آن موقع حالت آزمایشی فعال است.
+      </div>
+    ` : ''}
+    ${transport === 'outbox' ? `
+      <div class="mb-4 rounded-2xl bg-sky-500/10 border border-sky-500/25 p-4 text-sm text-sky-200 leading-6">
+        حالت آزمایشی: ایمیل‌ها فقط در پوشهٔ <span dir="ltr" class="font-mono">outbox</span> ذخیره می‌شوند و
+        به هیچ صندوقی نمی‌رسند. برای ارسال واقعی SMTP را انتخاب و تنظیم کنید.
+      </div>
+    ` : ''}
+    ${!settings.enabled ? `
+      <div class="mb-4 rounded-2xl bg-amber-500/10 border border-amber-500/25 p-4 text-sm text-amber-200 leading-6">
+        ارسال ایمیل خاموش است: لینک بازیابی رمز و اطلاع‌رسانی سفارش‌ها جایی نمی‌رود.
+      </div>
+    ` : ''}
+    ${failures > 0 ? `
+      <div class="mb-4 rounded-2xl bg-rose-500/10 border border-rose-500/25 p-4 text-sm text-rose-200 leading-6">
+        ⚠️ ${smsNum(failures)} ایمیل ناموفق در این ماه ثبت شده است. آخرین دلیل را در جدول پایین ببینید؛
+        معمولاً رمز عبور، پورت یا گواهی SSL سرور است.
+      </div>
+    ` : ''}
+
+    <div class="grid sm:grid-cols-2 xl:grid-cols-4 gap-3 mb-5">
+      <div class="glass rounded-2xl p-4">
+        <p class="text-xs text-white/55 mb-1">ارسال‌شدهٔ این ماه</p>
+        <p id="email-sent" class="text-xl font-black text-emerald-300">${smsNum(counts.sent || 0)}</p>
+      </div>
+      <div class="glass rounded-2xl p-4">
+        <p class="text-xs text-white/55 mb-1">ناموفق</p>
+        <p id="email-failed" class="text-xl font-black ${failures > 0 ? 'text-rose-300' : 'text-white/70'}">${smsNum(failures)}</p>
+      </div>
+      <div class="glass rounded-2xl p-4">
+        <p class="text-xs text-white/55 mb-1">مسدود</p>
+        <p class="text-xl font-black text-amber-300">${smsNum(counts.blocked || 0)}</p>
+      </div>
+      <div class="glass rounded-2xl p-4">
+        <p class="text-xs text-white/55 mb-1">روش ارسال</p>
+        <p id="email-transport" class="text-sm font-bold mt-1">${EMAIL_TRANSPORT_LABELS[transport] || transport}</p>
+      </div>
+    </div>
+
+    <div class="glass rounded-2xl p-5 mb-5">
+      <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
+        <h2 class="font-bold">تنظیمات SMTP</h2>
+        <label class="flex items-center gap-2 cursor-pointer text-sm">
+          <input type="checkbox" id="email-enabled" class="w-4 h-4" ${form.enabled ? 'checked' : ''}
+            onchange="emailToggleEnabled(this.checked)">
+          <span>ارسال ایمیل روشن باشد</span>
+        </label>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-4">
+        ${field('روش ارسال', 'email-transport-select', 'برای شروع حالت آزمایشی را نگه دارید.', `
+          <select id="email-transport-select" class="input-style w-full" onchange="emailSetTransport(this.value)">
+            ${Object.keys(EMAIL_TRANSPORT_LABELS).map(id => `
+              <option value="${id}" ${transport === id ? 'selected' : ''}>${EMAIL_TRANSPORT_LABELS[id]}</option>
+            `).join('')}
+          </select>
+        `)}
+
+        ${transport === 'smtp' ? field('سرور SMTP', 'email-host', 'مثلاً smtp.gmail.com یا mail.yourdomain.com', `
+          <input id="email-host" class="input-style w-full text-left" dir="ltr" value="${escapeHtml(form.host)}"
+            placeholder="smtp.example.com" oninput="emailSetField('host', this.value)">
+        `) : ''}
+
+        ${transport === 'smtp' ? field('پورت', 'email-port', '۵۸۷ برای STARTTLS، ۴۶۵ برای SSL، ۲۵ برای بدون رمز.', `
+          <input id="email-port" type="number" min="1" max="65535" class="input-style w-full text-left" dir="ltr"
+            value="${escapeHtml(String(form.port))}" oninput="emailSetField('port', this.value)">
+        `) : ''}
+
+        ${transport === 'smtp' ? field('اتصال امن', 'email-encryption', '', `
+          <select id="email-encryption" class="input-style w-full" onchange="emailSetEncryption(this.value)">
+            <option value="tls" ${form.encryption === 'tls' ? 'selected' : ''}>STARTTLS (پیشنهادی)</option>
+            <option value="ssl" ${form.encryption === 'ssl' ? 'selected' : ''}>SSL / TLS مستقیم</option>
+            <option value="none" ${form.encryption === 'none' ? 'selected' : ''}>بدون رمزنگاری (فقط شبکهٔ داخلی)</option>
+          </select>
+        `) : ''}
+
+        ${transport === 'smtp' ? field('نام کاربری', 'email-username', 'اگر سرور بدون احراز هویت کار می‌کند خالی بگذارید.', `
+          <input id="email-username" class="input-style w-full text-left" dir="ltr" value="${escapeHtml(form.username)}"
+            placeholder="shop@example.com" oninput="emailSetField('username', this.value)">
+        `) : ''}
+
+        ${transport === 'smtp' ? field('رمز عبور', 'email-password', settings.hasPassword
+          ? `رمز ذخیره شده است (${escapeHtml(settings.passwordPreview)})؛ برای تغییر مقدار جدید را وارد کنید.`
+          : 'رمز ایمیل رمزنگاری‌شده ذخیره می‌شود و هرگز به مرورگر برنمی‌گردد.', `
+          <input id="email-password" type="password" autocomplete="new-password" dir="ltr"
+            class="input-style w-full text-left" placeholder="${settings.hasPassword ? 'رمز ذخیره شده — برای تغییر بنویسید' : 'password'}"
+            value="" oninput="emailSetField('password', this.value)">
+          ${settings.hasPassword ? `
+            <label class="flex items-center gap-2 cursor-pointer text-[11px] text-white/60 mt-2">
+              <input type="checkbox" id="email-clear-password" class="w-3.5 h-3.5" ${form.clearPassword ? 'checked' : ''}
+                onchange="emailClearPasswordToggle(this.checked)">
+              <span>رمز ذخیره شده حذف شود</span>
+            </label>
+          ` : ''}
+        `) : ''}
+
+        ${field('نشانی فرستنده', 'email-from', 'همان نشانی‌ای که مشتری در صندوق پستی می‌بیند.', `
+          <input id="email-from" class="input-style w-full text-left" dir="ltr" value="${escapeHtml(form.fromAddress)}"
+            placeholder="no-reply@example.com" oninput="emailSetField('fromAddress', this.value)">
+        `)}
+
+        ${field('نام فرستنده', 'email-from-name', '', `
+          <input id="email-from-name" class="input-style w-full" value="${escapeHtml(form.fromName)}"
+            placeholder="آریا شاپ" oninput="emailSetField('fromName', this.value)">
+        `)}
+      </div>
+
+      <div class="mt-6">
+        <h3 class="text-sm font-bold mb-1">کدام ایمیل‌ها ارسال شوند؟</h3>
+        <p class="text-[11px] text-white/45 mb-3 leading-5">هر کلید را خاموش کنید، همان ایمیل ارسال نمی‌شود و در جدول با وضعیت «مسدود» ثبت می‌گردد.</p>
+        <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
+          ${events.map(key => `
+            <label class="flex items-center justify-between gap-2 rounded-xl bg-white/5 px-3 py-2.5 cursor-pointer text-sm">
+              <span>${escapeHtml(catalog[key] || key)}</span>
+              <input type="checkbox" class="email-event-toggle w-4 h-4" data-event="${escapeHtml(key)}"
+                ${form.events && form.events[key] ? 'checked' : ''}
+                onchange="emailToggleEvent('${escapeJs(key)}', this.checked)">
+            </label>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3 mt-6 flex-wrap">
+        <button type="button" id="email-save" onclick="emailSave()" class="btn-primary px-5 py-2.5 rounded-xl text-sm font-bold"
+          ${state.adminEmailSaving ? 'disabled' : ''}>
+          ${state.adminEmailSaving ? 'در حال ذخیره…' : 'ذخیرهٔ تنظیمات'}
+        </button>
+        <span class="text-[11px] text-white/40">ذخیره شدن تنظیمات در گزارش رویدادهای مدیر ثبت می‌شود.</span>
+      </div>
+    </div>
+
+    <div class="glass rounded-2xl p-5 mb-5">
+      <h2 class="font-bold mb-2">ارسال ایمیل آزمایشی</h2>
+      <p class="text-[11px] text-white/45 mb-3 leading-5">
+        یک ایمیل واقعی می‌فرستد تا سرور، رمز و گواهی بررسی شوند. خالی بگذارید تا به ایمیل خودتان برود.
+      </p>
+      <div class="flex gap-2 flex-wrap">
+        <input id="email-test-to" class="input-style flex-1 min-w-[12rem] text-left" dir="ltr" placeholder="you@example.com"
+          value="${escapeHtml(state.emailTestTo || '')}" oninput="state.emailTestTo = this.value">
+        <button type="button" id="email-test-send" onclick="emailSendTest()" class="btn-ghost px-4 py-2.5 rounded-xl text-sm"
+          ${state.adminEmailTesting ? 'disabled' : ''}>
+          ${state.adminEmailTesting ? 'در حال ارسال…' : 'ارسال آزمایشی'}
+        </button>
+      </div>
+      ${state.emailTestResult ? `
+        <p class="mt-3 text-xs leading-6 ${state.emailTestResult.ok ? 'text-emerald-300' : 'text-rose-300'}">
+          ${state.emailTestResult.ok ? '✅' : '⚠️'} ${escapeHtml(state.emailTestResult.text)}
+        </p>
+      ` : ''}
+    </div>
+
+    <div class="glass rounded-2xl p-5">
+      <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
+        <h2 class="font-bold">آخرین تلاش‌های ارسال</h2>
+        <span class="text-[11px] text-white/40">حداکثر ۳۰ رکورد · نشانی‌ها ماسک شده‌اند</span>
+      </div>
+
+      ${log.length === 0 ? `
+        <p class="text-sm text-white/50 py-6 text-center">هنوز ایمیلی ثبت نشده است.</p>
+      ` : `
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="text-right text-white/50 text-xs">
+                <th class="py-2 px-2 font-medium">زمان</th>
+                <th class="py-2 px-2 font-medium">رویداد</th>
+                <th class="py-2 px-2 font-medium">گیرنده</th>
+                <th class="py-2 px-2 font-medium">روش</th>
+                <th class="py-2 px-2 font-medium">وضعیت</th>
+              </tr>
+            </thead>
+            <tbody id="email-log-body">
+              ${log.map(row => {
+                const style = EMAIL_STATUS_STYLE[row.status] || { label: row.status || '—', cls: 'bg-white/10 text-white/60' };
+                const reason = row.status !== 'sent' && row.response && EMAIL_BLOCK_REASONS[row.response]
+                  ? ` <span class="text-[10px] text-white/35">(${EMAIL_BLOCK_REASONS[row.response]})</span>`
+                  : '';
+                return `
+                  <tr class="border-t border-white/5 email-log-row" data-status="${escapeHtml(row.status || '')}">
+                    <td class="py-2.5 px-2 text-white/50 text-xs whitespace-nowrap">${escapeHtml(
+                      window.utils && typeof utils.formatDateTime === 'function' ? utils.formatDateTime(row.createdAt) : String(row.createdAt || '')
+                    )}</td>
+                    <td class="py-2.5 px-2 text-xs">${escapeHtml(row.eventLabel || row.event || '')}</td>
+                    <td class="py-2.5 px-2 font-mono text-xs" dir="ltr">${escapeHtml(row.recipient || '')}</td>
+                    <td class="py-2.5 px-2 text-xs text-white/55">${escapeHtml(EMAIL_TRANSPORT_LABELS[row.transport] || row.transport || '')}</td>
+                    <td class="py-2.5 px-2">
+                      <span class="px-2 py-1 rounded-full text-[11px] ${style.cls}">${style.label}${reason}</span>
+                    </td>
                   </tr>
                 `;
               }).join('')}

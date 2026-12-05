@@ -12,6 +12,8 @@
  */
 declare(strict_types=1);
 
+require_once __DIR__ . '/mailer.php';
+
 final class Notifier
 {
     /** @param array<string,mixed> $admin */
@@ -56,7 +58,7 @@ final class Notifier
             return self::writeOutbox('password_reset', ['user_id' => $user['id'] ?? '', 'phone' => $user['phone'] ?? '', 'link' => $link]);
         }
 
-        return self::sendMail($email, $subject, $body, $user);
+        return self::sendMail($email, $subject, $body, $user, 'password_reset');
     }
 
     /**
@@ -73,7 +75,8 @@ final class Notifier
             $email,
             'به‌روزرسانی سفارش #' . substr($orderId, -6),
             "وضعیت سفارش شما: {$statusLabel}",
-            $user
+            $user,
+            'order_status'
         );
     }
 
@@ -91,148 +94,41 @@ final class Notifier
             $email,
             'تیکت پشتیبانی #' . substr($ticketId, -6),
             "وضعیت تیکت شما: {$statusLabel}\nبرای مشاهدهٔ کامل گفتگو وارد حساب کاربری خود شوید.",
-            $user
+            $user,
+            'ticket_reply'
         );
     }
 
     // ── Transports ──────────────────────────────────────────────────────────
 
-    /** @param array<string,mixed> $user */
-    private static function sendMail(string $to, string $subject, string $body, array $user = []): bool
-    {
-        $transport = (string) config('mail.transport', 'file');
-        $from = (string) config('mail.from', '');
-
-        if ($transport === 'file' || $transport === 'none' || $from === '') {
-            return self::writeOutbox('mail', ['to' => $to, 'subject' => $subject, 'body' => $body, 'user_id' => $user['id'] ?? '']);
-        }
-
-        try {
-            if ($transport === 'smtp') {
-                return self::smtpSend($to, $subject, $body, $from);
-            }
-
-            $headers = [
-                'From: ' . $from,
-                'MIME-Version: 1.0',
-                'Content-Type: text/plain; charset=UTF-8',
-                'Content-Transfer-Encoding: 8bit',
-            ];
-            $encodedSubject = '=?UTF-8?B?' . base64_encode($subject) . '?=';
-            $ok = @mail($to, $encodedSubject, $body, implode("\r\n", $headers));
-            if (!$ok) {
-                log_error('mail_failed', ['transport' => 'mail']);
-            }
-            return (bool) $ok;
-        } catch (Throwable $e) {
-            log_error('mail_exception', ['message' => $e->getMessage()]);
-            return false;
-        }
-    }
-
-    private static function smtpSend(string $to, string $subject, string $body, string $from): bool
-    {
-        $host = (string) config('mail.host', '');
-        $port = (int) config('mail.port', 587);
-        $user = (string) config('mail.user', '');
-        $pass = (string) config('mail.pass', '');
-        $secure = (string) config('mail.secure', 'tls'); // tls | ssl | none
-
-        if ($host === '') {
-            log_error('smtp_not_configured');
-            return false;
-        }
-
-        $remote = ($secure === 'ssl' ? 'ssl://' : '') . $host . ':' . $port;
-        $ctx = stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
-        $socket = @stream_socket_client($remote, $errno, $errstr, 10, STREAM_CLIENT_CONNECT, $ctx);
-        if (!$socket) {
-            log_error('smtp_connect_failed', ['errno' => $errno, 'err' => $errstr]);
-            return false;
-        }
-        stream_set_timeout($socket, 10);
-
-        $read = static function () use ($socket): string {
-            $data = '';
-            while (($line = fgets($socket, 515)) !== false) {
-                $data .= $line;
-                if (isset($line[3]) && $line[3] === ' ') {
-                    break;
-                }
-            }
-            return $data;
-        };
-        $cmd = static function (string $command, array $expect = [250]) use ($socket, $read): bool {
-            fwrite($socket, $command . "\r\n");
-            $response = $read();
-            $code = (int) substr($response, 0, 3);
-            return in_array($code, $expect, true);
-        };
-
-        $read(); // banner
-        $hostname = parse_url((string) config('app.url', 'localhost'), PHP_URL_HOST) ?: 'localhost';
-        if (!$cmd('EHLO ' . $hostname)) {
-            fclose($socket);
-            return false;
-        }
-
-        if ($secure === 'tls') {
-            if (!$cmd('STARTTLS', [220])) {
-                fclose($socket);
-                return false;
-            }
-            if (!stream_socket_enable_crypto($socket, true, STREAM_CRYPTO_METHOD_TLS_CLIENT)) {
-                fclose($socket);
-                return false;
-            }
-            $cmd('EHLO ' . $hostname);
-        }
-
-        if ($user !== '') {
-            if (!$cmd('AUTH LOGIN', [334])) {
-                fclose($socket);
-                return false;
-            }
-            if (!$cmd(base64_encode($user), [334])) {
-                fclose($socket);
-                return false;
-            }
-            if (!$cmd(base64_encode($pass), [235])) {
-                fclose($socket);
-                return false;
-            }
-        }
-
-        $headerLines = [
-            'From: ' . $from,
-            'To: ' . $to,
-            'Subject: =?UTF-8?B?' . base64_encode($subject) . '?=',
-            'MIME-Version: 1.0',
-            'Content-Type: text/plain; charset=UTF-8',
-            'Content-Transfer-Encoding: 8bit',
-            'Date: ' . date('r'),
-        ];
-
-        $ok = $cmd('MAIL FROM:<' . $from . '>')
-            && $cmd('RCPT TO:<' . $to . '>', [250, 251])
-            && $cmd('DATA', [354]);
-
-        if ($ok) {
-            $payload = implode("\r\n", $headerLines) . "\r\n\r\n" . str_replace("\n.", "\n..", $body) . "\r\n.";
-            $ok = $cmd($payload, [250]);
-        }
-
-        $cmd('QUIT', [221]);
-        fclose($socket);
-        return $ok;
-    }
-
     /**
-     * Secure outbox for environments without SMS/SMTP: written outside the web
-     * root with 0600 so it can never be fetched over HTTP.
+     * Hands an e-mail to the e-mail panel. The panel owns the SMTP account,
+     * the per-event switches and the log; when it is absent the secure outbox
+     * is still used so nothing is silently "sent".
      *
-     * @param array<string,mixed> $payload
+     * @param array<string,mixed> $user
      */
+    private static function sendMail(string $to, string $subject, string $body, array $user = [], string $event = 'test'): bool
+    {
+        if (class_exists('Mailer')) {
+            $result = Mailer::send($to, $subject, $body, $event);
+            return (bool) ($result['ok'] ?? false);
+        }
+
+        return self::writeOutbox('mail', [
+            'to' => $to,
+            'subject' => $subject,
+            'body' => $body,
+            'user_id' => $user['id'] ?? '',
+        ]);
+    }
+
+    /** Public wrapper so the e-mail panel can queue into the same outbox. */
+    public static function queueEmail(array $payload): bool
+    {
+        return self::writeOutbox('mail', $payload);
+    }
+
     /** Public wrapper so the SMS panel can queue into the same outbox. */
     public static function queueSms(array $payload): bool
     {
@@ -252,6 +148,12 @@ final class Notifier
         return self::writeOutbox($event, $fallback);
     }
 
+    /**
+     * Secure outbox for environments without SMS/SMTP: written outside the web
+     * root with 0600 so it can never be fetched over HTTP.
+     *
+     * @param array<string,mixed> $payload
+     */
     private static function writeOutbox(string $type, array $payload): bool
     {
         $dir = config('storage', sys_get_temp_dir()) . '/outbox';

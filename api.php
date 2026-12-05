@@ -15,6 +15,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/bootstrap.php';
 require_once __DIR__ . '/includes/notify.php';
 require_once __DIR__ . '/includes/sms.php';
+require_once __DIR__ . '/includes/mailer.php';
 require_once __DIR__ . '/includes/otp.php';
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/catalog.php';
@@ -71,6 +72,10 @@ $routes = [
     'admin.orders.list' => [['GET'], false],
     'admin.orders.status' => [['POST'], true],
     'admin.tickets.list' => [['GET'], false],
+    'admin.email.get' => [['GET'], false],
+    'admin.email.log' => [['GET'], false],
+    'admin.email.save' => [['POST'], true],
+    'admin.email.test' => [['POST'], true],
     'admin.sms.get' => [['GET'], false],
     'admin.sms.log' => [['GET'], false],
     'admin.sms.save' => [['POST'], true],
@@ -174,6 +179,26 @@ switch ($action) {
 
     case 'orders.get':
         handle(static fn (): array => Orders::get($params));
+
+    // ── E-mail panel ────────────────────────────────────────────────────────
+    case 'admin.email.get':
+        handle(static function (): array {
+            Auth::requireAdmin(['superadmin', 'admin']);
+            return [
+                'settings' => Mailer::presentSettings(),
+                'stats' => Mailer::stats(),
+                'log' => Mailer::recentLog(30)['items'],
+            ];
+        });
+
+    case 'admin.email.log':
+        handle(static fn (): array => ['items' => Mailer::recentLog((int) ($params['limit'] ?? 100))['items']]);
+
+    case 'admin.email.save':
+        handle(static fn (): array => Mailer::saveSettings($params, Auth::admin()));
+
+    case 'admin.email.test':
+        handle(static fn (): array => Mailer::sendTest($params, Auth::admin()));
 
     // ── SMS panel ───────────────────────────────────────────────────────────
     case 'admin.sms.get':

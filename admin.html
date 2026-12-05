@@ -391,6 +391,17 @@
           loadAdminTickets();
         }
       } catch (e) {}
+
+      // SMS budget and failed-mail badges are useful before their tabs are
+      // opened, so pull those two settings once, silently, and repaint.
+      try {
+        if (window.API && typeof API.adminPanelBadges === 'function' && !state._adminPanelBadgesLoaded) {
+          state._adminPanelBadgesLoaded = true;
+          API.adminPanelBadges()
+            .then(function () { if (typeof render === 'function') render(); })
+            .catch(function () {});
+        }
+      } catch (e) {}
     }
 
     function waitAndRender(tries) {

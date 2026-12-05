@@ -19,6 +19,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/compat.php';
+require_once __DIR__ . '/secret.php';
 
 final class Sms
 {
@@ -92,7 +93,7 @@ final class Sms
         self::$cache = [
             'enabled' => (int) ($row['enabled'] ?? 0) === 1,
             'provider' => in_array((string) ($row['provider'] ?? 'outbox'), self::PROVIDERS, true) ? (string) $row['provider'] : 'outbox',
-            'api_key' => self::decryptSecret((string) ($row['api_key_enc'] ?? ''), (string) ($row['api_key_mode'] ?? 'none')),
+            'api_key' => Secret::decrypt((string) ($row['api_key_enc'] ?? ''), (string) ($row['api_key_mode'] ?? 'none')),
             'api_key_mode' => (string) ($row['api_key_mode'] ?? 'none'),
             'sender' => (string) ($row['sender'] ?? ''),
             'generic_url' => (string) ($row['generic_url'] ?? ''),
@@ -167,7 +168,7 @@ final class Sms
         $keyEnc = null;
         $newKey = trim((string) ($in['api_key'] ?? ''));
         if ($newKey !== '') {
-            [$keyEnc, $keyMode] = self::encryptSecret($newKey);
+            [$keyEnc, $keyMode] = Secret::encrypt($newKey);
         } elseif (!empty($in['clear_key'])) {
             $keyEnc = null;
             $keyMode = 'none';
@@ -239,14 +240,6 @@ final class Sms
             'updatedAt' => $s['updated_at'] ?? null,
             'needsSetup' => self::needsSetup(),
         ];
-    }
-
-    public static function maskKey(string $key): string
-    {
-        if (strlen($key) <= 8) {
-            return str_repeat('•', strlen($key));
-        }
-        return substr($key, 0, 4) . str_repeat('•', 6) . substr($key, -4);
     }
 
     // ── Sending ──────────────────────────────────────────────────────────────
@@ -582,111 +575,9 @@ final class Sms
 
     // ── Secret storage ───────────────────────────────────────────────────────
 
-    /**
-     * Encrypts with the application key. Sodium when available, then OpenSSL
-     * AES-256-GCM, then a dependency-free HMAC-SHA256 keystream (every shared
-     * host has hash_hmac). Only when the shop has no application key at all is
-     * the value stored base64-encoded and the mode reported as `plain`.
-     *
-     * @return array{0:string,1:string} [ciphertext, mode]
-     */
-    private static function encryptSecret(string $plain): array
+    /** Kept for callers/tests: one implementation lives in Secret. */
+    public static function maskKey(string $key): string
     {
-        $key = self::appKey();
-
-        if ($key !== '' && function_exists('sodium_crypto_secretbox')) {
-            $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
-            $box = sodium_crypto_secretbox($plain, $nonce, $key);
-            return [base64_encode($nonce . $box), 'sodium'];
-        }
-
-        if ($key !== '' && function_exists('openssl_encrypt')) {
-            $iv = random_bytes(12);
-            $tag = '';
-            $ct = openssl_encrypt($plain, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag, '', 16);
-            if (is_string($ct)) {
-                return [base64_encode($iv . $tag . $ct), 'openssl'];
-            }
-        }
-
-        if ($key !== '') {
-            $nonce = random_bytes(16);
-            $ct = self::keystreamXor($plain, $key, $nonce);
-            $tag = substr(hash_hmac('sha256', $nonce . $ct, $key, true), 0, 16);
-            return [base64_encode($nonce . $tag . $ct), 'hmac1'];
-        }
-
-        log_error('sms_key_stored_unencrypted', ['reason' => 'no application key']);
-        return [base64_encode($plain), 'plain'];
-    }
-
-    private static function decryptSecret(string $stored, string $mode): string
-    {
-        if ($stored === '' || $mode === 'none') {
-            return '';
-        }
-        $raw = base64_decode($stored, true);
-        if ($raw === false) {
-            return '';
-        }
-        $key = self::appKey();
-
-        try {
-            if ($mode === 'sodium' && function_exists('sodium_crypto_secretbox_open')) {
-                $nonce = substr($raw, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
-                $box = substr($raw, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
-                $plain = sodium_crypto_secretbox_open($box, $nonce, $key);
-                return is_string($plain) ? $plain : '';
-            }
-            if ($mode === 'openssl' && function_exists('openssl_decrypt')) {
-                $iv = substr($raw, 0, 12);
-                $tag = substr($raw, 12, 16);
-                $ct = substr($raw, 28);
-                $plain = openssl_decrypt($ct, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag);
-                return is_string($plain) ? $plain : '';
-            }
-            if ($mode === 'hmac1' && $key !== '') {
-                if (strlen($raw) < 33) {
-                    return '';
-                }
-                $nonce = substr($raw, 0, 16);
-                $tag = substr($raw, 16, 16);
-                $ct = substr($raw, 32);
-                $expected = substr(hash_hmac('sha256', $nonce . $ct, $key, true), 0, 16);
-                if (!hash_equals($expected, $tag)) {
-                    log_error('sms_key_decrypt_failed', ['mode' => 'hmac1', 'reason' => 'tag mismatch']);
-                    return '';
-                }
-                return self::keystreamXor($ct, $key, $nonce);
-            }
-        } catch (Throwable $e) {
-            log_error('sms_key_decrypt_failed', ['mode' => $mode, 'message' => $e->getMessage()]);
-            return '';
-        }
-
-        return (string) $raw;
-    }
-
-    /** XORs the payload with HMAC-SHA256(key, nonce||counter) blocks. */
-    private static function keystreamXor(string $data, string $key, string $nonce): string
-    {
-        $length = strlen($data);
-        $stream = '';
-        $counter = 0;
-        while (strlen($stream) < $length) {
-            $stream .= hash_hmac('sha256', $nonce . pack('N', $counter), $key, true);
-            $counter++;
-        }
-        return $data ^ substr($stream, 0, $length);
-    }
-
-    private static function appKey(): string
-    {
-        $raw = (string) config('key', '');
-        if ($raw === '') {
-            return '';
-        }
-        $decoded = base64_decode($raw, true);
-        return is_string($decoded) && strlen($decoded) === 32 ? $decoded : hash('sha256', $raw, true);
+        return Secret::mask($key);
     }
 }

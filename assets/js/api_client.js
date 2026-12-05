@@ -169,6 +169,11 @@
       testSms: function (payload) { return request('admin.sms.test', { method: 'POST', body: payload }); },
       smsLog: function (limit) { return request('admin.sms.log', { query: { limit: limit } }); },
 
+      email: function () { return request('admin.email.get'); },
+      saveEmail: function (payload) { return request('admin.email.save', { method: 'POST', body: payload }); },
+      testEmail: function (payload) { return request('admin.email.test', { method: 'POST', body: payload }); },
+      emailLog: function (limit) { return request('admin.email.log', { query: { limit: limit } }); },
+
       admins: function () { return request('admin.admins'); },
       createAdmin: function (payload) { return request('admin.admins.create', { method: 'POST', body: payload }); },
       updateAdmin: function (payload) { return request('admin.admins.update', { method: 'POST', body: payload }); },
@@ -222,6 +227,40 @@
     },
 
     /**
+     * Pulls only what the sidebar badges need (SMS budget, failed e-mails).
+     * Called once when the admin panel starts, so the badges are honest before
+     * the corresponding tab has ever been opened.
+     */
+    adminPanelBadges: async function () {
+      if (typeof state === 'undefined' || !state) return {};
+      const out = {};
+
+      const results = await Promise.allSettled([
+        request('admin.sms.get'),
+        request('admin.email.get')
+      ]);
+
+      if (results[0].status === 'fulfilled' && results[0].value) {
+        state.adminSms = {
+          settings: results[0].value.settings || null,
+          stats: results[0].value.stats || null,
+          log: Array.isArray(results[0].value.log) ? results[0].value.log : []
+        };
+        out.sms = state.adminSms;
+      }
+      if (results[1].status === 'fulfilled' && results[1].value) {
+        state.adminEmail = {
+          settings: results[1].value.settings || null,
+          stats: results[1].value.stats || null,
+          log: Array.isArray(results[1].value.log) ? results[1].value.log : []
+        };
+        out.email = state.adminEmail;
+      }
+
+      return out;
+    },
+
+    /**
      * Loads everything the admin panel needs from MySQL.
      * IndexedDB is only a cache, so a fresh browser still shows real data.
      */
@@ -238,7 +277,10 @@
         request('admin.tickets.list'),
         // SMS panel: settings + this month's spend, so the "budget finished"
         // badge is correct before the tab is ever opened.
-        request('admin.sms.get')
+        request('admin.sms.get'),
+        // E-mail panel: settings + this month's delivery counts for the
+        // "failed mails" badge.
+        request('admin.email.get')
       ]);
 
       if (results[0].status === 'fulfilled' && results[0].value && Array.isArray(results[0].value.products)) {
@@ -268,6 +310,15 @@
         };
         state._adminSmsLoaded = true;
         out.sms = state.adminSms;
+      }
+      if (results[6] && results[6].status === 'fulfilled' && results[6].value) {
+        state.adminEmail = {
+          settings: results[6].value.settings || null,
+          stats: results[6].value.stats || null,
+          log: Array.isArray(results[6].value.log) ? results[6].value.log : []
+        };
+        state._adminEmailLoaded = true;
+        out.email = state.adminEmail;
       }
 
       const failure = results.find(function (r) { return r.status === 'rejected'; });
