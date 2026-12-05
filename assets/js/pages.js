@@ -5594,3 +5594,107 @@ window.aryPwSubmit = async function (form) {
     }
   } catch (e) { state.pw.err = 'خطای ارتباط با سرور.'; render(); }
 };
+
+// ═══════════════════════════════════════════════════════════════
+// صفحه‌های حقوقی: قوانین، حریم خصوصی، بازگشت کالا، درباره ما
+// داده‌ها از پنل «اطلاعات و تماس» می‌آیند؛ تا پر نشدن، «در حال تکمیل»
+// و هشدار «محتوای نمونه» نمایش داده می‌شود تا کسی به متن نهایی
+// استناد نکند.
+// ═══════════════════════════════════════════════════════════════
+function aryLegalInfo() {
+  const si = window.AryaSiteInfo;
+  const fallback = { display: () => 'در حال تکمیل', complete: () => false, windowDays: () => 0, faNum: n => String(n) };
+  return (si && typeof si.display === 'function') ? si : fallback;
+}
+
+function aryLegalShell(title, subtitle, bodyHtml, opts) {
+  const si = aryLegalInfo();
+  const esc = typeof aryEsc === 'function' ? aryEsc : (v => String(v == null ? '' : v));
+  const banner = si.complete ? si.complete() : false;
+  const icon = (opts && opts.icon) || 'file';
+  return `
+    <div class="max-w-3xl mx-auto px-4 lg:px-8 py-10 animate-fade">
+      <div class="flex items-center gap-3 mb-2">
+        <span class="inline-flex text-blue-300">${typeof aryIcon === 'function' ? aryIcon(icon, 'w-7 h-7') : ''}</span>
+        <h1 class="text-2xl lg:text-3xl font-black">${esc(title)}</h1>
+      </div>
+      <p class="text-white/50 text-sm mb-6">${esc(subtitle)}</p>
+      ${banner ? '' : `
+        <div class="rounded-xl border border-amber-400/30 bg-amber-400/10 text-amber-200 text-xs leading-6 p-3.5 mb-6" role="note">
+          <b>محتوای نمونه.</b> پیش از استفادهٔ عمومی، نام رسمی، ایمیل، تلفن و نشانی فروشنده را در پنل مدیریت ← «اطلاعات و تماس» تکمیل کنید.
+        </div>`}
+      <div class="glass rounded-2xl p-5 lg:p-7 space-y-4 text-sm leading-8 text-white/75">
+        ${bodyHtml}
+      </div>
+      <div class="mt-6 text-xs text-white/40 leading-7">
+        آخرین به‌روزرسانی اطلاعات: ${esc(si.display('legal_name'))} —
+        <button type="button" class="underline hover:text-white/70" onclick="navigate('terms')">قوانین</button> ·
+        <button type="button" class="underline hover:text-white/70" onclick="navigate('privacy')">حریم خصوصی</button> ·
+        <button type="button" class="underline hover:text-white/70" onclick="navigate('returns')">بازگشت کالا</button>
+      </div>
+    </div>`;
+}
+
+function renderLegalPage(kind) {
+  const si = aryLegalInfo();
+  const esc = typeof aryEsc === 'function' ? aryEsc : (v => String(v == null ? '' : v));
+  const show = (key, fallback) => esc(si.display(key, fallback || 'در حال تکمیل'));
+  const row = (label, value) => `
+    <div class="flex flex-wrap items-baseline gap-x-2 border-b border-white/5 pb-2">
+      <span class="text-white/45 text-xs min-w-24">${esc(label)}</span>
+      <span class="text-white/85">${value}</span>
+    </div>`;
+  const contactCard = `
+    <div class="rounded-xl bg-white/5 p-4 space-y-2">
+      ${row('نام رسمی فروشنده', show('legal_name'))}
+      ${row('شناسهٔ ملی', show('national_id'))}
+      ${row('ایمیل', `<span dir="ltr">${show('email')}</span>`)}
+      ${row('تلفن', `<span dir="ltr" class="font-mono">${show('phone')}</span>`)}
+      ${row('نشانی', show('address'))}
+      ${row('ساعات پاسخگویی', show('working_hours'))}
+    </div>`;
+
+  if (kind === 'returns') {
+    const d = si.windowDays ? si.windowDays() : 0;
+    const fa = si.faNum ? si.faNum(d) : String(d);
+    const windowLine = d > 0
+      ? `مشتری می‌تواند تا <b class="text-white">${fa} روز</b> پس از تحویل، درخواست بازگشت ثبت کند.`
+      : `مهلت بازگشت هنوز در پنل مدیریت تعیین نشده است.`;
+    return aryLegalShell('شرایط بازگشت کالا', 'مهلت، شرایط و مراحل مرجوعی', `
+      <p>${windowLine}</p>
+      <p>کالا باید در بسته‌بندی اصلی، بدون آسیب و همراه با تمام متعلقات باشد. هزینهٔ ارسال مرجوعی در صورت ایراد کالا بر عهدهٔ فروشنده است.</p>
+      <ol class="list-decimal pr-5 space-y-2">
+        <li>ثبت درخواست از بخش «سفارش‌های من» یا از طریق راه‌های تماس.</li>
+        <li>بررسی درخواست و تأیید آن توسط پشتیبانی (حداکثر ۲ روز کاری).</li>
+        <li>ارسال کالا به نشانی فروشنده و بازگشت وجه تا ۷۲ ساعت پس از دریافت.</li>
+      </ol>
+      ${contactCard}`, { icon: 'refresh' });
+  }
+
+  if (kind === 'privacy') {
+    return aryLegalShell('حریم خصوصی', 'چه داده‌ای جمع می‌شود و چگونه نگهداری می‌شود', `
+      <p>برای ثبت سفارش، فقط داده‌های لازم ذخیره می‌شود: نام، تلفن، ایمیل، نشانی و تاریخچهٔ سفارش‌ها. رمز عبور به‌صورت هش‌شده (Argon2id) نگهداری می‌شود و هرگز قابل بازیابی نیست.</p>
+      <p>داده‌های پرداخت روی سرور فروشگاه ذخیره نمی‌شود؛ پرداخت در درگاه بانکی انجام می‌شود.</p>
+      <p>هیچ داده‌ای برای تبلیغات به اشخاص ثالث فروخته نمی‌شود. برای حذف حساب و داده‌ها می‌توانید از بخش «حساب کاربری» یا راه‌های تماس اقدام کنید.</p>
+      ${contactCard}`, { icon: 'shield' });
+  }
+
+  if (kind === 'about') {
+    return aryLegalShell('درباره ما', 'فروشنده و راه‌های ارتباطی', `
+      <p>این فروشگاه کالاهای دیجیتال و لوازم جانبی را به‌صورت آنلاین عرضه می‌کند. سفارش‌ها پس از ثبت، توسط پشتیبانی بررسی و طبق زمان ارسال انتخاب‌شده ارسال می‌شوند.</p>
+      ${contactCard}
+      <p class="text-xs text-white/45">نمادها: ${si.link && si.link('enamad_url') ? '<a class="underline" target="_blank" rel="noopener" href="' + esc(si.link('enamad_url')) + '">اینماد</a>' : 'اینماد ثبت نشده'} · ${si.link && si.link('samandehi_url') ? '<a class="underline" target="_blank" rel="noopener" href="' + esc(si.link('samandehi_url')) + '">ساماندهی</a>' : 'ساماندهی ثبت نشده'}</p>`,
+      { icon: 'info' });
+  }
+
+  // terms (پیش‌فرض)
+  return aryLegalShell('قوانین و مقررات', 'شرایط استفاده از فروشگاه و ثبت سفارش', `
+    <p>با ثبت سفارش، مشتری تأیید می‌کند اطلاعات واردشده درست است و شرایط زیر را پذیرفته است.</p>
+    <ul class="list-disc pr-5 space-y-2">
+      <li>قیمت‌ها به تومان و شامل مالیات بر ارزش افزودهٔ قانونی است.</li>
+      <li>سفارش پس از تأیید پرداخت وارد مرحلهٔ آماده‌سازی می‌شود؛ زمان تحویل به گزینهٔ ارسال انتخابی بستگی دارد.</li>
+      <li>در صورت ناموجود شدن کالا، مبلغ به‌طور کامل بازگردانده می‌شود.</li>
+      <li>استفاده از تصاویر و متن‌های سایت بدون اجازهٔ کتبی مجاز نیست.</li>
+    </ul>
+    ${contactCard}`, { icon: 'file' });
+}

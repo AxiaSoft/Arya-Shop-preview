@@ -39,9 +39,11 @@ define('CONFIG_FILE', __DIR__ . '/config.php');
 define('OTP_TTL_SECONDS', 180);
 define('OTP_MAX_ATTEMPTS', 5);
 
+require_once __DIR__ . '/includes/compat.php';   // mbstring polyfills for minimal hosts
 require_once __DIR__ . '/includes/security.php';
 require_once __DIR__ . '/includes/db_engine.php';
 require_once __DIR__ . '/includes/panels.php';
+require_once __DIR__ . '/includes/shop_identity.php';
 
 ary_session_start();
 ary_send_headers();
@@ -425,6 +427,28 @@ if ($action === 'shop_config_save') {
     ary_setting_set('shop_config', json_encode($cfg, JSON_UNESCAPED_UNICODE));
     ary_log('admin', 'SHOP-CONFIG saved by ' . (string) currentAdminId() . ' — ' . count($cfg['shipping_options']) . ' shipping options');
     ok($cfg, 'تنظیمات ارسال و نقشه ذخیره شد.');
+}
+
+// ── هویت و اطلاعات تماس فروشگاه: خواندن عمومی / نوشتن فقط مدیر ──
+if ($action === 'site_info') {
+    ok(['settings' => ShopIdentity::presentPublic(ShopIdentity::load())]);
+}
+if ($action === 'admin_site_info') {
+    requireAdminSession();
+    ok(ShopIdentity::presentAdmin(ShopIdentity::load()));
+}
+if ($action === 'admin_site_info_save') {
+    requireAdminSession();
+    $in = is_array($rawBody['settings'] ?? null) ? (array) $rawBody['settings']
+        : (is_array($rawBody) ? $rawBody : []);
+    $data = ShopIdentity::validate($in, ShopIdentity::load()); // اعتبارسنجی؛ در خطا ۴۲۲
+    ShopIdentity::save($data);
+    $saved = ShopIdentity::load();
+    $miss = ShopIdentity::missing($saved);
+    ary_log('admin', 'SHOP-IDENTITY saved by ' . (string) currentAdminId()
+        . ' — missing: ' . ($miss ? implode(',', $miss) : 'none'));
+    ok(ShopIdentity::presentAdmin($saved),
+        $miss ? 'ذخیره شد؛ ' . count($miss) . ' مورد از اطلاعات اصلی هنوز خالی است.' : 'اطلاعات فروشگاه ذخیره شد.');
 }
 
 if ($action === 'csrf') { ok(['csrf' => ary_csrf_token()]); }

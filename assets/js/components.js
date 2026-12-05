@@ -579,6 +579,10 @@ window.aryCatIcon = function (cat, extra) {
 
   function renderFooter() {
     const currentYear = getShamsiYear();
+    // هویت فروشگاه: مقدار واقعی از پنل؛ تا پر نشدن، «در حال تکمیل»
+    const si = (window.AryaSiteInfo && typeof window.AryaSiteInfo.display === 'function')
+      ? window.AryaSiteInfo
+      : { display: () => 'در حال تکمیل' };
 
     // اگر trustBadges تعریف نشده بود، یک آرایه خالی باشد
     const badges = Array.isArray(window.trustBadges) ? window.trustBadges : [];
@@ -617,7 +621,10 @@ window.aryCatIcon = function (cat, extra) {
                 <li><button onclick="navigate('home')" class="text-white/60 hover:text-white text-sm transition-colors" type="button">صفحه اصلی</button></li>
                 <li><button onclick="navigate('shop')" class="text-white/60 hover:text-white text-sm transition-colors" type="button">فروشگاه</button></li>
                 <li><button onclick="navigate('blog')" class="text-white/60 hover:text-white text-sm transition-colors" type="button">بلاگ</button></li>
-                <li><button onclick="navigate('cart')" class="text-white/60 hover:text-white text-sm transition-colors" type="button">سبد خرید</button></li>
+                <li><button onclick="navigate('cart')" class="text-white/60 hover:text-white text-sm transition-colors" type="button">سبد خرید</button></li>                <li><button onclick="navigate('returns')" class="text-white/60 hover:text-white text-sm transition-colors" type="button">بازگشت کالا</button></li>
+                <li><button onclick="navigate('terms')" class="text-white/60 hover:text-white text-sm transition-colors" type="button">قوانین و مقررات</button></li>
+                <li><button onclick="navigate('privacy')" class="text-white/60 hover:text-white text-sm transition-colors" type="button">حریم خصوصی</button></li>
+                <li><button onclick="navigate('about')" class="text-white/60 hover:text-white text-sm transition-colors" type="button">درباره ما</button></li>
               </ul>
             </div>
             
@@ -642,11 +649,11 @@ window.aryCatIcon = function (cat, extra) {
             <!-- Contact -->
             <div>
               <h4 class="font-bold text-sm mb-5">ارتباط با ما</h4>
-              <ul class="space-y-3 text-white/60 text-sm">
-                <li class="flex items-center gap-2">${aryIcon("phone","w-4 h-4 text-blue-300")}<span class="font-mono" dir="ltr">۰۲۱-۱۲۳۴۵۶۸</span></li>
-                <li class="flex items-center gap-2">${aryIcon("mail","w-4 h-4 text-blue-300")}<span>info@premium-shop.ir</span></li>
-                <li class="flex items-center gap-2">${aryIcon("pin","w-4 h-4 text-blue-300")}<span>تهران، ایران</span></li>
-                <li class="flex items-center gap-2">${aryIcon("clock","w-4 h-4 text-blue-300")}<span>شنبه تا پنج‌شنبه ۹-۱۸</span></li>
+              <ul class="space-y-3 text-white/60 text-sm footer-contact">
+                <li class="flex items-center gap-2">${aryIcon("phone","w-4 h-4 text-blue-300")}<span class="font-mono" dir="ltr">${si.display('phone')}</span></li>
+                <li class="flex items-center gap-2">${aryIcon("mail","w-4 h-4 text-blue-300")}<span dir="ltr">${si.display('email')}</span></li>
+                <li class="flex items-start gap-2">${aryIcon("pin","w-4 h-4 text-blue-300 mt-0.5")}<span>${si.display('address')}</span></li>
+                <li class="flex items-start gap-2">${aryIcon("clock","w-4 h-4 text-blue-300 mt-0.5")}<span>${si.display('working_hours')}</span></li>
               </ul>
             </div>
           </div>

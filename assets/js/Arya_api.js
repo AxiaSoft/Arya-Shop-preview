@@ -109,6 +109,10 @@ window.AryaServer = (function () {
     // تنظیمات فروشگاه (زمان ارسال + مبدأ نقشه)
     shopConfig: () => call('shop_config'),
     saveShopConfig: (config) => call('shop_config_save', { body: { config } }),
+    // هویت و اطلاعات تماس فروشگاه
+    siteInfo: () => call('site_info'),
+    adminSiteInfo: () => call('admin_site_info'),
+    saveSiteInfo: (settings) => call('admin_site_info_save', { body: { settings } }),
     requestContactChange: (rec) => call('user_contact_step1', { body: rec }),
     confirmContactChange: (rec) => call('user_contact_step2', { body: rec }),
     changePassword: (oldPw, newPw) => call('user_change_password', { body: { current_password: oldPw, new_password: newPw } }),

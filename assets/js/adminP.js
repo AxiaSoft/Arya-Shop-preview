@@ -751,6 +751,11 @@ function sheetDragEnd() {
 /* ========== Root admin panel renderer ========== */
 
 function renderAdminPanel() {
+  // یک‌بار در طول نشست، اطلاعات فروشگاه را برای نشان منو بخوان
+  if (!state.adminIdentity && !state.adminIdentityLoading && !state.adminIdentityTried) {
+    state.adminIdentityTried = true;
+    setTimeout(function () { try { aryAdminIdentityLoad(); } catch (e) {} }, 0);
+  }
   const tabs = [
     { id: 'dashboard', icon: 'trending', label: 'داشبورد' },
     { id: 'products', icon: 'box', label: 'محصولات' },
@@ -759,6 +764,7 @@ function renderAdminPanel() {
     { id: 'reviews', icon: 'star', label: 'نظرات' },
     { id: 'support', icon: 'ticket', label: 'پشتیبانی' },
     { id: 'shop', icon: 'truck', label: 'تنظیمات ارسال' },
+    { id: 'identity', icon: 'info', label: 'اطلاعات و تماس' },
     { id: 'blog', icon: 'list', label: 'بلاگ' },
     { id: 'coupons', icon: 'tag', label: 'کد تخفیف' },
     { id: 'home', icon: 'home', label: 'صفحه اصلی' },
@@ -771,7 +777,8 @@ function renderAdminPanel() {
   const tabCounts = {
     orders: _ordersArr.filter(o => (o.status || 'pending') === 'pending').length,
     support: (state.tickets || []).filter(t => t.status !== 'closed').length,
-    reviews: pendingReviewsCount
+    reviews: pendingReviewsCount,
+    identity: (state.adminIdentity && Array.isArray(state.adminIdentity.missing)) ? state.adminIdentity.missing.length : 0
   };
   const returnsRequestedCount = _ordersArr.filter(o => o.return_status === 'requested').length;
   const icon = (n, cls) => (typeof aryIcon === 'function' ? aryIcon(n, cls) : '');
@@ -859,6 +866,7 @@ function renderAdminPanel() {
         ${state.adminTab === 'reviews' ? renderAdminReviews() : ''}
         ${state.adminTab === 'support' ? renderAdminSupportSafe() : ''}
         ${state.adminTab === 'shop' ? renderAdminShopSettings() : ''}
+        ${state.adminTab === 'identity' ? renderAdminSiteInfoSafe() : ''}
         ${state.adminTab === 'coupons' ? renderAdminCoupons() : ''}
         ${state.adminTab === 'home' ? renderAdminHomeEditor() : ''}
         ${state.adminTab === 'blog' ? (typeof renderAdminBlogTab === 'function' ? renderAdminBlogTab() : '') : ''}
@@ -1184,6 +1192,187 @@ window.aryAdminShopMountMap = aryAdminShopMountMap;
 window.aryAdminShopLocate = aryAdminShopLocate;
 window.aryAdminShopSave = aryAdminShopSave;
 
+
+
+/* ========== اطلاعات و تماس فروشگاه (هویت حقوقی، تماس، مهلت مرجوعی) ========== */
+
+const SITE_INFO_LABELS = {
+  store_name: 'نام نمایشی فروشگاه',
+  legal_name: 'نام رسمی فروشنده',
+  national_id: 'شناسهٔ ملی',
+  email: 'ایمیل',
+  phone: 'تلفن',
+  address: 'نشانی',
+  working_hours: 'ساعات پاسخگویی',
+  return_window_days: 'مهلت مرجوعی (روز)',
+  instagram: 'اینستاگرام',
+  telegram: 'تلگرام',
+  whatsapp: 'واتس‌اپ',
+  enamad_url: 'لینک اینماد',
+  samandehi_url: 'لینک ساماندهی'
+};
+
+function aryAdminIdentityState() {
+  return (window.state && state.adminIdentity) ? state.adminIdentity : null;
+}
+
+function aryAdminIdentityLoad(force) {
+  if (!window.AryaServer || typeof AryaServer.adminSiteInfo !== 'function') return Promise.resolve(null);
+  if (!force && aryAdminIdentityState()) return Promise.resolve(aryAdminIdentityState());
+  state.adminIdentityLoading = true;
+  return AryaServer.adminSiteInfo().then(r => {
+    state.adminIdentityLoading = false;
+    if (r && r.ok && r.data) {
+      state.adminIdentity = r.data;
+      if (window.AryaSiteInfo && typeof AryaSiteInfo.setLocal === 'function') AryaSiteInfo.setLocal(r.data);
+      render();
+    }
+    return state.adminIdentity || null;
+  }).catch(() => { state.adminIdentityLoading = false; return null; });
+}
+window.aryAdminIdentityLoad = aryAdminIdentityLoad;
+
+function aryAdminIdentityField(key, opts) {
+  const o = opts || {};
+  const info = aryAdminIdentityState() || {};
+  const val = info[key] === undefined || info[key] === null ? '' : String(info[key]);
+  const esc = (v) => (typeof escapeHtml === 'function' ? escapeHtml(String(v)) : String(v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'));
+  const required = ['legal_name', 'email', 'phone', 'address'].indexOf(key) >= 0;
+  const label = SITE_INFO_LABELS[key] || key;
+  const cls = o.full ? 'col-span-2 lg:col-span-4' : (o.wide ? 'col-span-2 lg:col-span-2' : 'col-span-2 lg:col-span-1');
+  const input = o.textarea
+    ? `<textarea id="si-${key}" rows="2" class="input-style w-full text-sm" placeholder="${esc(o.placeholder || '')}">${esc(val)}</textarea>`
+    : `<input id="si-${key}" type="${o.type || 'text'}" ${o.type === 'number' ? 'min="0" max="90" step="1"' : ''} ${o.dir === 'ltr' ? 'dir="ltr"' : ''} class="input-style w-full text-sm" value="${esc(val)}" placeholder="${esc(o.placeholder || '')}">`;
+  return `
+    <div class="${cls}">
+      <label for="si-${key}" class="block text-[11px] mb-1.5 ${required ? 'text-amber-200' : 'text-white/55'}">${esc(label)}${required ? ' <span class="text-rose-300">*</span>' : ''}</label>
+      ${input}
+    </div>`;
+}
+
+function renderAdminSiteInfo() {
+  const ai = (n, c) => (typeof aryIcon === 'function' ? aryIcon(n, c) : '');
+  const info = aryAdminIdentityState();
+  const esc = (v) => (typeof escapeHtml === 'function' ? escapeHtml(String(v == null ? '' : v)) : String(v == null ? '' : v));
+  if (!info) {
+    if (!state.adminIdentityLoading) setTimeout(function () { aryAdminIdentityLoad(); }, 0);
+    return `
+      <div class="animate-fade max-w-4xl">
+        <h1 class="text-xl lg:text-2xl font-black mb-4">اطلاعات و تماس فروشگاه</h1>
+        <div class="glass rounded-2xl p-6 text-sm text-white/60">در حال خواندن اطلاعات از سرور…</div>
+      </div>`;
+  }
+  const missing = Array.isArray(info.missing) ? info.missing : [];
+  const complete = !!info.complete;
+  const chips = missing.map(k => `<span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-400/15 text-amber-200 text-[11px]">${esc(SITE_INFO_LABELS[k] || k)}</span>`).join(' ');
+
+  return `
+    <div class="animate-fade max-w-5xl">
+      <div class="flex items-center justify-between gap-3 mb-4 flex-wrap">
+        <h1 class="text-xl lg:text-2xl font-black flex items-center gap-2.5">
+          <span class="inline-flex text-blue-300">${ai('info', 'w-6 h-6')}</span> اطلاعات و تماس فروشگاه
+        </h1>
+        <button type="button" class="btn-primary px-5 py-2.5 rounded-xl text-sm font-bold inline-flex items-center gap-2" onclick="aryAdminIdentitySave()">
+          ${ai('check', 'w-4 h-4')} ذخیره
+        </button>
+      </div>
+
+      <div class="rounded-xl p-3.5 mb-5 text-xs leading-6 ${complete ? 'bg-emerald-500/10 text-emerald-200 border border-emerald-500/25' : 'bg-amber-400/10 text-amber-200 border border-amber-400/25'}">
+        ${complete
+          ? 'اطلاعات کامل است؛ فوتر، صفحهٔ تماس و صفحه‌های حقوقی همین مقادیر را نشان می‌دهند.'
+          : `<b>${missing.length} مورد از اطلاعات اصلی خالی است:</b> ${missing.map(k => esc(SITE_INFO_LABELS[k] || k)).join('، ')}.<br>
+             تا پر شدن این‌ها، سایت به‌جای دادهٔ ساختگی «در حال تکمیل» نشان می‌دهد و صفحه‌های حقوقی هشدار «محتوای نمونه» دارند.`}
+      </div>
+
+      <div class="glass rounded-2xl p-4 lg:p-5 mb-4">
+        <h2 class="font-bold text-sm mb-3 text-white/80">هویت فروشنده</h2>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          ${aryAdminIdentityField('store_name', { placeholder: 'مثلاً فروشگاه آریا' })}
+          ${aryAdminIdentityField('legal_name', { placeholder: 'نام ثبتی شرکت یا فروشنده' })}
+          ${aryAdminIdentityField('national_id', { placeholder: '۱۰ رقم', dir: 'ltr' })}
+          ${aryAdminIdentityField('return_window_days', { type: 'number', placeholder: '۷' })}
+        </div>
+      </div>
+
+      <div class="glass rounded-2xl p-4 lg:p-5 mb-4">
+        <h2 class="font-bold text-sm mb-3 text-white/80">راه‌های تماس</h2>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          ${aryAdminIdentityField('email', { dir: 'ltr', placeholder: 'info@example.com' })}
+          ${aryAdminIdentityField('phone', { dir: 'ltr', placeholder: '۰۲۱-۱۲۳۴۵۶۷۸' })}
+          ${aryAdminIdentityField('working_hours', { placeholder: 'شنبه تا پنج‌شنبه ۹ تا ۱۸' })}
+          ${aryAdminIdentityField('address', { textarea: true, wide: true, placeholder: 'نشانی کامل پستی' })}
+        </div>
+      </div>
+
+      <div class="glass rounded-2xl p-4 lg:p-5 mb-4">
+        <h2 class="font-bold text-sm mb-3 text-white/80">شبکه‌های اجتماعی و نمادها</h2>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          ${aryAdminIdentityField('instagram', { dir: 'ltr', placeholder: 'https://instagram.com/…' })}
+          ${aryAdminIdentityField('telegram', { dir: 'ltr', placeholder: 'https://t.me/…' })}
+          ${aryAdminIdentityField('whatsapp', { dir: 'ltr', placeholder: 'https://wa.me/98…' })}
+          ${aryAdminIdentityField('enamad_url', { dir: 'ltr', placeholder: 'https://enamad.ir/…' })}
+          ${aryAdminIdentityField('samandehi_url', { dir: 'ltr', placeholder: 'https://samandehi.ir/…' })}
+        </div>
+      </div>
+
+      <p class="text-[11px] text-white/40 leading-6">
+        این اطلاعات همان چیزی است که مشتری در فوتر، صفحهٔ تماس و صفحه‌های «قوانین»، «حریم خصوصی»، «بازگشت کالا» و «درباره ما» می‌بیند.
+        تا وقتی نام رسمی، ایمیل، تلفن و نشانی پر نشده، سایت آن‌ها را «در حال تکمیل» نشان می‌دهد.
+      </p>
+      ${missing.length ? `<div class="mt-3 flex flex-wrap gap-2">${chips}</div>` : ''}
+    </div>`;
+}
+
+function renderAdminSiteInfoSafe() {
+  try { return renderAdminSiteInfo(); }
+  catch (e) {
+    return `<div class="glass rounded-2xl p-6 text-sm text-rose-200">خطا در نمایش تنظیمات: ${typeof escapeHtml === 'function' ? escapeHtml(e.message) : e.message}</div>`;
+  }
+}
+window.renderAdminSiteInfo = renderAdminSiteInfo;
+
+function aryAdminIdentityValue(id) {
+  const el = document.getElementById(id);
+  return el ? String(el.value).trim() : '';
+}
+
+function aryAdminIdentitySave() {
+  const settings = {
+    store_name: aryAdminIdentityValue('si-store_name'),
+    legal_name: aryAdminIdentityValue('si-legal_name'),
+    national_id: aryAdminIdentityValue('si-national_id'),
+    email: aryAdminIdentityValue('si-email'),
+    phone: aryAdminIdentityValue('si-phone'),
+    address: aryAdminIdentityValue('si-address'),
+    working_hours: aryAdminIdentityValue('si-working_hours'),
+    return_window_days: aryAdminIdentityValue('si-return_window_days'),
+    instagram: aryAdminIdentityValue('si-instagram'),
+    telegram: aryAdminIdentityValue('si-telegram'),
+    whatsapp: aryAdminIdentityValue('si-whatsapp'),
+    enamad_url: aryAdminIdentityValue('si-enamad_url'),
+    samandehi_url: aryAdminIdentityValue('si-samandehi_url')
+  };
+  // پیش‌بررسی سمت مرورگر: خطای سرور فقط برای داده‌ای که واقعاً مشکل دارد
+  if (settings.email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(settings.email)) {
+    toast('ایمیل معتبر نیست', 'warning'); return;
+  }
+  if (settings.return_window_days !== '') {
+    const d = Number(settings.return_window_days);
+    if (!Number.isInteger(d) || d < 0 || d > 90) { toast('مهلت مرجوعی باید عددی بین ۰ تا ۹۰ باشد', 'warning'); return; }
+  }
+  if (!window.AryaServer || typeof AryaServer.saveSiteInfo !== 'function') {
+    toast('سرور در دسترس نیست؛ ذخیره انجام نشد', 'error'); return;
+  }
+  AryaServer.saveSiteInfo(settings).then(r => {
+    if (!r || !r.ok) { toast((r && r.msg) || 'ذخیره ناموفق بود', 'error'); return; }
+    state.adminIdentity = r.data;
+    if (window.AryaSiteInfo && typeof AryaSiteInfo.setLocal === 'function') AryaSiteInfo.setLocal(r.data);
+    toast((r && r.msg) || 'اطلاعات فروشگاه ذخیره شد ✓');
+    render();
+  }).catch(() => toast('ارتباط با سرور برقرار نشد', 'error'));
+}
+window.aryAdminIdentitySave = aryAdminIdentitySave;
 
 /* ========== Categories: modal-based CRUD + product assignment ========== */
 

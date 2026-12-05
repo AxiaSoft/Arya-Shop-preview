@@ -1,0 +1,13 @@
+{
+  "name": "arya-store",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Arya Shop storefront and admin panel",
+  "scripts": {
+    "test:identity": "php tests/php/shop_identity_test.php"
+  },
+  "devDependencies": {
+    "tailwindcss": "^3.4.17",
+    "@tailwindcss/typography": "^0.5.15"
+  }
+}

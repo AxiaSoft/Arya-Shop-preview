@@ -484,6 +484,10 @@ function logout() {
         case 'profile': return renderProfilePage();
         case 'blog':    return typeof renderBlogPage === 'function' ? renderBlogPage() : renderHomePage();
         case 'article': return typeof renderArticlePage === 'function' ? renderArticlePage() : renderBlogPage();
+        case 'terms':   return typeof renderLegalPage === 'function' ? renderLegalPage('terms') : renderHomePage();
+        case 'privacy': return typeof renderLegalPage === 'function' ? renderLegalPage('privacy') : renderHomePage();
+        case 'returns': return typeof renderLegalPage === 'function' ? renderLegalPage('returns') : renderHomePage();
+        case 'about':   return typeof renderLegalPage === 'function' ? renderLegalPage('about') : renderHomePage();
         default:        return (state.page && typeof renderNotFoundPage === 'function') ? renderNotFoundPage() : renderHomePage();
       }
     });

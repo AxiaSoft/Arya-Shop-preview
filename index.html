@@ -26,6 +26,7 @@
   <!-- ====== DATABASE ====== -->
   <script src="assets/js/Arya_api.js?v=20261022z7"></script>
   <script src="assets/js/Arya_db.js?v=20261022z7"></script>
+  <script src="assets/js/site_info.js?v=20261022z7"></script>
 
   <!-- ====== CORE ====== -->
   <script src="assets/js/configuration.js?v=20261022z7"></script>
@@ -645,6 +646,11 @@
       if (window.AryaDB) {
         await AryaDB.init();
         await AryaDB.loadToState();
+      }
+
+      // هویت و اطلاعات تماس فروشگاه (فوتر + صفحه‌های حقوقی)
+      if (window.AryaSiteInfo) {
+        try { await AryaSiteInfo.load(); } catch (e) {}
       }
 
       // Admin panel is on admin.html — index.html is user-only
