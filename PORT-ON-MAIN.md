@@ -154,13 +154,14 @@ These are real features of the other line, kept in `git log` (commits `9d96947`,
     from the static pages, the catalogue and the published articles, with an empty urlset when no
     domain is known rather than fake `example.com` URLs.
 
-## What is left, and why it is not code-only
+## What is left
 
-1. **The scorecard — done.** `AUDIT_REPORT.md` §26 (EN) and ۲۶ (FA) score *this* tree on the same seven
-   dimensions and weights: weighted **75** (security 82, e-commerce 68, performance 72, UI/UX 85, SEO
-   62, code 74, data 76), with the method, the evidence behind each number and the four things that
-   would move it. The biggest gap it named — no payment gateway, so orders stay pending — is closed in
-   batch 5; §26.4 restates the table at weighted **79**.
+Final numbers and the full list are in `AUDIT_REPORT.md` §27 (EN) and ۲۷ (FA): weighted **81**, holistic
+**83**. Nothing in the ported scope is open. What remains is either the owner's (merchant accounts, real
+domain/TLS, legal identity fields, carrier contracts) or a named, costed code decision:
+remove `adminP.js` from the storefront bundle (1.3 MB of JS today), build Tailwind once instead of in the
+browser, pre-render the static pages for crawlers, add CI, move carrier templates into the panel, and a
+TOTP second factor.
 
 ## Test totals
 

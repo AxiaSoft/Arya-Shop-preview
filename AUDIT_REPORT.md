@@ -2306,3 +2306,92 @@ delivery: a verified payment now sends the signed invoice link by SMS and e-mail
 
 What still caps it: no live payment transaction on a real merchant account, client-rendered pages for
 crawlers without JS, and carrier templates that live in code rather than the panel.
+
+---
+
+## 27. Final verdict
+
+Everything ported from this branch is merged into `main` (PRs #2–#11). Verified at the end of the line:
+**701 automated checks, 0 failures**, `php -l` clean on 28 PHP files, and main's own regression suite
+(`aria-regression`, r40→r46) ALL GREEN.
+
+### 27.1 Final score
+
+Same seven dimensions, same weights as §13 and §26, so all four tables read side by side.
+
+| # | Dimension | §13 (as audited) | §24 (`api.php`) | §26 (first Db.php pass) | **Final** | Weight |
+|---|---|---:|---:|---:|---:|---:|
+| 1 | Security | 14 | 88 | 82 | **84** | 30% |
+| 2 | E-commerce functionality | 19 | 80 | 68 | **86** | 25% |
+| 3 | Performance | 28 | 85 | 72 | **70** | 15% |
+| 4 | UI/UX | 54 | 82 | 85 | **87** | 12% |
+| 5 | SEO | 12 | 77 | 62 | **72** | 8% |
+| 6 | Code quality | 33 | 81 | 74 | **79** | 6% |
+| 7 | Scalability / data | 10 | 76 | 76 | **78** | 4% |
+| | **Weighted overall** | 23 | 83 | 75 | **81** | 100% |
+| | *Holistic impression* | 31 | 84 | 78 | **83** | — |
+
+**Why performance went 72 → 70 in the final pass:** I measured the storefront's actual script load instead
+of reading past it. `index.html` pulls **18 files / 1.30 MB of unminified JavaScript**, and two of them
+have no business being there: `adminP.js` (403 KB, the whole admin panel) and `tailwind-cdn.js` (398 KB,
+Tailwind compiled *in the browser* on every cold load). The WebP/srcset and pagination work still stands;
+this is a separate, structural weight that no amount of image optimization hides.
+
+### 27.2 What is actually left
+
+Nothing in the requested scope. What remains splits cleanly in two:
+
+**A. Needs the owner, not code** — cannot be finished from this repository:
+1. A merchant account per gateway and one live transaction per provider (Zarinpal sandbox is free and
+   is the sane first test). The code paths are written and offline-tested; money has never moved.
+2. The real domain + TLS, so `sitemap.xml`, canonical URLs and gateway callbacks point somewhere true.
+3. The legal identity fields (legal name, national ID, phone, address) in «اطلاعات و تماس» — the UI
+   shows «در حال تکمیل» until they are filled, by design.
+4. Carrier contracts if tracking should be pulled by API instead of typed in.
+
+**B. Code-only, deliberately deferred** (each is a normal next PR, none blocks going live):
+1. **Remove `adminP.js` from the storefront bundle** — the single biggest performance win available,
+   ~1 day, no user-visible change for the admin.
+2. **Build Tailwind once** instead of `tailwind-cdn.js` — ~half a day, plus a build step in deploy.
+3. **Pre-render the static shells** (`/`, `/shop`, `/blog`, `/about`, `/terms`, `/privacy`, `/returns`)
+   so crawlers without JavaScript see real HTML — ~2–3 days; that is the rest of the SEO ceiling.
+4. **CI**: a workflow that runs the seven PHP suites and the JS syntax checks on every push — ~2 hours;
+   today the 701 checks only run when someone remembers to run them.
+5. **Carrier templates in the panel** instead of a registry row in `includes/shipping.php` — ~half a day.
+6. **TOTP second factor** for admins instead of a second password — ~1 day.
+
+### 27.3 One line
+
+Weighted **81/100**, holistic **83** — a small shop that is genuinely ready to sell: catalogue, orders,
+ten Iranian gateways, SMS/e-mail, invoices, carrier tracking, structured data, and 701 checks holding it
+together. The remaining 19 points are not bugs; they are the owner's accounts and three code decisions
+(bundle, CSS build, pre-render) that are named above with their cost.
+
+---
+
+### ۲۷. جمع‌بندی نهایی
+
+هر چه از این شاخه منتقل شد، در `main` مرج شده است (PR #2 تا #11). وضعیت تأییدشده: **۷۰۱ بررسی
+خودکار، صفر خطا**، `php -l` روی ۲۸ فایل، و مجموعهٔ رگرسیون خودِ `main` سبز.
+
+**امتیاز نهایی وزنی: ۸۱ از ۱۰۰** (برداشت کلی: ۸۳). امنیت ۸۴، فروشگاهی ۸۶، کارایی ۷۰، رابط ۸۷،
+سئو ۷۲، کیفیت کد ۷۹، داده ۷۸.
+
+**چرا کارایی از ۷۲ به ۷۰ آمد:** این بار بارگذاری واقعی ویترین را اندازه گرفتم: `index.html` هجده فایل
+و **۱٫۳۰ مگابایت جاوااسکریپت فشرده‌نشده** می‌کشد، که دو تایش اصلاً نباید آن‌جا باشد — `adminP.js`
+(۴۰۳ کیلوبایت، کل پنل مدیریت) و `tailwind-cdn.js` (۳۹۸ کیلوبایت، کامپایل Tailwind داخل مرورگر).
+
+**چه چیزی باقی مانده؟** در محدودهٔ درخواست‌ها هیچ. دو دستهٔ جدا:
+
+**الف) کار شماست، نه کد:** حساب پذیرندهٔ هر درگاه و **یک تراکنش واقعی** (سندباکس زرین‌پال ساده‌ترین
+شروع است)؛ دامنه و SSL واقعی تا نقشهٔ سایت و callbackها به جایی درست اشاره کنند؛ پر کردن اطلاعات
+هویتی قانونی (تا آن موقع «در حال تکمیل» می‌ماند، طبق طراحی)؛ و قرارداد شرکت حمل اگر پیگیری خودکار
+می‌خواهید.
+
+**ب) کد است ولی عمداً نمانده:** بیرون‌کشیدن `adminP.js` از بستهٔ ویترین (بزرگ‌ترین برد کارایی، ~۱ روز)،
+ساخت یک‌بارهٔ Tailwind (~نیم روز)، پیش‌رندر صفحه‌های ثابت برای خزنده‌های بدون جاوااسکریپت (~۲–۳ روز،
+سقف سئو)، CI (~۲ ساعت)، ویرایش قالب حامل‌ها از پنل (~نیم روز)، و ۲FA با اپلیکیشن authenticator
+(~۱ روز).
+
+**در یک خط:** ۸۱ از ۱۰۰ — فروشگاهی که واقعاً می‌تواند بفروشد؛ ۱۹ امتیاز باقی‌مانده نه باگ است، نه
+کار ناتمام پنهان: حساب‌های شما و سه تصمیم کدی که نامشان با هزینه‌شان همین‌جا آمده است.
