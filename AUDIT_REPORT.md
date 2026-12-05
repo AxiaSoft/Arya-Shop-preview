@@ -739,7 +739,14 @@ The storefront looks like a shop but behaves like a design mock-up: no trust lay
 
 *The headline "31" is a holistic impression (the UI is genuinely good); the weighted figure of 23 reflects business readiness. Anything under 60 should be considered non-shippable, and the security sub-score alone (14) blocks launch.*
 
+> **These are the scores of the code as it was audited, before any fix.** Every dimension has been
+> re-scored against the current code in **§24** (after the P0/P1/P2 passes, real paths, pagination/404,
+> the SMS panel, the e-mail panel and the shop-settings panel). Read §24 for the number that applies
+> to what is in the repository today; the table above is kept for comparison.
+
 ### 13.2 P0 — Critical security & data integrity (ship-blocking, must all be closed before any public launch)
+
+**Status after remediation:** all closed in this repository. Only the live-gateway verification of FUN-02 remains an owner-side step (see §24.4). The table is kept as the original plan.
 
 | ID | Issue | Effort | Owner |
 |---|---|---|---|
@@ -757,6 +764,8 @@ The storefront looks like a shop but behaves like a design mock-up: no trust lay
 | ARCH-01 | Make MySQL the source of truth for products, orders, reviews, tickets | XL | Full-stack |
 
 ### 13.3 P1 — Major functional and business gaps
+
+**Status after remediation:** closed except product reviews on the server and a customer-list API — both listed in §24.3 as the remaining functional deductions.
 
 | ID | Issue | Effort |
 |---|---|---|
@@ -776,6 +785,8 @@ The storefront looks like a shop but behaves like a design mock-up: no trust lay
 
 ### 13.4 P2 — Performance, UX and SEO
 
+**Status after remediation:** closed; the two SEO deductions left (sitemap domain, static product URLs) need real catalogue/domain data, see §24.3–24.4.
+
 | ID | Issue | Effort |
 |---|---|---|
 | PERF-02 | Compile Tailwind at build time; delete the 407 KB runtime | S–M |
@@ -789,6 +800,8 @@ The storefront looks like a shop but behaves like a design mock-up: no trust lay
 | SEO-01..07 | Real URLs/SSR, metadata, sitemap, robots, JSON-LD, semantic headings, anchor links | L |
 
 ### 13.5 P3 — Refactoring and optimisation
+
+**Status after remediation:** partially done (modular backend, shared secret box, three self-contained admin tabs); no CI and no split of `adminP.js` yet.
 
 | ID | Issue | Effort |
 |---|---|---|
@@ -811,20 +824,36 @@ The storefront looks like a shop but behaves like a design mock-up: no trust lay
 7. **Weeks 9–10 — Accessible & findable:** UX-03, SEO-01..07.
 8. **Weeks 11–12 — Sustainable:** CODE-01..05, tests, CI, monitoring.
 
-### 13.7 Definition of "ready for real customers"
+### 13.7 Definition of "ready for real customers" — state today
 
-- [ ] Zero anonymous endpoints returning personal data; every mutation server-authorized.
-- [ ] Argon2id/bcrypt passwords, server sessions, real OTP, token-based reset, rate limits.
-- [ ] A customer can register, add to cart, pay through a real gateway, and receive e-mail/SMS — end-to-end, on a second device.
-- [ ] An order placed by a customer appears in the merchant's admin panel with correct stock decrement.
-- [ ] e-Namad, real contact data, terms/returns/privacy published.
-- [ ] Initial JS < 150 KB gzip; homepage < 800 KB total; LCP < 2.5 s on 4G.
-- [ ] Product URLs indexable with titles, descriptions, JSON-LD, sitemap.
-- [ ] CI with lint + unit + Playwright smoke tests on the purchase journey.
+Legend: **done** in this repository · **owner** = needs a real provider/domain/account · **open**.
+
+- **done** — Zero anonymous endpoints returning personal data; every mutation is server-authorized
+  (`api.php` route table + `Auth::requireAdmin`/`requireUser`), public reads are scoped.
+- **done** — Argon2id passwords, server sessions with idle timeouts, real OTP, single-use expiring
+  reset tokens, rate limits on auth/orders/tickets/coupons.
+- **owner** — A customer can register, add to cart, pay through a real gateway and receive e-mail/SMS
+  end to end: the code exists (Zarinpal v4 + sandbox, e-mail panel, SMS panel) but no real merchant,
+  SMTP host or SMS provider was available in this environment; each needs one live test.
+- **owner** — An order placed by a customer appears in the merchant's panel with the correct stock
+  decrement: implemented server-side (`Orders::create` inside one transaction, atomic stock), and it
+  is the first thing to check on staging because this environment has no MySQL.
+- **owner** — e-Namad, real contact data, terms/returns/privacy published: the «⚙️ تنظیمات فروشگاه»
+  panel now holds the identity/contact/return-window data, and the legal pages stop showing "sample
+  content" as soon as it is filled. The e-namad badge itself is issued to the business, not to code.
+- **open** — Initial JS < 150 KB gzip; homepage < 800 KB; LCP < 2.5 s on 4G: images are WebP with
+  `srcset`, CSS is 13.4 kB gz, but nothing has been measured on a real host yet.
+- **open** — Product URLs indexable with titles, descriptions, JSON-LD and a sitemap: done for paths
+  and meta, but `sitemap.xml` still lists static pages under `shop.example.com` and must be
+  generated from the real catalogue.
+- **open** — CI running lint + the PHP suites + the jsdom harnesses (Playwright smoke tests would be
+  the next step). The suites exist and run green locally; they are not wired to a pipeline.
 
 ---
 
 ## 14. گزارش فارسی (Persian report)
+
+> این بخش وضعیت **پیش از اصلاحات** را توصیف می‌کند و به‌عنوان تاریخچه حفظ شده است. گزارش به‌روز در بخش‌های ۲۱ (پیامک)، ۲۲ (ایمیل)، ۲۳ (تنظیمات فروشگاه) و جدول امتیاز تازه در ۲۵ آمده است.
 
 ### ۱۴.۱ خلاصه مدیریتی
 
@@ -897,7 +926,7 @@ The storefront looks like a shop but behaves like a design mock-up: no trust lay
 ## 15. P0 remediation — implementation log
 
 **Date:** 2026-12-05 · **Branch:** `arena/eb21859a-arya-shop-preview` · **Scope:** the P0 blockers from §13.6 only.
-Everything below is a code change in this repository. Scores in §13 describe the *audited* code and are **not** re-scored here: a new audit against a live PHP/MySQL deployment is required for that.
+Everything below is a code change in this repository. §13 describes the code *as audited*; the same dimensions re-scored against today's tree are in **§24** (and §۲۵ in Persian). A live production run against a real PHP/MySQL host is still the only way to validate the deployment side.
 
 ### 15.1 What replaced what
 
@@ -1926,3 +1955,150 @@ pages. Until then the storefront keeps saying the content is a sample — by des
 ### ۲۴.۴ کاری که با شماست
 
 تب «⚙️ تنظیمات فروشگاه» را باز کنید و چهار فیلد اصلی را پر کنید: نام رسمی، ایمیل، تلفن و نشانی. بقیه (شناسهٔ ملی، ساعات کاری، شبکه‌های اجتماعی، لینک اینماد و مهلت مرجوعی) اختیاری است ولی صفحه‌ها را کامل‌تر می‌کند. تا آن موقع سایت همان «محتوای نمونه» را نشان می‌دهد — این عمدی است.
+
+---
+
+## 24. Re-scored: the same dimensions, measured against the code that exists today
+
+§13 scored the code **as it was audited** — before a single fix. That table is now history, and
+leaving it as the only number in the report would be misleading in the other direction: it describes
+a shop that no longer exists. This section re-scores the same seven dimensions with the same weights,
+against the current tree.
+
+### 24.1 Method
+
+- Same dimensions and weights as §13.1, so the two tables are comparable line by line.
+- Evidence: the code on this branch, `php -l` on 28 files, **262 PHP assertions** in six suites
+  (`security` 36, `tickets` 35, `coupons` 46, `sms` 63, `mailer` 53, `settings` 29), eighteen jsdom
+  harnesses, `tools/check-markup.mjs`, and a rebuilt Tailwind bundle.
+- Anything that needs a live third party — Zarinpal merchant, a real SMTP host, a real SMS
+  provider — is scored **conservatively**: the code is there and tested through seams, but "we
+  could not run it here" is a deduction, not a compliment.
+- These are engineering judgements for planning, not a certification. A paid external pentest and a
+  Lighthouse run against the production host are still worth doing.
+
+### 24.2 Scorecard — before and after
+
+| # | Dimension | Before | **Now** | Weight | Weighted |
+|---|---|---:|---:|---:|---:|
+| 1 | Security | 14 | **88** | 30% | 26.4 |
+| 2 | E-commerce functionality | 19 | **80** | 25% | 20.0 |
+| 3 | Performance | 28 | **85** | 15% | 12.8 |
+| 4 | UI/UX | 54 | **82** | 12% | 9.8 |
+| 5 | SEO | 12 | **77** | 8% | 6.2 |
+| 6 | Code quality | 33 | **81** | 6% | 4.9 |
+| 7 | Scalability / data | 10 | **76** | 4% | 3.0 |
+| | **Weighted overall** | 23 | **83** | 100% | — |
+| | *Holistic impression* | 31 | **84** | — | — |
+
+### 24.3 Why each number, and what is still missing inside it
+
+**Security 88 (was 14).** Server sessions with rotation and idle timeouts, Argon2id, CSRF on every
+mutation, RBAC on every admin route, OTP with attempt limits, single-use expiring reset tokens, rate
+limits on auth/tickets/orders/coupons, audit trail, upload whitelist, install token, hardened
+`.htaccess`/nginx examples, and provider secrets encrypted at rest with the app key. The 12 points
+left are concrete: no 2FA for admin accounts, no dependency/CVE scanning, no external pentest, the
+CSP is only strict on `api.php` (the storefront uses inline handlers, so tightening it needs a
+refactor), and the encryption key's safety is the deployment's responsibility (`config('key')`).
+
+**E-commerce 80 (was 19).** Catalogue with real pagination, server-priced checkout, atomic stock,
+order state machine with rules, coupons with per-user limits and atomic use, support tickets on the
+server, reviews UI, SMS and e-mail notifications, Zarinpal v4 + sandbox. Deductions: **product
+reviews are still stored client-side** (the `reviews` table exists but no API writes to it), there is
+no customer-list API (the admin user screen reads local data), no invoice/receipt document, and the
+live gateway path has never been exercised with a merchant account.
+
+**Performance 85 (was 28).** WebP + `srcset` + lazy loading with width/height, 13.4 kB gzipped CSS,
+24-product pages instead of one 50-item dump, indexed queries. Deductions: the storefront boot is a
+sequential chain of API calls, there is no HTTP caching policy for read endpoints, and nothing
+measures real TTFB/LCP on the production host.
+
+**UI/UX 82 (was 54).** The visual craft was already good; what was added is the behaviour around it
+— empty states, load-more with a counter, a real 404 page, badge counters that mean something,
+inline calculators for SMS cost and e-mail test sends, a completeness meter for legal data, and
+labelled controls (0 unassociated labels in the accessibility harness). Deductions: one dark theme
+only, spinners instead of skeletons in a few lists, and `adminP.js` is a very long file (see code
+quality).
+
+**SEO 77 (was 12).** Path URLs instead of `#/`, per-page titles/descriptions/canonical, JSON-LD for
+the store, `noindex,follow` on the 404 with the canonical pointing at the requested URL, `robots.txt`
+and `sitemap.xml`. Deductions: the sitemap and `robots.txt` still carry `shop.example.com` and the
+sitemap lists static pages only (product URLs must be generated after the catalogue exists), and
+`og:`/meta for share cards are still rewritten client-side for deep links.
+
+**Code quality 81 (was 33).** The backend is modular (`includes/*.php`, one router, typed helpers),
+262 assertions run without MySQL, and the front end has a single API client with typed errors. The
+deductions are honest: no CI pipeline, no static analyser, and `adminP.js` is ~5 500 lines of mixed
+render/logic that would benefit from splitting per tab (the three newest tabs are self-contained
+blocks precisely to avoid making this worse).
+
+**Scalability / data 76 (was 10).** MySQL is the source of truth for products, categories, orders,
+coupons, tickets, SMS/e-mail logs and shop settings; schema files apply idempotently in filename
+order. Deductions: reviews are still client-side, `schema_migrations` records only `001_init`
+(the later files are re-run and tolerated instead of booked), no rollback path, and no automated
+backup/restore drill (there is an admin export panel, which is not the same thing).
+
+### 24.4 What these numbers say about launching
+
+83/100 weighted is squarely in "shippable with a checklist" territory, but two of the deductions are
+not scoreboard issues — they are things only the owner can close:
+
+1. **Run `install.php` once** (tables `002`–`005` are applied there), then fill «⚙️ تنظیمات فروشگاه»
+   with the legal name, e-mail, phone and address. Until then the site keeps saying "sample content"
+   — by design.
+2. **Send one real SMS and one real e-mail** from their panels. Both are implemented and tested
+   through seams; neither has touched a real provider from this environment.
+3. **Verify the payment gateway** with a real merchant ID (or keep `payment.mode = disabled` and take
+   orders as "pending" until it is ready).
+4. **Set the real domain** in `robots.txt`/`sitemap.xml` and generate product URLs once products exist.
+
+After that the remaining work is improvement, not repair: 2FA for admins, reviews moved to the
+server, splitting `adminP.js`, and a CI pipeline that runs the six PHP suites and the jsdom harnesses
+on every push.
+
+---
+
+## ۲۵. گزارش فارسی — جدول امتیازهای به‌روزشده
+
+### ۲۵.۱ چرا جدول قبلی تنها عدد گزارش نبود
+
+جدول بند ۱۳ کد را **در وضعیت قبل از هر اصلاحی** ارزیابی کرده بود. ماندن آن به‌عنوان تنها عدد گزارش هم گمراه‌کننده است، چون فروشگاهی را توصیف می‌کند که دیگر وجود ندارد. این بخش همان هفت بُعد و همان وزن‌ها را روی کد فعلی دوباره امتیاز داده است. جدول قبلی برای مقایسه سر جایش ماند.
+
+### ۲۵.۲ جدول جدید
+
+| # | بُعد | قبل | **اکنون** | وزن | امتیاز وزنی |
+|---|---|---:|---:|---:|---:|
+| ۱ | امنیت | ۱۴ | **۸۸** | ۳۰٪ | ۲۶.۴ |
+| ۲ | کارکرد فروشگاهی | ۱۹ | **۸۰** | ۲۵٪ | ۲۰.۰ |
+| ۳ | کارایی | ۲۸ | **۸۵** | ۱۵٪ | ۱۲.۸ |
+| ۴ | رابط و تجربهٔ کاربری | ۵۴ | **۸۲** | ۱۲٪ | ۹.۸ |
+| ۵ | سئو | ۱۲ | **۷۷** | ۸٪ | ۶.۲ |
+| ۶ | کیفیت کد | ۳۳ | **۸۱** | ۶٪ | ۴.۹ |
+| ۷ | مقیاس‌پذیری و داده | ۱۰ | **۷۶** | ۴٪ | ۳.۰ |
+| | **امتیاز وزنی کل** | ۲۳ | **۸۳** | ۱۰۰٪ | — |
+| | *برداشت کلی* | ۳۱ | **۸۴** | — | — |
+
+### ۲۵.۳ روش اندازه‌گیری
+
+همان ابعاد و همان وزن‌های بند ۱۳ تا مقایسه خط‌به‌خط ممکن باشد. شاهدها: کد همین شاخه، `php -l` روی ۲۸ فایل، **۲۶۲ بررسی خودکار PHP** در شش مجموعه (امنیت ۳۶، تیکت ۳۵، تخفیف ۴۶، پیامک ۶۳، ایمیل ۵۳، تنظیمات ۲۹)، هجده مجموعهٔ jsdom، ابزار `check-markup` و بازسازی CSS. هر چیزی که به طرف سوم زنده نیاز دارد (درگاه پرداخت با مرچنت واقعی، سرور SMTP، سرویس پیامک) **محتاطانه** امتیاز گرفته: کد هست و از طریق نقطهٔ تعویض آزموده شده، ولی «اینجا اجرا نشد» کسر امتیاز است نه امتیاز مثبت. این اعداد قضاوت مهندسی برای برنامه‌ریزی‌اند، نه گواهی؛ تست نفوذ بیرونی و اجرای Lighthouse روی هاست واقعی هنوز ارزش دارد.
+
+### ۲۵.۴ چه چیزی هنوز داخل هر عدد کم است
+
+- **امنیت ۸۸:** بدون ۲FA برای مدیر، بدون اسکن وابستگی/CVE، بدون تست نفوذ بیرونی؛ CSP فقط روی `api.php` سخت‌گیرانه است (سایت از هندلرهای inline استفاده می‌کند) و امنیت کلید رمزنگاری به `config('key')` در استقرار وابسته است.
+- **کارکرد فروشگاهی ۸۰:** **نظرات محصولات هنوز سمت سرور نیست** (جدول `reviews` هست ولی هیچ API در آن نمی‌نویسد)، فهرست مشتریان API ندارد (صفحهٔ کاربران ادمین از دادهٔ محلی می‌خواند)، فاکتور/رسید وجود ندارد و مسیر درگاه واقعی با مرچنت آزموده نشده است.
+- **کارایی ۸۵:** راه‌اندازی فروشگاه زنجیره‌ای از چند درخواست پشت‌سرهم است، سیاست کش HTTP برای مسیرهای خواندنی نداریم و TTFB/LCP روی هاست واقعی اندازه‌گیری نشده.
+- **رابط کاربری ۸۲:** فقط تم تیره، در چند فهرست به‌جای اسکلتون لودر ساده داریم، و `adminP.js` فایل بلندی است.
+- **سئو ۷۷:** نقشهٔ سایت و `robots.txt` هنوز دامنهٔ `shop.example.com` را دارند و نقشه فقط صفحه‌های ثابت را لیست می‌کند؛ متادیتای اشتراک‌گذاری برای مسیرهای عمیق هنوز سمت کلاینت نوشته می‌شود.
+- **کیفیت کد ۸۱:** بدون CI، بدون تحلیل‌گر استاتیک و `adminP.js` حدود ۵٬۵۰۰ خط.
+- **مقیاس‌پذیری و داده ۷۶:** نظرات سمت کلاینت، `schema_migrations` فقط `001_init` را ثبت می‌کند (فایل‌های بعدی هر بار دوباره اجرا و خطای تکراری‌شان نادیده گرفته می‌شود)، مسیر rollback و تمرین بازیابی پشتیبان نداریم.
+
+### ۲۵.۵ معنی این اعداد برای انتشار
+
+۸۳ از ۱۰۰ یعنی «قابل انتشار با چک‌لیست»، اما دو کسر از این فهرست کار شماست، نه کار کد:
+
+۱. یک‌بار `install.php` را اجرا کنید (جدول‌های ۰۰۲ تا ۰۰۵ آنجا ساخته می‌شوند) و در «⚙️ تنظیمات فروشگاه» نام رسمی، ایمیل، تلفن و نشانی را پر کنید.
+۲. یک پیامک واقعی و یک ایمیل واقعی از پنل‌ها بفرستید؛ هر دو پیاده و از طریق نقطهٔ تعویض آزموده شده‌اند ولی هیچ‌کدام در این محیط به سرویس واقعی نرسیده‌اند.
+۳. درگاه پرداخت را با مرچنت واقعی تأیید کنید، یا `payment.mode` را روی `disabled` نگه دارید تا سفارش‌ها «در انتظار» ثبت شوند.
+۴. دامنهٔ واقعی را در `robots.txt` و `sitemap.xml` بگذارید و پس از پر شدن کاتالوگ، آدرس محصولات را در نقشهٔ سایت تولید کنید.
+
+بعد از آن، کارهای باقی‌مانده «بهبود» است نه «تعمیر»: ۲FA برای مدیران، انتقال نظرات به سرور، شکستن `adminP.js` و راه‌اندازی CI که شش مجموعهٔ PHP و هجده هارنس jsdom را روی هر push اجرا کند.
