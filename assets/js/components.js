@@ -596,7 +596,9 @@ function renderProductCard(product, index = 0) {
         ` : ''}
         
         <h3 class="font-bold text-sm lg:text-base mb-2 line-clamp-2 min-h-[2.5rem] lg:min-h-[3rem]">
-          ${utils.escapeHtml(product.title || 'بدون عنوان')}
+          <a href="${typeof productPath === 'function' ? productPath(product) : '/product/' + encodeURIComponent(product.id)}"
+             onclick="event.preventDefault(); event.stopPropagation(); state.selectedProduct = state.products.find(p => p.id === '${product.id}'); if (state.selectedProduct) goTo('product')"
+             class="hover:text-violet-300 transition-colors">${utils.escapeHtml(product.title || 'بدون عنوان')}</a>
         </h3>
         
         <div class="flex items-center gap-2 mb-3">

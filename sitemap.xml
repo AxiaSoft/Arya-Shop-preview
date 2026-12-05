@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  The storefront uses hash routing (#/shop), which search engines treat as a
-  single URL. Only real entry points belong in this file until the router is
-  moved to path-based URLs.
+  Real paths are now served by the client router (see .htaccess / nginx), so
+  each page has its own URL. Product URLs are added by the shop owner once the
+  catalogue is populated: /product/<slug>.
 -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
@@ -11,8 +11,33 @@
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://shop.example.com/#/shop</loc>
+    <loc>https://shop.example.com/shop</loc>
     <changefreq>daily</changefreq>
     <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://shop.example.com/about</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://shop.example.com/contact</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://shop.example.com/terms</loc>
+    <changefreq>yearly</changefreq>
+    <priority>0.3</priority>
+  </url>
+  <url>
+    <loc>https://shop.example.com/privacy</loc>
+    <changefreq>yearly</changefreq>
+    <priority>0.3</priority>
+  </url>
+  <url>
+    <loc>https://shop.example.com/returns</loc>
+    <changefreq>yearly</changefreq>
+    <priority>0.3</priority>
   </url>
 </urlset>

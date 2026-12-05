@@ -2,6 +2,32 @@
 <html lang="fa" dir="rtl" class="h-full">
 <head>
   <meta charset="UTF-8">
+  <!--
+    Real path URLs (/shop, /product/<slug>) are served by index.html through a
+    server rewrite, so relative asset paths need an explicit <base>. The root is
+    derived from the URL itself, which also covers sub-directory deployments.
+  -->
+  <script>
+    (function () {
+      var segments = ['shop', 'product', 'cart', 'checkout', 'profile', 'login', 'reset',
+        'terms', 'privacy', 'returns', 'about', 'contact'];
+      var path = location.pathname || '/';
+      var parts = path.split('/').filter(Boolean);
+      var root = path;
+      for (var i = 0; i < parts.length; i++) {
+        if (segments.indexOf(parts[i].toLowerCase()) !== -1) {
+          root = '/' + parts.slice(0, i).join('/');
+          break;
+        }
+      }
+      root = root.replace(/\/index\.html$/i, '/');
+      if (!/\/$/.test(root)) root += '/';
+      root = root.replace(/\/{2,}/g, '/');
+      var base = document.createElement('base');
+      base.href = root;
+      document.head.appendChild(base);
+    })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>آریا شاپ | فروشگاه اینترنتی</title>
   <meta name="description" content="آریا شاپ — فروشگاه اینترنتی کفش، پوشاک و اکسسوری با ارسال سریع، ضمانت اصالت کالا و پرداخت امن.">
@@ -31,7 +57,7 @@
     "logo": "https://shop.example.com/assets/img/logo/logo-256.webp",
     "potentialAction": {
       "@type": "SearchAction",
-      "target": "https://shop.example.com/#/shop?q={search_term_string}",
+      "target": "https://shop.example.com/shop?q={search_term_string}",
       "query-input": "required name=search_term_string"
     }
   }

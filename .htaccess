@@ -50,7 +50,29 @@ AddType image/webp .webp
   ExpiresByType application/javascript "access plus 7 days"
 </IfModule>
 
-# 6) Force HTTPS once a certificate is installed (uncomment)
+# 6) Path-based storefront routes (/shop, /product/<slug>, /cart …)
+#    The client router reads location.pathname, so any request that is not a
+#    real file or directory must return the SPA shell. Adjust RewriteBase when
+#    the shop is installed in a sub-directory (e.g. `RewriteBase /shop/`).
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+
+  # Never rewrite the API or anything that is not a page
+  RewriteRule ^(api\.php|install\.php)(/|$) - [L]
+  RewriteRule ^(includes|schema|tests|bin|deploy|storage|node_modules)/ - [L]
+  RewriteRule ^(robots\.txt|sitemap\.xml|favicon\.ico)$ - [L]
+
+  # Real files and directories are served as-is
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+
+  # Everything else is a client-side route -> the SPA shell
+  RewriteRule ^ index.html [L]
+</IfModule>
+
+# 7) Force HTTPS once a certificate is installed (uncomment)
 # <IfModule mod_rewrite.c>
 #   RewriteEngine On
 #   RewriteCond %{HTTPS} !=on

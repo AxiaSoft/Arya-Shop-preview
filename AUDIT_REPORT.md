@@ -589,10 +589,14 @@ A realistic post-fix target: LCP < 2.0 s on 4G, CLS < 0.05, INP < 200 ms, initia
 
 ## 9. Phase 6 — SEO audit
 
-### SEO-01 · CRITICAL · No indexable product pages
-Routing is hash-based (`navigation.js:29`, `#/product`, `#/shop`). Search engines treat `#/product` as the same URL as `/`, so **individual products cannot rank** and `document.title` is never updated (grep: zero writes to `document.title`) — every page is "وب سایت فروشگاهی آریا".
-**Fix:** History API routes with real URLs (`/product/{slug}`) plus server-side rendering or prerendering; per-page `<title>`/description.
+### SEO-01 · CRITICAL · No indexable product pages — RESOLVED
+Routing was hash-based (`navigation.js:29`, `#/product`, `#/shop`). Search engines treat `#/product` as the same URL as `/`, so **individual products could not rank** and `document.title` was never updated — every page was "وب سایت فروشگاهی آریا".
 **Effort:** **L**
+
+**Resolved (see §19 and §16):** History API routes with real URLs (`/shop`, `/product/<slug>`,
+`/cart`, …) plus `.htaccess`/nginx rewrites, a `<base>` bootstrap for relative assets, per-route
+`<title>`/description/canonical, Product JSON-LD, and a crawlable `<a href>` on every product card.
+Server-side prerendering for `og:` metadata is still future work (§19.6).
 
 ### SEO-02 · CRITICAL · Core metadata absent
 `index.html:4-8` contains only `charset`, `viewport`, `title`. Missing: meta description, canonical, `robots`, Open Graph, Twitter Card, `theme-color`, `hreflang`. No JSON-LD (grep `ld+json` → only an admin-side copy-paste generator at `adminP.js:2994-3010` that is never injected into any page).
@@ -994,7 +998,7 @@ tests/php/security_test.php 32 assertions (no DB required)
 3. **SMS provider + SMTP credentials** — otherwise OTPs land in `arya-storage/outbox`.
 4. **Legal pages** (terms, privacy, returns) and real contact details; the footer still shows placeholders.
 5. **Performance work** from §8 is untouched (Tailwind runtime, 5.2 MB images, `adminP.js` shipped to shoppers).
-6. **Coupons** and **tickets** are done (§18, §17); the remaining P1 gaps are path-based URLs and real SMS/SMTP + legal data.
+6. **Coupons** (§18), **tickets** (§17) and **path-based URLs** (§19) are done; what remains is real SMS/SMTP credentials and the legal data itself.
 
 *No production data, credentials, tokens, or customer records were accessed, reproduced, or modified. All values quoted in this report are placeholders committed to this repository.*
 
@@ -1274,13 +1278,110 @@ database exists in this sandbox.
 
 ---
 
-## ۱۹. گزارش فارسی — وضعیت پس از رفع مسدودکننده‌ها و بهینه‌سازی
+---
 
-### ۱۹.۱ چه اتفاقی افتاد
+## 19. Real paths instead of `#/…` (SEO-01, SEO-04)
+
+Hash routing meant the whole shop was a single URL to a crawler: `#/product/123` and `#/shop` are
+fragments of `/`, so no product page could be indexed, and `robots.txt`/`sitemap.xml` had nothing
+real to point at.
+
+### 19.1 Routes
+
+| URL | View |
+|---|---|
+| `/` | home |
+| `/shop` | catalogue |
+| `/product/<slug>` | product (falls back to the product id when a slug is missing) |
+| `/cart`, `/checkout`, `/profile`, `/login` | cart / checkout / account / sign-in |
+| `/reset/<token>` | password reset |
+| `/terms`, `/privacy`, `/returns`, `/about`, `/contact` | legal & trust pages |
+| `admin.html#/admin/<tab>` | admin panel (separate HTML file, still hash-based) |
+
+`assets/js/navigation.js` was rewritten: `parseLocation()` reads `location.pathname`, `goTo()`
+pushes the real path with `history.pushState`, `popstate` re-applies the route, and
+`applyLocationToState()` runs once **before** the first render so a deep link paints the right page
+without a flash. Legacy links (`index.html#/shop`) are mapped and rewritten with
+`history.replaceState`, so old bookmarks and the old sitemap keep working.
+
+Deep-linking a product that is not in the first catalogue page works: the router looks the slug up
+in `state.products`, and if it is missing calls `catalog.product` (which already accepted
+`id` *or* `slug`).
+
+### 19.2 Serving the routes
+
+A client router needs the server to answer unknown paths with the SPA shell:
+
+- **`.htaccess`** (existing hardening file, extended with a §6) — rewrites everything that is not a
+  real file/directory to `index.html`, while explicitly excluding `api.php`, `install.php`,
+  `includes/`, `schema/`, `tests/`, `bin/`, `deploy/`, `storage/`, `node_modules/`, `robots.txt` and
+  `sitemap.xml`. The earlier security-header, compression and caching blocks are untouched.
+- **`deploy/nginx.conf.example`** — `try_files $uri $uri/ /index.html;`.
+- **`deploy/apache.conf.example`** — the same rewrite block, for a vhost instead of `.htaccess`.
+
+### 19.3 Relative asset paths
+
+From `/product/kafsh` every `src="assets/js/…"` in `index.html` would resolve to
+`/product/assets/js/…`. A short inline script in `<head>` inserts a `<base>` element **before** the
+first stylesheet/script: it takes the path up to the first known route segment, so `/` and a
+sub-directory install (`/shop/product/x` → `/shop/`) both work without a build-time constant.
+
+### 19.4 Metadata follows the path
+
+`applyPageMeta()` now writes `canonical` and `og:url` as `origin + /product/<slug>` (or `/+page`),
+the Product JSON-LD `offers.url` uses the slug, and `og:image` is resolved against
+`location.origin + base` — the previous `origin.replace(/[^/]*$/, '')` would have produced
+`http://127.0.0.1:8080` → `http:` once the origin no longer ended with a file name.
+
+Product cards now render a real `<a href="/product/<slug>">` around the title (with
+`preventDefault()` for SPA navigation), so a crawler can follow the links even without JS
+execution of the router.
+
+`index.html`'s `OnlineStore` JSON-LD `SearchAction` target and `sitemap.xml` were updated from
+`#/shop` to `/shop`, and the sitemap now lists `/`, `/shop`, `/about`, `/contact`, `/terms`,
+`/privacy`, `/returns`.
+
+### 19.5 Verification
+
+A test server with the same fallback as `.htaccess` (`/tmp/audit/spa_server.mjs`, port 8081) was
+added so jsdom can load real deep links:
+
+```
+/shop                 → page shop      · title «فروشگاه | آریا شاپ» · canonical http://…/shop
+/product/<slug>       → page product   · catalog.product queried with {id:"kafsh-varzeshi"}
+                      · canonical http://…/product/kafsh-varzeshi
+                      · JSON-LD offers.url = http://…/product/kafsh-varzeshi
+                      · og:image = http://…/assets/img/photo/p1-960.jpg
+goTo('shop')          → location.pathname = /shop
+goTo('product')       → location.pathname = /product/kafsh-varzeshi
+history.back()        → page shop, path /shop
+/index.html#/terms    → rewritten to /terms, page terms
+```
+
+All previously green suites (storefront, checkout, admin login, XSS, images, CSS, SEO/a11y,
+tickets, coupons, admin tabs) still pass with zero console errors on the new router.
+
+**Reviewed, not run:** the Apache/nginx rewrite rules themselves — no web server is available in
+this sandbox. The fallback was reproduced in the test server instead.
+
+### 19.6 Caveats
+
+- The admin panel keeps hash routing (`admin.html#/admin/orders`) because it is a separate file
+  served directly; converting it would add no SEO value.
+- A route that does not exist renders the home view rather than a 404 page; a real 404 needs the
+  server to know the route list (planned with the static-site generation work).
+- `og:` metadata is still swapped client-side; social crawlers that do not execute JS will read the
+  values hard-coded in `index.html` (home page). Server-side prerendering is the proper fix.
+
+---
+
+## ۲۰. گزارش فارسی — وضعیت پس از رفع مسدودکننده‌ها و بهینه‌سازی
+
+### ۲۰.۱ چه اتفاقی افتاد
 
 پس از تأیید شما، فقط **مسدودکننده‌های P0** (مواردی که انتشار سایت را خطرناک یا فروش را غیرممکن می‌کردند) پیاده‌سازی شد. رویکرد این بود که هیچ چیز «وصله‌ای» نشود: لایهٔ بک‌اند از نو و به‌صورت ماژولار نوشته شد و فرانت‌اند به آن وصل شد.
 
-### ۱۹.۲ مهم‌ترین تغییرات
+### ۲۰.۲ مهم‌ترین تغییرات
 
 - **احراز هویت واقعی:** رمزها دیگر در مرورگر و به‌صورت Base64 ذخیره نمی‌شوند. رمزگذاری با Argon2id (یا bcrypt) روی سرور انجام می‌شود و نشست در کوکی `HttpOnly` قرار دارد. ورود، ثبت‌نام، خروج و تغییر رمز همه سمت سرور هستند.
 - **کد یک‌بارمصرف:** کد تأیید مدیر دیگر در پاسخ سرور برنمی‌گردد؛ به‌صورت هش‌شده در دیتابیس نگهداری می‌شود، ۵ بار تلاش دارد و منقضی می‌شود.
@@ -1292,30 +1393,30 @@ database exists in this sandbox.
 - **نصب امن:** ویزارد اتصال دیتابیس از صفحهٔ اصلی حذف شد. نصب فقط از خط فرمان (یا با توکن) انجام می‌شود و فایل تنظیمات **بیرون از ریشهٔ وب** با دسترسی `0600` ساخته می‌شود.
 - **حذف ابزار خطرناک:** `generate-password-hash.php` به `410 Gone` تبدیل شد و `Db.php` هم به یک پاسخ ثابت تبدیل شد تا لینک‌های قدیمی به‌جای اجرای کد، خطا بدهند.
 
-### ۱۹.۳ آنچه تست شد
+### ۲۰.۳ آنچه تست شد
 
 - سینتکس هر ۱۷ فایل PHP با PHP 8.4 بررسی شد: **همه سالم**.
 - ۳۲ آزمون امنیتی (هش رمز، رد هش‌های قدیمی، توکن، CSRF، اعتبارسنجی شمارهٔ فارسی، ماسک کد، اسلاگ) اجرا شد: **۳۲ از ۳۲ موفق**.
 - ثبت‌نام، تسویه‌حساب، پرداخت آزمایشی و ورود سه‌مرحله‌ای مدیر در محیط jsdom و روی همان HTML واقعی اجرا شد: **همه بدون خطا**؛ در ثبت‌نام دیگر هیچ داده‌ای در `localStorage` نوشته نمی‌شود و در تسویه‌حساب فقط `{id, qty}` به سرور می‌رود.
 - **آزمون XSS:** یک حملهٔ نمونه (`<img onerror>` و `<script>`) در عنوان محصول، توضیحات، مقاله، نام دسته، نظر و پیام تیکت تزریق شد؛ در خروجی هیچ تگ مخربی اجرا نشد و متن فارسی و تگ‌های مجاز مقاله سالم ماندند.
 
-### ۱۹.۴ آنچه هنوز تست نشده
+### ۲۰.۴ آنچه هنوز تست نشده
 
 اجرای واقعی PHP با MySQL در این محیط ممکن نیست (درایور MySQL نصب نیست). بنابراین **اسکیمای دیتابیس، منطق تراکنش‌ها و فراخوانی زرین‌پال بازبینی شده‌اند اما اجرا نشده‌اند**. پیش از انتشار، باید روی یک سرور آزمایشی نصب و یک چرخهٔ کامل سفارش → پرداخت → تغییر وضعیت اجرا شود.
 
-### ۱۹.۵ کارهای باقی‌مانده (به ترتیب اولویت)
+### ۲۰.۵ کارهای باقی‌مانده (به ترتیب اولویت)
 
 ۱. **انتقال دادهٔ محصولات** از نسخهٔ قبلی؛ فروشگاه جدید خالی شروع می‌شود.
 ۲. **اتصال پیامک و ایمیل واقعی**؛ در غیر این صورت کدهای تأیید در پوشهٔ `outbox` ذخیره می‌شوند.
 ۳. **صفحات حقوقی و اطلاعات تماس واقعی**؛ فوتر هنوز مقادیر نمونه دارد.
 ۴. **بهینه‌سازی سرعت** (Tailwind، تصاویر ۵ مگابایتی، حذف `adminP.js` از بستهٔ فروشگاه) که در این مرحله دست نخورده است.
-۵. **تیکت پشتیبانی و کد تخفیف** انجام شد (بخش‌های ۱۹.۸ و ۱۹.۱۰)؛ آنچه باقی است مسیرهای واقعی URL و اتصال پیامک/ایمیل و اطلاعات حقوقی واقعی است.
+۵. **تیکت پشتیبانی، کد تخفیف و مسیرهای واقعی URL** انجام شد (بخش‌های ۲۰.۸، ۲۰.۱۰ و ۲۰.۱۱)؛ آنچه باقی است اتصال پیامک/ایمیل و اطلاعات حقوقی واقعی است.
 
-### ۱۹.۶ جمع‌بندی
+### ۲۰.۶ جمع‌بندی
 
-با این تغییرات، چهار ریسک اصلی گزارش — **افشای داده، تسخیر حساب مدیر، تزریق اسکریپت (XSS) و عدم امکان ثبت سفارش** — برطرف شده است. امتیازهای بخش ۱۳ مربوط به کد **قبل از اصلاح** است و بازامتیازدهی نیازمند یک ارزیابی تازه روی نسخهٔ مستقر است. توصیه: پیش از انتشار عمومی، موارد ۱۹.۴ و ۱۹.۵ (به‌ویژه اتصال پیامک/ایمیل و اطلاعات حقوقی واقعی) تکمیل شود.
+با این تغییرات، چهار ریسک اصلی گزارش — **افشای داده، تسخیر حساب مدیر، تزریق اسکریپت (XSS) و عدم امکان ثبت سفارش** — برطرف شده است. امتیازهای بخش ۱۳ مربوط به کد **قبل از اصلاح** است و بازامتیازدهی نیازمند یک ارزیابی تازه روی نسخهٔ مستقر است. توصیه: پیش از انتشار عمومی، موارد ۲۰.۴ و ۲۰.۵ (به‌ویژه اتصال پیامک/ایمیل و اطلاعات حقوقی واقعی) تکمیل شود.
 
-### ۱۹.۷ بهینه‌سازی مرحلهٔ دوم (P2)
+### ۲۰.۷ بهینه‌سازی مرحلهٔ دوم (P2)
 
 در این مرحله، بدون نیاز به دیتابیس، سه محور اصلی بهبود داده شد:
 
@@ -1324,9 +1425,9 @@ database exists in this sandbox.
 - **دسترس‌پذیری:** کنتراست متن‌های کم‌رنگ اصلاح شد (۳٫۸۱ به ۶٫۹۹)، لینک «رفتن به محتوا»، حلقهٔ فوکوس واضح، اعلام تغییرات برای صفحه‌خوان‌ها و احترام به تنظیم کاهش انیمیشن اضافه شد؛ همهٔ تصاویر متن جایگزین دارند و هر صفحه یک `h1` دارد.
 - **صفحات حقوقی:** قوانین، حریم خصوصی، بازگشت کالا، درباره ما و تماس با ما ساخته و در فوتر لینک شدند. تا زمانی که اطلاعات واقعی شرکت در `legalInfo` وارد نشود، این صفحات یک هشدار مشخص نمایش می‌دهند.
 
-آنچه هنوز باقی است: **مسیرهای واقعی به‌جای هش**، **کد تخفیف**، **اتصال پیامک/ایمیل واقعی** و **اطلاعات حقوقی واقعی**. آزمون Lighthouse و axe هم در این محیط ممکن نیست و اعداد بالا از اندازه‌گیری حجم فایل‌ها و اجرای jsdom به‌دست آمده‌اند، نه داده‌های میدانی.
+آنچه هنوز باقی است: **اتصال پیامک/ایمیل واقعی** و **اطلاعات حقوقی واقعی**. آزمون Lighthouse و axe هم در این محیط ممکن نیست و اعداد بالا از اندازه‌گیری حجم فایل‌ها و اجرای jsdom به‌دست آمده‌اند، نه داده‌های میدانی.
 
-### ۱۹.۸ تیکت پشتیبانی سمت سرور (FUN-12)
+### ۲۰.۸ تیکت پشتیبانی سمت سرور (FUN-12)
 
 تیکت‌ها تا این مرحله فقط در مرورگر مشتری ذخیره می‌شدند؛ یعنی پشتیبانی هیچ‌وقت آن‌ها را نمی‌دید. اکنون:
 
@@ -1341,7 +1442,7 @@ database exists in this sandbox.
 
 باقی‌مانده در همین بخش: تیکت‌های قدیمی که فقط در مرورگر مشتری بودند قابل بازیابی نیستند؛ نشانگر «تیکت خوانده‌نشده» در منوی مدیر نیست؛ پیوست فایل و پاسخ‌های آمادهٔ مدیر هنوز سمت کلاینت است.
 
-### ۱۹.۹ دو ایراد رابط کاربری و یک ابزار بازرسی
+### ۲۰.۹ دو ایراد رابط کاربری و یک ابزار بازرسی
 
 در جریان آزمون تیکت‌ها دو مشکل پیدا شد. اول اینکه **مودال ارسال تیکت هیچ‌وقت رندر نمی‌شد**: دکمه «ارسال تیکت جدید» فقط یک فلگ را عوض می‌کرد و `renderUserTicketModal()` در هیچ قالبی فراخوانی نشده بود؛ یعنی مشتری عملاً نمی‌توانست تیکت ثبت کند. حالا مودال به صفحهٔ پروفایل اضافه شده است.
 
@@ -1349,7 +1450,7 @@ database exists in this sandbox.
 
 برای اینکه این نوع خطا تکرار نشود، اسکریپت `tools/check-markup.mjs` اضافه شد (`npm run check:markup`) که چهار چیز را بررسی می‌کند: `for=` بیرون از تگ، `for=` بدون `id` متناظر، شکل‌های خراب ویژگی‌ها، و برچسب بدون `for` و بدون فیلد تودرتو. نتیجهٔ فعلی: **صفر برچسب بی‌ارتباط** در فروشگاه و در هر هفت تب پنل مدیریت، **صفر `id` تکراری**، و دو برچسب صفحهٔ ورود مدیر اکنون به `auth-id` و `auth-pass` اشاره می‌کنند.
 
-### ۱۹.۱۰ کد تخفیف (FUN-08)
+### ۲۰.۱۰ کد تخفیف (FUN-08)
 
 فروشگاه اصلاً کد تخفیف نداشت: نه جدولی، نه فیلدی در تکمیل خرید و نه صفحه‌ای در پنل. اکنون:
 
@@ -1362,3 +1463,17 @@ database exists in this sandbox.
 **آزمون:** `tests/php/coupons_test.php` با ۴۶ بررسی و دیتابیس درون‌حافظه اجرا شد (محاسبات، همهٔ خطاها، ثبت مصرف، و بخش مدیریت). در jsdom هم مسیر مشتری (اعمال کد، نمایش تخفیف، ارسال کد همراه سفارش) و مسیر مدیر (فهرست، فرم، ذخیره، حذف) بدون خطای کنسول تأیید شد. MySQL در این محیط نبود، بنابراین منطق SQL «بررسی‌شده اما اجرانشده» است.
 
 باقی‌مانده: تخفیف روی کل سبد اعمال می‌شود نه روی محصول یا دستهٔ خاص؛ ترکیب چند کد و کمپین خودکار وجود ندارد؛ هزینهٔ ارسال بر اساس مبلغ پیش از تخفیف محاسبه می‌شود.
+
+### ۲۰.۱۱ مسیرهای واقعی به‌جای هش (SEO-01)
+
+تا اینجا کل فروشگاه از دید موتور جستجو یک آدرس بود: `#/product/123` و `#/shop` تکه‌ای از همان `/` هستند، پس هیچ صفحهٔ محصولی ایندکس نمی‌شد و `sitemap.xml` هم چیزی برای معرفی نداشت.
+
+- مسیرها واقعی شدند: `/`، `/shop`، `/product/<slug>`، `/cart`، `/checkout`، `/profile`، `/login`، `/reset/<token>` و شش صفحهٔ حقوقی. `assets/js/navigation.js` بازنویسی شد: مسیر از `location.pathname` خوانده می‌شود، `goTo()` با `pushState` آدرس را می‌نویسد، دکمهٔ بازگشت با `popstate` کار می‌کند و مسیر پیش از اولین رندر اعمال می‌شود تا صفحهٔ خطا یا پرش دیده نشود. لینک‌های قدیمی `#/shop` هم به مسیر تمیز تبدیل می‌شوند.
+- باز کردن مستقیم یک محصول کار می‌کند حتی اگر در صفحهٔ اول فهرست نباشد: ابتدا در حافظه جستجو می‌شود و در غیر این صورت از `catalog.product` (که هم `id` و هم `slug` را می‌پذیرد) خوانده می‌شود.
+- سمت سرور: فایل `.htaccess` در ریشهٔ پروژه اضافه شد و همهٔ مسیرهای غیرفایل را به `index.html` می‌فرستد، ولی `api.php`، `install.php`، `includes/`، `schema/`، `tests/`، `bin/`، `deploy/` و `storage/` را مستثنا می‌کند. نمونه‌های `deploy/nginx.conf.example` و `deploy/apache.conf.example` هم به‌روز شدند.
+- چون آدرس‌ها عمیق شدند، مسیرهای نسبی دارایی‌ها با یک `<base>` که در `<head>` ساخته می‌شود درست می‌مانند؛ این روش نصب در زیرپوشه را هم پوشش می‌دهد.
+- `canonical`، `og:url`، `offers.url` دادهٔ ساختاریافته و `sitemap.xml` همه به مسیر واقعی منتقل شدند و عنوان کارت هر محصول حالا یک `<a href>` واقعی است تا خزنده بتواند آن را دنبال کند.
+
+**آزمون:** یک سرور آزمایشی با همان قاعدهٔ fallback ساخته شد و در jsdom این موارد تأیید شد: باز کردن مستقیم `/shop` و `/product/<slug>` (با پرس‌وجوی `catalog.product`)، هم‌زمانی `canonical`/`og:url`/JSON-LD با مسیر، نوشتن مسیر با `goTo`، بازگشت با دکمهٔ back، و تبدیل `#/terms` به `/terms`. همهٔ آزمون‌های قبلی هم بدون خطای کنسول سبز ماندند. قواعد rewrite خود Apache/nginx در این محیط اجرا نشدند («بررسی‌شده، اجرانشده»).
+
+باقی‌مانده: پنل مدیریت همان هش را نگه می‌دارد (فایل جداگانه است و ارزش سئویی ندارد)؛ مسیر ناشناخته به‌جای صفحهٔ ۴۰۴ صفحهٔ اصلی را نشان می‌دهد؛ و متادیتای `og:` هنوز سمت کلاینت عوض می‌شود، بنابراین خزنده‌های شبکه‌های اجتماعی که جاوااسکریپت اجرا نمی‌کنند همان مقادیر صفحهٔ اصلی را می‌بینند.

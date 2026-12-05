@@ -552,12 +552,17 @@ function logout() {
     setMeta('meta[name="twitter:title"]', 'content', title);
     setMeta('meta[name="twitter:description"]', 'content', description);
 
-    const origin = location.origin + location.pathname;
-    setMeta('link[rel="canonical"]', 'href', origin + '#/' + page);
-    setMeta('meta[property="og:url"]', 'content', origin + '#/' + page);
+    // Real paths: canonical/og:url must be the URL the router writes.
+    const basePath = typeof appBasePath === 'function' ? appBasePath() : '/';
+    const origin = location.origin + basePath.replace(/\/$/, '');
+    const pagePath = page === 'product' && product
+      ? '/product/' + encodeURIComponent(String(product.slug || product.id || ''))
+      : (page === 'home' ? '/' : '/' + page);
+    setMeta('link[rel="canonical"]', 'href', origin + pagePath);
+    setMeta('meta[property="og:url"]', 'content', origin + pagePath);
 
     const image = product && product.image ? String(product.image) : 'assets/img/logo/logo-256.webp';
-    const absoluteImage = /^https?:/i.test(image) ? image : origin.replace(/[^/]*$/, '') + image.replace(/^\//, '');
+    const absoluteImage = /^https?:/i.test(image) ? image : location.origin + basePath + image.replace(/^\//, '');
     setMeta('meta[property="og:image"]', 'content', absoluteImage);
 
     // Product structured data (only on the product view)
@@ -590,7 +595,7 @@ function logout() {
           availability: Number(product.stock) > 0
             ? 'https://schema.org/InStock'
             : 'https://schema.org/OutOfStock',
-          url: origin + '#/product'
+          url: origin + '/product/' + encodeURIComponent(String(product.slug || product.id || ''))
         }
       });
     } else if (script) {

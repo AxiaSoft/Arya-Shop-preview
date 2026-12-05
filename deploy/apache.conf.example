@@ -37,3 +37,18 @@
   ExpiresByType text/css   "access plus 1 year"
   ExpiresByType application/javascript "access plus 1 year"
 </IfModule>
+
+# ── Path-based storefront routes ────────────────────────────────────────────
+# /shop, /product/<slug>, /cart … are rendered by the client router, so any
+# path that is not a real file must return index.html. Adjust RewriteBase when
+# the shop is installed in a sub-directory.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+  RewriteRule ^(api\.php|install\.php)(/|$) - [L]
+  RewriteRule ^(includes|schema|tests|bin|deploy|storage)/ - [L]
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+  RewriteRule ^ index.html [L]
+</IfModule>
