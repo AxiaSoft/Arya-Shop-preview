@@ -80,6 +80,22 @@ These are real features of the other line, kept in `git log` (commits `9d96947`,
 - The **audit scorecard** in `AUDIT_REPORT.md` — it scores the `api.php` line; the numbers do not
   transfer to this tree as they stand.
 
+## What is left, and why it is not code-only
+
+1. **Real path URLs (`/shop` instead of `#/shop`).** Doable in `navigation.js` (the routing is ~120
+   lines and every link goes through `navigate()`/`goTo()`), but it is a deployment change as much as
+   a code one: every server must rewrite unknown paths to `index.html` (`.htaccess`, the nginx sample,
+   `router.php`), the admin must keep its own base, old `#/` links must keep working, and the canonical
+   URL of a product still needs the catalogue to exist. Doing it without the target host is how you
+   ship 404s, so it is deliberately the last step.
+2. **The scorecard.** `AUDIT_REPORT.md` §24 scores the `api.php` tree; those numbers do not transfer to
+   `Db.php` line by line. What changed in this tree since that score: identity/contact settings and
+   legal pages (were missing), pagination (was absent), WebP srcset (was absent), e-mail and SMS panels
+   with budget/évent controls (were absent), real OTP delivery (was demo-only). What this tree already
+   had and the old line did not: server-side reviews, a multi-driver engine, hosting-panel setup,
+   blog/editor/refund flows. A fresh audit of *this* tree — not a subtraction from the other one — is
+   the honest way to put a number on it.
+
 ## Test totals
 
 `tests/php/shop_identity_test.php` 43 · `tests/php/mailer_test.php` 56 · `tests/php/sms_test.php` 64 ·
