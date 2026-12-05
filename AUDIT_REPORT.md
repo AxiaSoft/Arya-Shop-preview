@@ -2237,3 +2237,35 @@ Deductions: schema changes are applied idempotently at boot rather than through 
 (کارکرد ۶۸ → ۸۵+)؛ ۲) متای هر صفحه + JSON-LD + نقشهٔ سایت از کاتالوگ (سئو ۶۲ → ۸۰)؛ ۳) ساخت
 یک‌بارهٔ CSS و انتقال مدیا از دیتابیس (کارایی ۷۲ → ۸۵)؛ ۴) CI + ۲FA با اپلیکیشن authenticator
 (کیفیت ۷۴ → ۸۵، امنیت ۸۲ → ۸۸)؛ ۵) اندازه‌گیری روی هاست هدف.
+
+### 26.4 Update — the payment gap is closed (batch 5)
+
+The biggest deduction in §26.2 was structural: this line had no payment gateway, so an order could
+never leave `pending`. That is no longer true. `includes/payments.php` adds a gateway registry with
+**ten live integrations** (زرین‌پال، زیبال، آی‌دی‌پی، پی‌آی‌آر، نکست‌پی، پی‌پینگ over REST; ملت و
+پارسیان over SOAP) and **six certificate-based gateways** (سامان، سداد، پاسارگاد، آسان‌پرداخت،
+ایران‌کیش، سپهر) that are visible in the panel but deliberately refuse to enable until the key lives
+on the server. Money is handled where it has to be: the browser sends only an order id, the server
+prices the order from its own row, re-verifies with the gateway using that stored amount, and a
+replayed callback cannot move an order backwards.
+
+| Dimension | §26 | **Now** | Why it moved (or did not) |
+|---|---:|---:|---|
+| Security | 82 | **84** | + secrets encrypted at rest for gateway credentials, amount never trusted from the client, replay-safe callback, every attempt logged. Still no TOTP 2FA and still `'unsafe-inline'` CSP. |
+| E-commerce | 68 | **80** | + real gateways, paid orders now reach «پردازش», `payment_ref`/`paid_at` on the order. Held at 80 because no invoice, no carrier integration, and nothing has been run against a real merchant account yet. |
+| Performance | 72 | 72 | unchanged — payment pages are server redirects, they add nothing to the storefront weight. |
+| UI/UX | 85 | **86** | + a coherent gateway panel and a checkout hand-off that explains failure instead of silently dropping the order. |
+| SEO / code / data | 62 / 74 / 76 | 62 / **77** / **78** | code: one registry instead of per-gateway branching, 150 new offline checks; data: `payment_log` is a first-class table with order/status/authority indexes. |
+| **Weighted** | 75 | **79** | |
+| *Holistic* | 78 | **81** | |
+
+What still caps it: **no live transaction** on any gateway (the shapes match the published APIs, but
+the first real payment per provider is the owner's step), invoice/receipt documents, and a carrier
+integration. Those are the next three numbers, in that order.
+
+**۲۶.۴ — به‌روزرسانی:** بزرگ‌ترین کسر بند ۲۶ (نبود درگاه پرداخت) بسته شد. ده درگاه ایرانی کد واقعی
+دارند (زرین‌پال، زیبال، آی‌دی‌پی، پی‌آی‌آر، نکست‌پی، پی‌پینگ، ملت، پارسیان) و شش درگاه گواهی‌دار در
+پنل دیده می‌شوند ولی تا قرار گرفتن کلید روی سرور فعال نمی‌شوند. مبلغ از سفارشِ سرور خوانده می‌شود،
+تأیید دوباره با همان مبلغ انجام می‌شود و callback تکراری سفارش را عقب نمی‌برد. امتیاز وزنی از ۷۵ به
+**۷۹** و برداشت کلی به **۸۱** رسید؛ سقف بعدی: نخستین تراکنش واقعی هر درگاه، فاکتور/رسید، و اتصال به
+شرکت حمل.

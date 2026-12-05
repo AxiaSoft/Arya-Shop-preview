@@ -46,6 +46,7 @@ require_once __DIR__ . '/includes/panels.php';
 require_once __DIR__ . '/includes/shop_identity.php';
 require_once __DIR__ . '/includes/mailer.php';
 require_once __DIR__ . '/includes/sms.php';
+require_once __DIR__ . '/includes/payments.php';
 
 ary_session_start();
 ary_send_headers();
@@ -524,6 +525,150 @@ if ($action === 'admin_sms_test') {
     $res = Sms::send($to, 'پیام آزمایشی فروشگاه آریا — اگر این را دریافت کردید، تنظیمات پیامک درست است.', 'test');
     if (!$res['ok']) fail($res['message'], 422);
     ok(['status' => $res['status'], 'segments' => $res['segments'], 'cost' => $res['cost'], 'masked' => Sms::maskPhone($to), 'settings' => Sms::presentSettings()], $res['message']);
+}
+
+// ── درگاه پرداخت: تنظیمات (مدیر) + شروع پرداخت (مشتری) + بازگشت از درگاه ──
+if ($action === 'pay_info') {
+    ok(Payments::presentPublic());
+}
+if ($action === 'admin_pay_get') {
+    requireAdminSession(false);
+    ok(Payments::presentSettings());
+}
+if ($action === 'admin_pay_save') {
+    requireAdminSession();
+    $in = is_array($rawBody['settings'] ?? null) ? (array) $rawBody['settings'] : (is_array($rawBody) ? $rawBody : []);
+    Payments::saveSettings($in);
+    ary_log('admin', 'PAY settings saved by ' . (string) currentAdminId() . ' — gateway=' . (string) Payments::settings()['gateway']);
+    ok(Payments::presentSettings(), 'تنظیمات درگاه پرداخت ذخیره شد.');
+}
+if ($action === 'admin_pay_check') {
+    requireAdminSession(false);
+    ok(Payments::diagnose());
+}
+
+if ($action === 'pay_start') {
+    if (!ary_throttle('pay_start|' . ary_client_ip(), 12, 600)) ary_throttle_fail('fail');
+    $orderId = trim((string) ($rawBody['order_id'] ?? ''));
+    if (!ary_safe_id($orderId)) fail('شناسهٔ سفارش نامعتبر است.', 400);
+    $eng = engine();
+    $Q = static fn(string $t): string => AryaDbEngine::quoteIdent($eng->driver, $t);
+    $st = $eng->pdo()->prepare('SELECT * FROM ' . $Q('orders') . ' WHERE ' . $Q('id') . ' = ? LIMIT 1');
+    $st->execute([$orderId]);
+    $order = $st->fetch();
+    if (!$order) fail('سفارش یافت نشد؛ ابتدا سفارش را ثبت کنید.', 404);
+
+    $status = (string) ($order['status'] ?? 'pending');
+    if ($status === '') $status = 'pending';
+    if ($status !== 'pending') fail('این سفارش در وضعیت «' . $status . '» است و پرداخت آنلاین برایش معنا ندارد.', 409);
+
+    // مبلغ از رکورد سرور خوانده می‌شود، نه از مرورگر
+    $amount = (int) ($order['total'] ?? 0);
+    $cb = Payments::callbackUrl();
+    $res = Payments::create(['id' => $orderId, 'amount' => $amount], $cb);
+    if (empty($res['ok'])) fail((string) ($res['message'] ?? 'شروع پرداخت ناموفق بود.'), 422);
+
+    $pid = 'pay_' . bin2hex(random_bytes(8));
+    Payments::log([
+        'id'        => $pid,
+        'order_id'  => $orderId,
+        'gateway'   => (string) $res['gateway'],
+        'amount'    => $amount,
+        'status'    => 'pending',
+        'authority' => (string) ($res['authority'] ?? ''),
+        'detail'    => 'created',
+    ]);
+    ary_log('payment', 'START order=' . $orderId . ' gateway=' . (string) $res['gateway'] . ' amount=' . $amount);
+
+    ok([
+        'payment_id' => $pid,
+        'gateway'    => (string) $res['gateway'],
+        'amount'     => $amount,
+        'mode'       => (string) ($res['mode'] ?? 'redirect'),
+        'redirect'   => $res['redirect'] ?? null,
+        'form'       => $res['form'] ?? null,
+    ]);
+}
+
+if ($action === 'pay_callback') {
+    // درگاه با GET برمی‌گردد. پاسخ JSON نیست؛ کاربر باید به فروشگاه برگردد.
+    $q = array_merge($_GET, $_POST);
+    unset($q['action']);
+
+    $base = Payments::settings()['callback_base'] !== ''
+        ? rtrim((string) Payments::settings()['callback_base'], '/')
+        : Payments::guessBase();
+
+    $go = static function (string $state, string $orderId = '', string $msg = '') use ($base): void {
+        $url = ($base !== '' ? $base : '') . '/checkout?pay=' . $state;
+        if ($orderId !== '') $url .= '&order=' . rawurlencode($orderId);
+        if ($msg !== '') $url .= '&msg=' . rawurlencode(mb_substr($msg, 0, 180));
+        header('Location: ' . $url, true, 302);
+        exit;
+    };
+
+    try {
+        $eng = engine();
+        $Q = static fn(string $t): string => AryaDbEngine::quoteIdent($eng->driver, $t);
+        $row = null;
+        foreach (['Authority', 'trackId', 'id', 'token', 'trans_id', 'refid', 'RefId', 'Token'] as $k) {
+            $cand = trim((string) ($q[$k] ?? ''));
+            if ($cand === '') continue;
+            $st = $eng->pdo()->prepare('SELECT * FROM ' . $Q('payment_log') . ' WHERE ' . $Q('authority') . ' = ? ORDER BY created_at DESC LIMIT 1');
+            $st->execute([$cand]);
+            $found = $st->fetch();
+            if ($found) { $row = $found; break; }
+        }
+        if (!$row) $go('fail', '', 'رکورد پرداخت پیدا نشد.');
+
+        $orderId = (string) ($row['order_id'] ?? '');
+        if ((string) ($row['status'] ?? '') === 'paid') {
+            $go('ok', $orderId, 'این پرداخت پیش‌تر ثبت شده است.');
+        }
+
+        $result = Payments::verify([
+            'gateway'   => (string) ($row['gateway'] ?? ''),
+            'amount'    => (int) ($row['amount'] ?? 0),
+            'authority' => (string) ($row['authority'] ?? ''),
+            'order_id'  => $orderId,
+        ], $q);
+
+        $paid = !empty($result['paid']);
+        $upd = $eng->pdo()->prepare(
+            'UPDATE ' . $Q('payment_log') . ' SET ' . $Q('status') . ' = ?, ' . $Q('ref_id') . ' = ?, '
+            . $Q('detail') . ' = ?, ' . $Q('paid_at') . ' = ? WHERE ' . $Q('id') . ' = ?'
+        );
+        $upd->execute([
+            $paid ? 'paid' : 'failed',
+            (string) ($result['refId'] ?? ''),
+            mb_substr((string) ($result['message'] ?? ''), 0, 300),
+            $paid ? gmdate('Y-m-d H:i:s') : null,
+            (string) ($row['id'] ?? ''),
+        ]);
+
+        if ($paid) {
+            // سفارش فقط اگر هنوز «در انتظار» است تغییر می‌کند — سفارش ارسال‌شده را عقب نمی‌بریم.
+            $o = $eng->pdo()->prepare(
+                'UPDATE ' . $Q('orders') . ' SET ' . $Q('status') . " = 'processing', "
+                . $Q('payment_ref') . ' = ?, ' . $Q('payment_gateway') . ' = ?, ' . $Q('paid_at') . ' = ? '
+                . 'WHERE ' . $Q('id') . " = ? AND (" . $Q('status') . " = 'pending' OR " . $Q('status') . " = '' OR " . $Q('status') . ' IS NULL)'
+            );
+            $o->execute([
+                (string) ($result['refId'] ?? ''),
+                (string) ($row['gateway'] ?? ''),
+                gmdate('Y-m-d H:i:s'),
+                $orderId,
+            ]);
+            ary_log('payment', 'PAID order=' . $orderId . ' gateway=' . (string) ($row['gateway'] ?? '') . ' ref=' . (string) ($result['refId'] ?? ''));
+        } else {
+            ary_log('payment', 'FAILED order=' . $orderId . ' gateway=' . (string) ($row['gateway'] ?? '') . ' — ' . (string) ($result['message'] ?? ''));
+        }
+
+        $go($paid ? 'ok' : 'fail', $orderId, (string) ($result['message'] ?? ''));
+    } catch (Throwable $e) {
+        ary_log('payment', 'CALLBACK error — ' . $e->getMessage());
+        $go('fail', '', 'خطا در بررسی پرداخت.');
+    }
 }
 
 // ── پنل ایمیل: حساب SMTP، کلید هر رویداد و گزارش ارسال ──

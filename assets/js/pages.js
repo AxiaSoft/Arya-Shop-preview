@@ -4760,10 +4760,92 @@ function renderProductPage() {
 // File: assets/js/checkout page.js
 //═════════════════════════════════════════════════════════════════════════════════
 (function () {
+  // ── پرداخت آنلاین (درگاه‌های ایرانی) ─────────────────────────
+  // مبلغ را سرور از رکورد سفارش می‌خواند؛ این‌جا فقط شناسهٔ سفارش می‌رود.
+  function aryLoadPayInfo() {
+    if (!window.AryaServer || typeof AryaServer.call !== 'function') return;
+    if (state.payInfo || state.payInfoTried) return;
+    state.payInfoTried = true;
+    AryaServer.call('pay_info').then(r => {
+      if (r && r.ok && r.data) { state.payInfo = r.data; render(); }
+    }).catch(() => {});
+  }
+
+  async function aryPersistOrderForPayment(order) {
+    // createOrder رکورد را «بی‌انتظار» به سرور می‌فرستد؛ پیش از پرداخت باید مطمئن
+    // شویم سرور سفارش را دارد، وگرنه pay_start با ۴۰۴ برمی‌گردد.
+    try {
+      if (!window.AryaServer || typeof AryaServer.crud !== 'object') return;
+      if (typeof AryaServer.isConfigured === 'function' && !AryaServer.isConfigured()) return;
+      const rec = Object.assign({}, order, {
+        items: JSON.stringify(Array.isArray(order.items) ? order.items : [])
+      });
+      await AryaServer.crud.upsert('orders', rec);
+    } catch (e) {}
+  }
+
+  function aryStartPayment(orderId, attempt) {
+    attempt = attempt || 0;
+    if (!window.AryaServer || typeof AryaServer.call !== 'function') return Promise.resolve(false);
+    return AryaServer.call('pay_start', { body: { order_id: orderId } }).then(r => {
+      if (!r || !r.ok) return false;
+      const d = r.data || {};
+      if (d.mode === 'form' && d.form && d.form.action) {
+        const f = document.createElement('form');
+        f.method = d.form.method || 'POST';
+        f.action = d.form.action;
+        Object.entries(d.form.fields || {}).forEach(([k, v]) => {
+          const i = document.createElement('input');
+          i.type = 'hidden'; i.name = k; i.value = v;
+          f.appendChild(i);
+        });
+        document.body.appendChild(f);
+        f.submit();
+        return true;
+      }
+      if (d.redirect) {
+        if (typeof window.aryGoExternal === 'function') window.aryGoExternal(d.redirect);
+        else window.location.assign(d.redirect);
+        return true;
+      }
+      return false;
+    }).catch(() => false).then(ok => {
+      // یک تلاش دوباره: ممکن است رکورد سفارش با تأخیر به سرور رسیده باشد
+      if (!ok && attempt === 0) {
+        return new Promise(res => setTimeout(res, 700)).then(() => aryStartPayment(orderId, 1));
+      }
+      return ok;
+    });
+  }
+  window.aryStartPayment = aryStartPayment;
+
+  function aryCheckoutPayResult() {
+    let ok = '', order = '', msg = '';
+    try {
+      const qs = new URLSearchParams(window.location.search || '');
+      ok = qs.get('pay') || '';
+      order = qs.get('order') || '';
+      msg = qs.get('msg') || '';
+      if (ok) {
+        // پارامتر از نوار آدرس پاک می‌شود تا رفرش، پیام تکراری نشان ندهد
+        const clean = window.location.pathname + window.location.hash;
+        window.history.replaceState(window.history.state, '', clean);
+      }
+    } catch (e) { return null; }
+    if (!ok) return null;
+    return { ok: ok === 'ok', order, msg };
+  }
+
   function renderCheckoutPage() {
     if (!state.user || state.cart.length === 0) {
       goTo('cart');
       return '';
+    }
+    aryLoadPayInfo();
+    const payResult = aryCheckoutPayResult();
+    if (payResult) {
+      if (payResult.ok) toast('پرداخت با موفقیت انجام شد ✓' + (payResult.order ? ' — سفارش ' + payResult.order : ''), 'success');
+      else toast('پرداخت انجام نشد' + (payResult.msg ? ': ' + payResult.msg : ' — سفارش شما ثبت شده و می‌توانید دوباره تلاش کنید'), 'error');
     }
 
     const user = state.user;
@@ -5097,7 +5179,7 @@ function renderProductPage() {
       onConfirm: async () => {
         state.confirmModal = null;
         try {
-          await createOrder({
+          const createdOrder = await createOrder({
             total: payAmount,
             user_phone: phone,
             user_name: name,
@@ -5121,6 +5203,21 @@ function renderProductPage() {
           state.cart = [];
           if (window.AppState) AppState.set({ cart: [] });
           toast('سفارش شما با موفقیت ثبت شد');
+          // اگر درگاه آنلاین در پنل فعال باشد، مشتری همین‌جا به درگاه می‌رود
+          if (!state.payInfo && window.AryaServer && typeof AryaServer.call === 'function') {
+            try {
+              const info = await AryaServer.call('pay_info');
+              if (info && info.ok && info.data) state.payInfo = info.data;
+            } catch (e) {}
+          }
+          if (state.payInfo && state.payInfo.enabled) {
+            toast('در حال انتقال به درگاه پرداخت…', 'info');
+            const orderId = (createdOrder && createdOrder.id) ? String(createdOrder.id) : '';
+            if (createdOrder) await aryPersistOrderForPayment(createdOrder);
+            const moved = orderId ? await aryStartPayment(orderId) : false;
+            if (moved) return; // صفحه به درگاه منتقل شد
+            toast('اتصال به درگاه ممکن نشد؛ سفارش شما ثبت شد و در «سفارش‌ها» قابل پیگیری است', 'warning');
+          }
           goTo('orders');
           setTimeout(() => utils.scrollTop(), 0);
           render();

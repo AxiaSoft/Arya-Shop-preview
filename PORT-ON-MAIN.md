@@ -103,20 +103,43 @@ These are real features of the other line, kept in `git log` (commits `9d96947`,
     `/index.html` as `/`. `goTo()` now writes the URL *before* rendering, so canonical and `og:url`
     are never one page behind.
 
+## Ported in the fifth pass
+
+15. **Iranian payment gateways** — the storefront can now take money. `includes/payments.php` is a
+    registry, not a pile of ifs: every gateway declares its kind, its amount unit (rial vs toman) and
+    its credential fields, so adding a PSP is a row, not a new module.
+    * **Live code paths (10):** زرین‌پال، زیبال، آی‌دی‌پی، پی‌آی‌آر، نکست‌پی، پی‌پینگ (REST) and
+      به‌پرداخت ملت، پارسیان (SOAP, terminal + username/password, no certificate).
+    * **Listed but blocked (6):** سامان، سداد، پاسارگاد، آسان‌پرداخت، ایران‌کیش، سپهر — all need a
+      certificate/RSA signing; the panel shows them with the reason and refuses to enable them instead
+      of pretending. Put the key on the server and they become one registry row each.
+    * **Server-side truth:** `pay_start` reads the amount from the order row (the browser only sends an
+      id), `pay_callback` re-verifies with the gateway using the stored amount, compares any amount the
+      gateway echoes back, and only moves `pending → processing` — a replayed callback leaves a shipped
+      order alone. Credentials are encrypted with `Secret`; the browser only ever sees `has/filled` and a
+      masked hint. Every attempt lands in `payment_log`.
+    * **UI:** a new «درگاه پرداخت» tab (enable switch, gateway picker, per-gateway fields rendered from
+      the catalog, sandbox toggle where the gateway supports it, amount bounds, callback URL, last ten
+      transactions) and a real checkout hand-off — redirect for REST gateways, hidden-form POST for
+      Mellat, a single retry when the freshly created order has not reached the server yet.
+    * **Not claimed:** nothing here has been run against a real merchant account. The request/verify
+      shapes match the published APIs and are covered by 111 offline checks, but the first live
+      transaction per gateway is still a step the shop owner has to take.
+
 ## What is left, and why it is not code-only
 
 1. **The scorecard — done.** `AUDIT_REPORT.md` §26 (EN) and ۲۶ (FA) score *this* tree on the same seven
    dimensions and weights: weighted **75** (security 82, e-commerce 68, performance 72, UI/UX 85, SEO
    62, code 74, data 76), with the method, the evidence behind each number and the four things that
-   would move it. The biggest single gap it names is the missing payment gateway: orders stay pending
-   because this line has no gateway integration.
+   would move it. The biggest gap it named — no payment gateway, so orders stay pending — is closed in
+   batch 5; §26.4 restates the table at weighted **79**.
 
 ## Test totals
 
 `tests/php/shop_identity_test.php` 43 · `tests/php/mailer_test.php` 56 · `tests/php/sms_test.php` 64 ·
 `identity_site` 33 · `identity_admin` 22 · `pagination` 19 · `images` 18 · `email_admin` 31 ·
-`sms_admin` 31 · `routing` 21 · `seo` 28 → **366 checks**, plus main's `tests/aria-regression.test.js` (r40→r46 ALL GREEN) and
-`php -l` on 20 files.
+`sms_admin` 31 · `routing` 21 · `seo` 28 · `payments` 111 · `payments_admin` 39 → **516 checks**, plus main's `tests/aria-regression.test.js` (r40→r46 ALL GREEN) and
+`php -l` on 22 files.
 
 ## Persian summary
 
