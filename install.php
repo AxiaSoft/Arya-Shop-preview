@@ -131,20 +131,33 @@ try {
     install_fail('اتصال به MySQL ناموفق بود. مشخصات را بررسی کنید.', 500);
 }
 
-$schemaFile = __DIR__ . '/schema/001_init.sql';
-if (!is_file($schemaFile)) {
+// Every schema/*.sql file, in filename order (001_init, 002_coupons, …).
+$schemaFiles = glob(__DIR__ . '/schema/*.sql') ?: [];
+sort($schemaFiles, SORT_STRING);
+if ($schemaFiles === []) {
     install_fail('فایل schema/001_init.sql یافت نشد.', 500);
 }
-$sql = (string) file_get_contents($schemaFile);
-foreach (preg_split('/;\s*\n/', $sql) as $statement) {
-    $statement = trim($statement);
-    if ($statement === '' || strpos($statement, '--') === 0) {
-        continue;
-    }
-    try {
-        $pdo->exec($statement);
-    } catch (PDOException $e) {
-        install_fail('اجرای ساختار جدول‌ها ناموفق بود: ' . substr($e->getMessage(), 0, 200), 500);
+
+foreach ($schemaFiles as $schemaFile) {
+    $sql = (string) file_get_contents($schemaFile);
+    foreach (preg_split('/;\s*\n/', $sql) as $statement) {
+        $statement = trim($statement);
+        if ($statement === '' || strpos($statement, '--') === 0) {
+            continue;
+        }
+        try {
+            $pdo->exec($statement);
+        } catch (PDOException $e) {
+            // 1060 = duplicate column, 1050 = table exists: the migration already ran.
+            $code = (int) ($e->errorInfo[1] ?? 0);
+            if ($code === 1060 || $code === 1050) {
+                continue;
+            }
+            install_fail(
+                'اجرای ساختار جدول‌ها ناموفق بود (' . basename($schemaFile) . '): ' . substr($e->getMessage(), 0, 200),
+                500
+            );
+        }
     }
 }
 

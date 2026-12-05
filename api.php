@@ -18,6 +18,7 @@ require_once __DIR__ . '/includes/otp.php';
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/catalog.php';
 require_once __DIR__ . '/includes/payments.php';
+require_once __DIR__ . '/includes/coupons.php';
 require_once __DIR__ . '/includes/orders.php';
 require_once __DIR__ . '/includes/tickets.php';
 
@@ -51,6 +52,7 @@ $routes = [
     'orders.create' => [['POST'], true],
     'orders.mine' => [['GET'], false],
     'orders.get' => [['GET'], false],
+    'coupons.check' => [['POST'], true],
     // support tickets
     'tickets.create' => [['POST'], true],
     'tickets.mine' => [['GET'], false],
@@ -68,6 +70,9 @@ $routes = [
     'admin.orders.list' => [['GET'], false],
     'admin.orders.status' => [['POST'], true],
     'admin.tickets.list' => [['GET'], false],
+    'admin.coupons.list' => [['GET'], false],
+    'admin.coupons.save' => [['POST'], true],
+    'admin.coupons.delete' => [['POST'], true],
     'admin.tickets.reply' => [['POST'], true],
     'admin.tickets.status' => [['POST'], true],
     'admin.overview' => [['GET'], false],
@@ -164,6 +169,19 @@ switch ($action) {
 
     case 'orders.get':
         handle(static fn (): array => Orders::get($params));
+
+    // ── Coupons (FUN-08) ────────────────────────────────────────────────────
+    case 'coupons.check':
+        handle(static fn (): array => Coupons::check($params));
+
+    case 'admin.coupons.list':
+        handle(static fn (): array => Coupons::adminList($params));
+
+    case 'admin.coupons.save':
+        handle(static fn (): array => Coupons::adminSave($params));
+
+    case 'admin.coupons.delete':
+        handle(static fn (): array => Coupons::adminDelete($params));
 
     // ── Support tickets ─────────────────────────────────────────────────────
     case 'tickets.create':

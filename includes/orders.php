@@ -53,6 +53,11 @@ final class Orders
             throw new ValidationError('items', 'سبد خرید خالی است.');
         }
 
+        $couponCode = '';
+        if (isset($in['coupon']) && trim((string) $in['coupon']) !== '') {
+            $couponCode = Coupons::normaliseCode(V::str($in, 'coupon', 2, 40, 'کد تخفیف'));
+        }
+
         $name = V::str($in, 'name', 2, 120, 'نام گیرنده');
         $phone = V::phone($in);
         $address = V::str($in, 'address', 10, 1000, 'آدرس');
@@ -104,7 +109,18 @@ final class Orders
             }
 
             $shipping = $subtotal >= $freeShippingThreshold ? 0 : $flatShipping;
-            $total = $subtotal + $shipping;
+
+            // Coupons are validated against the server-computed subtotal, inside
+            // this transaction, with the coupon row locked (FUN-08).
+            $discount = 0;
+            $coupon = null;
+            if ($couponCode !== '') {
+                $evaluated = Coupons::evaluate($couponCode, $subtotal, $user);
+                $discount = (int) $evaluated['discount'];
+                $coupon = $evaluated['coupon'];
+            }
+
+            $total = max(0, $subtotal - $discount) + $shipping;
             $orderId = Db::id();
             $now = Db::now();
 
@@ -117,7 +133,8 @@ final class Orders
                 'delivery_slot' => $slot,
                 'subtotal' => $subtotal,
                 'shipping' => $shipping,
-                'discount' => 0,
+                'discount' => $discount,
+                'coupon_code' => $coupon !== null ? (string) $coupon['code'] : null,
                 'total' => $total,
                 'status' => 'pending',
                 'payment_status' => 'unpaid',
@@ -149,13 +166,19 @@ final class Orders
                 }
             }
 
-            Security::audit('order_created', 'order', $orderId, ['total' => $total]);
+            if ($coupon !== null && $discount > 0) {
+                Coupons::redeem($coupon, $discount, $orderId, $user);
+            }
+
+            Security::audit('order_created', 'order', $orderId, ['total' => $total, 'discount' => $discount]);
 
             return [
                 'id' => $orderId,
                 'user_id' => (string) $user['id'],
                 'subtotal' => $subtotal,
                 'shipping' => $shipping,
+                'discount' => $discount,
+                'coupon_code' => $coupon !== null ? (string) $coupon['code'] : null,
                 'total' => $total,
                 'status' => 'pending',
                 'payment_status' => 'unpaid',
@@ -180,6 +203,8 @@ final class Orders
                 'id' => $order['id'],
                 'subtotal' => $order['subtotal'],
                 'shipping' => $order['shipping'],
+                'discount' => $order['discount'],
+                'couponCode' => $order['coupon_code'],
                 'total' => $order['total'],
                 'status' => $order['status'],
                 'paymentStatus' => $order['payment_status'],
