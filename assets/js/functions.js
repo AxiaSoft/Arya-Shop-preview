@@ -230,7 +230,8 @@ const utils = {
     if (url.startsWith('../')) return url;
     
     // اگر هیچ کدام نیست، به عنوان آدرس نسبی در نظر بگیر
-    return '/' + url;
+    var _base = (typeof aryBasePath === 'function') ? aryBasePath() : '';
+    return _base + '/' + url.replace(/^\.?\/+/, '');
   },
 
   // بررسی معتبر بودن تصویر
