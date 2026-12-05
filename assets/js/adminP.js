@@ -765,6 +765,7 @@ function renderAdminPanel() {
     { id: 'support', icon: 'ticket', label: 'پشتیبانی' },
     { id: 'shop', icon: 'truck', label: 'تنظیمات ارسال' },
     { id: 'identity', icon: 'info', label: 'اطلاعات و تماس' },
+    { id: 'email', icon: 'mail', label: 'ایمیل' },
     { id: 'blog', icon: 'list', label: 'بلاگ' },
     { id: 'coupons', icon: 'tag', label: 'کد تخفیف' },
     { id: 'home', icon: 'home', label: 'صفحه اصلی' },
@@ -867,6 +868,7 @@ function renderAdminPanel() {
         ${state.adminTab === 'support' ? renderAdminSupportSafe() : ''}
         ${state.adminTab === 'shop' ? renderAdminShopSettings() : ''}
         ${state.adminTab === 'identity' ? renderAdminSiteInfoSafe() : ''}
+        ${state.adminTab === 'email' ? renderAdminEmailSafe() : ''}
         ${state.adminTab === 'coupons' ? renderAdminCoupons() : ''}
         ${state.adminTab === 'home' ? renderAdminHomeEditor() : ''}
         ${state.adminTab === 'blog' ? (typeof renderAdminBlogTab === 'function' ? renderAdminBlogTab() : '') : ''}
@@ -1373,6 +1375,193 @@ function aryAdminIdentitySave() {
   }).catch(() => toast('ارتباط با سرور برقرار نشد', 'error'));
 }
 window.aryAdminIdentitySave = aryAdminIdentitySave;
+
+
+/* ========== پنل ایمیل: حساب SMTP، کلید هر رویداد، گزارش ارسال ========== */
+
+const EMAIL_EVENT_LABELS = {
+  password_reset: 'بازیابی رمز عبور',
+  order_status: 'وضعیت سفارش',
+  ticket_reply: 'پاسخ تیکت پشتیبانی',
+  test: 'پیام آزمایشی'
+};
+
+function aryAdminEmailState() {
+  return (window.state && state.adminEmail) ? state.adminEmail : null;
+}
+
+function aryAdminEmailLoad(force) {
+  if (!window.AryaServer || typeof AryaServer.call !== 'function') return Promise.resolve(null);
+  if (!force && aryAdminEmailState()) return Promise.resolve(aryAdminEmailState());
+  state.adminEmailLoading = true;
+  return AryaServer.call('admin_email_get').then(r => {
+    state.adminEmailLoading = false;
+    if (r && r.ok && r.data) { state.adminEmail = r.data; render(); }
+    return state.adminEmail || null;
+  }).catch(() => { state.adminEmailLoading = false; return null; });
+}
+window.aryAdminEmailLoad = aryAdminEmailLoad;
+
+function renderAdminEmail() {
+  const ai = (n, c) => (typeof aryIcon === 'function' ? aryIcon(n, c) : '');
+  const esc = (v) => (typeof escapeHtml === 'function' ? escapeHtml(String(v == null ? '' : v)) : String(v == null ? '' : v));
+  const s = aryAdminEmailState();
+  if (!s) {
+    if (!state.adminEmailLoading) setTimeout(function () { aryAdminEmailLoad(); }, 0);
+    return `<div class="animate-fade max-w-4xl"><h1 class="text-xl lg:text-2xl font-black mb-4">ایمیل</h1>
+      <div class="glass rounded-2xl p-6 text-sm text-white/60">در حال خواندن تنظیمات از سرور…</div></div>`;
+  }
+  const events = s.events || {};
+  const stats = s.stats || {};
+  const log = Array.isArray(s.log) ? s.log : [];
+  const statusChip = (st) => {
+    const map = { sent: 'bg-emerald-500/15 text-emerald-300', failed: 'bg-rose-500/15 text-rose-300', blocked: 'bg-amber-400/15 text-amber-200', queued: 'bg-sky-500/15 text-sky-200' };
+    const label = { sent: 'ارسال شد', failed: 'ناموفق', blocked: 'مسدود', queued: 'در صف' };
+    return `<span class="text-[10px] px-2 py-0.5 rounded-md ${map[st] || 'bg-white/10 text-white/60'}">${esc(label[st] || st)}</span>`;
+  };
+  const radio = (name, value, label, checked) => `
+    <label class="inline-flex items-center gap-2 text-xs cursor-pointer">
+      <input type="radio" name="${name}" value="${value}" ${checked ? 'checked' : ''} class="accent-blue-500">${label}
+    </label>`;
+
+  return `
+    <div class="animate-fade max-w-4xl">
+      <div class="flex items-center justify-between gap-3 mb-4 flex-wrap">
+        <h1 class="text-xl lg:text-2xl font-black flex items-center gap-2.5">
+          <span class="inline-flex text-blue-300">${ai('mail', 'w-6 h-6')}</span> ایمیل
+        </h1>
+        <div class="flex items-center gap-2">
+          <button type="button" class="px-4 py-2.5 rounded-xl text-sm font-bold bg-white/10 hover:bg-white/15 transition" onclick="aryAdminEmailTest()">ارسال پیام آزمایشی</button>
+          <button type="button" class="btn-primary px-5 py-2.5 rounded-xl text-sm font-bold inline-flex items-center gap-2" onclick="aryAdminEmailSave()">${ai('check', 'w-4 h-4')} ذخیره</button>
+        </div>
+      </div>
+
+      <div class="rounded-xl p-3.5 mb-4 text-xs leading-6 ${s.enabled && s.transport !== 'outbox' ? 'bg-emerald-500/10 text-emerald-200 border border-emerald-500/25' : 'bg-amber-400/10 text-amber-200 border border-amber-400/25'}">
+        ${s.enabled && s.transport !== 'outbox'
+          ? `ارسال فعال است — روش: ${esc(s.transport === 'smtp' ? 'SMTP' : 'mail()')}${s.fromAddress ? ' · فرستنده: ' + esc(s.fromAddress) : ''}`
+          : 'ارسال ایمیل خاموش است یا روی «outbox» است؛ هیچ ایمیلی واقعاً ارسال نمی‌شود.'}
+        <div class="mt-1 text-white/50">آمار: ارسال‌شده ${esc(stats.sent || 0)} · ناموفق ${esc(stats.failed || 0)} · مسدود ${esc(stats.blocked || 0)} · در صف ${esc(stats.queued || 0)}</div>
+      </div>
+
+      <div class="glass rounded-2xl p-4 lg:p-5 mb-4 space-y-4">
+        <div class="flex flex-wrap items-center gap-5">
+          <label class="inline-flex items-center gap-2 text-sm cursor-pointer">
+            <input id="em-enabled" type="checkbox" ${s.enabled ? 'checked' : ''} class="accent-blue-500 w-4 h-4"> فعال باشد
+          </label>
+          <div class="flex flex-wrap gap-4">
+            ${radio('em-transport', 'outbox', 'outbox (فقط ثبت)', s.transport === 'outbox')}
+            ${radio('em-transport', 'smtp', 'SMTP', s.transport === 'smtp')}
+            ${radio('em-transport', 'mail', 'mail() هاست', s.transport === 'mail')}
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="col-span-2"><label class="block text-[11px] text-white/55 mb-1.5">سرور SMTP</label><input id="em-host" dir="ltr" class="input-style w-full text-sm" value="${esc(s.host)}" placeholder="smtp.example.com"></div>
+          <div><label class="block text-[11px] text-white/55 mb-1.5">پورت</label><input id="em-port" type="number" min="1" max="65535" dir="ltr" class="input-style w-full text-sm" value="${esc(s.port)}"></div>
+          <div><label class="block text-[11px] text-white/55 mb-1.5">اتصال امن</label>
+            <select id="em-encryption" class="input-style w-full text-sm">
+              <option value="tls" ${s.encryption === 'tls' ? 'selected' : ''}>STARTTLS (۵۸۷)</option>
+              <option value="ssl" ${s.encryption === 'ssl' ? 'selected' : ''}>SSL (۴۶۵)</option>
+              <option value="none" ${s.encryption === 'none' ? 'selected' : ''}>بدون رمزنگاری</option>
+            </select>
+          </div>
+          <div class="col-span-2"><label class="block text-[11px] text-white/55 mb-1.5">نام کاربری</label><input id="em-username" dir="ltr" class="input-style w-full text-sm" value="${esc(s.username)}" autocomplete="off"></div>
+          <div class="col-span-2"><label class="block text-[11px] text-white/55 mb-1.5">رمز عبور ${s.hasPassword ? `— ذخیره‌شده: <span dir="ltr" class="text-white/40">${esc(s.passwordPreview)}</span>` : '— ذخیره نشده'}</label>
+            <input id="em-password" type="password" dir="ltr" class="input-style w-full text-sm" value="" autocomplete="new-password" placeholder="${s.hasPassword ? 'برای تغییر، رمز تازه را بنویسید' : 'رمز SMTP'}">
+            ${s.hasPassword ? `<label class="inline-flex items-center gap-2 text-[11px] text-white/45 mt-1.5 cursor-pointer"><input id="em-clear-password" type="checkbox" class="accent-rose-500"> رمز ذخیره‌شده پاک شود</label>` : ''}
+          </div>
+          <div class="col-span-2"><label class="block text-[11px] text-white/55 mb-1.5">نشانی فرستنده</label><input id="em-from-address" dir="ltr" class="input-style w-full text-sm" value="${esc(s.fromAddress)}" placeholder="shop@example.com"></div>
+          <div class="col-span-2"><label class="block text-[11px] text-white/55 mb-1.5">نام فرستنده</label><input id="em-from-name" class="input-style w-full text-sm" value="${esc(s.fromName)}" placeholder="فروشگاه آریا"></div>
+        </div>
+
+        <div>
+          <p class="text-[11px] text-white/55 mb-2">چه ایمیل‌هایی ارسال شوند؟</p>
+          <div class="flex flex-wrap gap-4">
+            ${Object.keys(EMAIL_EVENT_LABELS).map(k => `
+              <label class="inline-flex items-center gap-2 text-xs cursor-pointer">
+                <input data-email-event="${k}" type="checkbox" ${events[k] !== false ? 'checked' : ''} class="accent-blue-500 w-4 h-4">${esc(EMAIL_EVENT_LABELS[k])}
+              </label>`).join('')}
+          </div>
+        </div>
+      </div>
+
+      <div class="glass rounded-2xl p-4 lg:p-5">
+        <h2 class="font-bold text-sm mb-3 text-white/80">آخرین تلاش‌ها</h2>
+        ${log.length === 0 ? '<p class="text-xs text-white/40">هنوز ایمیلی ثبت نشده است.</p>' : `
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs">
+              <thead class="text-white/45"><tr><th class="text-right py-1.5">زمان</th><th class="text-right">رویداد</th><th class="text-right">گیرنده</th><th class="text-right">وضعیت</th><th class="text-right">جزئیات</th></tr></thead>
+              <tbody>
+                ${log.map(r => `<tr class="border-t border-white/5">
+                  <td class="py-1.5 whitespace-nowrap" dir="ltr">${esc(String(r.createdAt || '').replace('T', ' ').slice(0, 16))}</td>
+                  <td>${esc(EMAIL_EVENT_LABELS[r.event] || r.event)}</td>
+                  <td dir="ltr">${esc(r.to)}</td>
+                  <td>${statusChip(r.status)}</td>
+                  <td class="text-white/45">${esc(String(r.detail || '').slice(0, 60))}</td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>`}
+      </div>
+      <p class="text-[11px] text-white/40 leading-6 mt-3">رمز SMTP رمزنگاری‌شده ذخیره می‌شود و هرگز به مرورگر برنمی‌گردد؛ در این صفحه فقط پیش‌نمایش ماسک‌شده دیده می‌شود. پیام آزمایشی به ایمیل حساب مدیرِ واردشده ارسال می‌شود.</p>
+    </div>`;
+}
+
+function renderAdminEmailSafe() {
+  try { return renderAdminEmail(); }
+  catch (e) {
+    return `<div class="glass rounded-2xl p-6 text-sm text-rose-200">خطا در نمایش پنل ایمیل: ${typeof escapeHtml === 'function' ? escapeHtml(e.message) : e.message}</div>`;
+  }
+}
+window.renderAdminEmail = renderAdminEmail;
+
+function aryAdminEmailValue(id) { const el = document.getElementById(id); return el ? String(el.value).trim() : ''; }
+
+function aryAdminEmailPayload() {
+  const transport = (document.querySelector('input[name="em-transport"]:checked') || {}).value || 'outbox';
+  const events = {};
+  document.querySelectorAll('[data-email-event]').forEach(el => { events[el.getAttribute('data-email-event')] = !!el.checked; });
+  const payload = {
+    enabled: !!document.getElementById('em-enabled')?.checked,
+    transport: transport,
+    host: aryAdminEmailValue('em-host'),
+    port: aryAdminEmailValue('em-port'),
+    encryption: aryAdminEmailValue('em-encryption'),
+    username: aryAdminEmailValue('em-username'),
+    from_address: aryAdminEmailValue('em-from-address'),
+    from_name: aryAdminEmailValue('em-from-name'),
+    events: events
+  };
+  const pw = aryAdminEmailValue('em-password');
+  if (pw !== '') payload.password = pw;
+  if (document.getElementById('em-clear-password')?.checked) payload.clear_password = true;
+  return payload;
+}
+
+function aryAdminEmailSave() {
+  const payload = aryAdminEmailPayload();
+  if (payload.transport === 'smtp' && !payload.host) { toast('برای SMTP آدرس سرور را وارد کنید', 'warning'); return; }
+  if (payload.transport !== 'outbox' && !payload.from_address) { toast('نشانی فرستنده الزامی است', 'warning'); return; }
+  AryaServer.call('admin_email_save', { body: { settings: payload } }).then(r => {
+    if (!r || !r.ok) { toast((r && r.msg) || 'ذخیره ناموفق بود', 'error'); return; }
+    state.adminEmail = r.data;
+    toast('تنظیمات ایمیل ذخیره شد ✓');
+    render();
+  }).catch(() => toast('ارتباط با سرور برقرار نشد', 'error'));
+}
+window.aryAdminEmailSave = aryAdminEmailSave;
+
+function aryAdminEmailTest() {
+  const btnLabel = 'ارسال پیام آزمایشی';
+  if (!window.AryaServer || typeof AryaServer.call !== 'function') { toast('سرور در دسترس نیست', 'error'); return; }
+  AryaServer.call('admin_email_test', { body: { to: '' } }).then(r => {
+    if (!r || !r.ok) { toast((r && r.msg) || 'ارسال ناموفق بود', 'error'); return; }
+    if (r.data && r.data.settings) state.adminEmail = r.data.settings;
+    toast((r && r.msg) || 'پیام آزمایشی ارسال شد ✓');
+    render();
+  }).catch(() => toast('ارتباط با سرور برقرار نشد', 'error'));
+}
+window.aryAdminEmailTest = aryAdminEmailTest;
 
 /* ========== Categories: modal-based CRUD + product assignment ========== */
 

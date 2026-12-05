@@ -41,19 +41,40 @@ Everything from the old line that main already has (auth, sessions, CSRF, OTP, r
 stock/coupon transactions, reviews moderation, MySQL/SQLite engines) was **not** ported — main's
 implementation is the one that stays.
 
+## Ported in the second pass
+
+7. **Pagination** — the shop grid and list render 24 products with a «نمایش ۲۴ محصول بیشتر» button and a
+   «X از Y» counter; the page resets on any filter/search/sort change and is clamped to the last page.
+8. **Images** — `tools/make-variants.py` produces 480/960/1440 WebP variants (5.7 MB of sources → 926 KB)
+   and `assets/js/img_variants.js` carries the manifest plus `aryImgAttrs()`, which adds
+   `srcset`/`sizes`/`width`/`height`/`decoding=async` only for images it knows. Wired into the product
+   card, the about blocks and the gallery thumbnails, so the layout no longer shifts while images load.
+9. **E-mail panel** — `includes/mailer.php` + `includes/secret.php` + four actions in `Db.php`
+   (`admin_email_get/save/test`, log included): SMTP (STARTTLS/SSL, AUTH LOGIN) or `mail()`, per-event
+   switches, test send, masked log and stats. The password is encrypted at rest with `API_SECRET` and
+   never leaves the server; the panel only ever shows `secr••••••1234`. `mail_log` was added to the
+   declarative schema, so it appears on the next `createSchema()` without a migration. Changing an
+   order's status sends «وضعیت سفارش» to the customer (looked up by phone) **after** the commit and
+   inside try/catch, so a mail failure can never undo the order.
+
 ## Still on the branch history, not yet ported
 
 These are real features of the other line, kept in `git log` (commits `9d96947`, `e87c507`,
 `c33086e`) for the next port:
 
-- **SMS panel** — cost per segment, hard server-side budget cap, per-event toggles, outbox log.
-- **E-mail (SMTP) panel** — encrypted password, test send, masked log, order-status mails.
-- **Pagination / load-more** on the shop grid (24 per page).
-- **`srcset`/WebP** images (the WebP variants are already in `assets/img/**`).
+- **SMS panel** — cost per segment, hard server-side budget cap, per-event toggles, outbox log
+  (the e-mail panel above is the template: same guard order, same logging shape).
+
 - **Real path URLs** instead of `#/` — needs `.htaccess`/nginx rewrite, so it is a deployment change
   as much as a code one.
 - The **audit scorecard** in `AUDIT_REPORT.md` — it scores the `api.php` line; the numbers do not
   transfer to this tree as they stand.
+
+## Test totals
+
+`tests/php/shop_identity_test.php` 43 · `tests/php/mailer_test.php` 56 · `identity_site` 33 ·
+`identity_admin` 22 · `pagination` 19 · `images` 18 · `email_admin` 31 → **222 checks**, plus main's
+`tests/aria-regression.test.js` (r40→r46 ALL GREEN) and `php -l` on 18 files.
 
 ## Persian summary
 
