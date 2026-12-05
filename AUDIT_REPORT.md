@@ -986,13 +986,71 @@ tests/php/security_test.php 32 assertions (no DB required)
 
 ---
 
-## ۱۶. گزارش فارسی — وضعیت پس از رفع مسدودکننده‌های P0
+## 16. P2 pass — performance, SEO, accessibility and legal pages
 
-### ۱۶.۱ چه اتفاقی افتاد
+**Date:** 2026-12-05 · Same branch · Scope: the P2 items from §13.6 that do not require a running database.
+
+### 16.1 Measured results
+
+| Metric | Audited | Now | Change |
+|---|---|---|---|
+| Storefront JS (raw / gzip) | 858 KB / 217 KB | **289 KB / 68 KB** | −66% / −69% |
+| CSS (raw / gzip) | 407 KB runtime + 26 KB | **99 KB / 19 KB** | −77% |
+| `assets/img` on disk | 5.0 MB | **1.4 MB** | −72% |
+| Images loaded by the home page | ~4.4 MB | **~29 KB** | −99% |
+| Approx. first-view transfer (gz) | ~4.7 MB | **~129 KB** | −97% |
+
+The storefront no longer downloads `adminP.js` (180 KB / 35 KB gz) or the 407 KB Play CDN runtime, and photos are served as 480/960 px WebP with JPEG fallbacks (`tools/optimize-images.sh` regenerates the set).
+
+### 16.2 What changed
+
+**Performance**
+- Tailwind is compiled at build time (`tailwind.config.js`, `assets/css/tailwind.input.css`, `npm run build:css`). Class coverage was checked against the sources: 544 utility tokens, all generated; the 5 misses were dead or non-standard classes that the CDN also ignored.
+- `@tailwindcss/typography` is now enabled, so the `prose` markup on product articles finally has styles.
+- `<picture>` + `srcset` + intrinsic `width`/`height` + `loading="lazy"` + `decoding="async"` everywhere; `picture.contents` keeps the layout unchanged.
+
+**SEO**
+- Static head: description, canonical, Open Graph, Twitter card, theme-color, `OnlineStore` JSON-LD; `admin.html` is `noindex,nofollow`.
+- `applyPageMeta()` rewrites title/description/canonical/OG per view and injects `Product` JSON-LD (price in IRR, availability, brand) on product pages.
+- `robots.txt` and `sitemap.xml` added. The sitemap documents, rather than hides, the hash-routing limitation: product URLs are not crawlable until the router moves to real paths (P3).
+
+**Accessibility**
+- 43 `text-white/40` and `/30` tokens raised to `/60` and `/50` (3.81:1 → 6.99:1 on `#0f172a`).
+- Skip link, global `:focus-visible` outline, `aria-live="polite"` on the toast region, `prefers-reduced-motion` block.
+- 21 form labels associated with their inputs (5 ids generated); all images have alt text; one `<h1>` per view.
+
+**Trust and legal**
+- New pages: terms, privacy, returns, about, contact — linked from the footer and reachable at `#/terms`, `#/privacy`, `#/returns`, `#/about`, `#/contact`.
+- Contact/company data lives in `legalInfo` (`assets/js/configuration.js`). Until those values are replaced, the pages display a visible warning instead of silently shipping placeholder text.
+
+### 16.3 Verified in jsdom
+
+| Check | Result |
+|---|---|
+| Titles per route | home / shop / product / cart / terms all distinct and correct |
+| Product JSON-LD | `Product`, 1 200 000 IRR, `InStock`, brand present |
+| Canonical | updates with the route |
+| Headings | exactly one `<h1>` per view (the hidden installer notice is an `<h2>`) |
+| Forms | no label left unassociated in the rendered pages |
+| Images | 9 images on the home page, 0 without `alt`, all with `srcset`/dimensions |
+| CSS | `.hidden`/`.flex`/`.grid`/`text-center`/`rounded-2xl` resolve; `style.css` still wins the cascade |
+
+### 16.4 Not done in this pass
+
+- **Path-based URLs** (real `/product/<slug>` routes) — required before SEO can reach its potential; the API already stores slugs.
+- **Coupons and server-side tickets** (FUN-08, FUN-12).
+- **Real SMS/SMTP credentials** and the legal data itself — both are owner decisions, not code.
+- **Lighthouse/axe/Core Web Vitals** still cannot be run here (no headless browser); the numbers above are byte counts and jsdom assertions, not field data.
+
+---
+
+## ۱۷. گزارش فارسی — وضعیت پس از رفع مسدودکننده‌ها و بهینه‌سازی
+
+### ۱۷.۱ چه اتفاقی افتاد
 
 پس از تأیید شما، فقط **مسدودکننده‌های P0** (مواردی که انتشار سایت را خطرناک یا فروش را غیرممکن می‌کردند) پیاده‌سازی شد. رویکرد این بود که هیچ چیز «وصله‌ای» نشود: لایهٔ بک‌اند از نو و به‌صورت ماژولار نوشته شد و فرانت‌اند به آن وصل شد.
 
-### ۱۶.۲ مهم‌ترین تغییرات
+### ۱۷.۲ مهم‌ترین تغییرات
 
 - **احراز هویت واقعی:** رمزها دیگر در مرورگر و به‌صورت Base64 ذخیره نمی‌شوند. رمزگذاری با Argon2id (یا bcrypt) روی سرور انجام می‌شود و نشست در کوکی `HttpOnly` قرار دارد. ورود، ثبت‌نام، خروج و تغییر رمز همه سمت سرور هستند.
 - **کد یک‌بارمصرف:** کد تأیید مدیر دیگر در پاسخ سرور برنمی‌گردد؛ به‌صورت هش‌شده در دیتابیس نگهداری می‌شود، ۵ بار تلاش دارد و منقضی می‌شود.
@@ -1004,18 +1062,18 @@ tests/php/security_test.php 32 assertions (no DB required)
 - **نصب امن:** ویزارد اتصال دیتابیس از صفحهٔ اصلی حذف شد. نصب فقط از خط فرمان (یا با توکن) انجام می‌شود و فایل تنظیمات **بیرون از ریشهٔ وب** با دسترسی `0600` ساخته می‌شود.
 - **حذف ابزار خطرناک:** `generate-password-hash.php` به `410 Gone` تبدیل شد و `Db.php` هم به یک پاسخ ثابت تبدیل شد تا لینک‌های قدیمی به‌جای اجرای کد، خطا بدهند.
 
-### ۱۶.۳ آنچه تست شد
+### ۱۷.۳ آنچه تست شد
 
 - سینتکس هر ۱۷ فایل PHP با PHP 8.4 بررسی شد: **همه سالم**.
 - ۳۲ آزمون امنیتی (هش رمز، رد هش‌های قدیمی، توکن، CSRF، اعتبارسنجی شمارهٔ فارسی، ماسک کد، اسلاگ) اجرا شد: **۳۲ از ۳۲ موفق**.
 - ثبت‌نام، تسویه‌حساب، پرداخت آزمایشی و ورود سه‌مرحله‌ای مدیر در محیط jsdom و روی همان HTML واقعی اجرا شد: **همه بدون خطا**؛ در ثبت‌نام دیگر هیچ داده‌ای در `localStorage` نوشته نمی‌شود و در تسویه‌حساب فقط `{id, qty}` به سرور می‌رود.
 - **آزمون XSS:** یک حملهٔ نمونه (`<img onerror>` و `<script>`) در عنوان محصول، توضیحات، مقاله، نام دسته، نظر و پیام تیکت تزریق شد؛ در خروجی هیچ تگ مخربی اجرا نشد و متن فارسی و تگ‌های مجاز مقاله سالم ماندند.
 
-### ۱۶.۴ آنچه هنوز تست نشده
+### ۱۷.۴ آنچه هنوز تست نشده
 
 اجرای واقعی PHP با MySQL در این محیط ممکن نیست (درایور MySQL نصب نیست). بنابراین **اسکیمای دیتابیس، منطق تراکنش‌ها و فراخوانی زرین‌پال بازبینی شده‌اند اما اجرا نشده‌اند**. پیش از انتشار، باید روی یک سرور آزمایشی نصب و یک چرخهٔ کامل سفارش → پرداخت → تغییر وضعیت اجرا شود.
 
-### ۱۶.۵ کارهای باقی‌مانده (به ترتیب اولویت)
+### ۱۷.۵ کارهای باقی‌مانده (به ترتیب اولویت)
 
 ۱. **انتقال دادهٔ محصولات** از نسخهٔ قبلی؛ فروشگاه جدید خالی شروع می‌شود.
 ۲. **اتصال پیامک و ایمیل واقعی**؛ در غیر این صورت کدهای تأیید در پوشهٔ `outbox` ذخیره می‌شوند.
@@ -1023,6 +1081,17 @@ tests/php/security_test.php 32 assertions (no DB required)
 ۴. **بهینه‌سازی سرعت** (Tailwind، تصاویر ۵ مگابایتی، حذف `adminP.js` از بستهٔ فروشگاه) که در این مرحله دست نخورده است.
 ۵. **تیکت‌های پشتیبانی و کد تخفیف** هنوز سمت سرور پیاده نشده‌اند (FUN-08 و FUN-12).
 
-### ۱۶.۶ جمع‌بندی
+### ۱۷.۶ جمع‌بندی
 
-با این تغییرات، چهار ریسک اصلی گزارش — **افشای داده، تسخیر حساب مدیر، تزریق اسکریپت (XSS) و عدم امکان ثبت سفارش** — برطرف شده است. امتیازهای بخش ۱۳ مربوط به کد **قبل از اصلاح** است و بازامتیازدهی نیازمند یک ارزیابی تازه روی نسخهٔ مستقر است. توصیه: پیش از انتشار عمومی، موارد ۱۶.۴ و ۱۶.۵ (به‌ویژه رفع XSS پنل) تکمیل شود.
+با این تغییرات، چهار ریسک اصلی گزارش — **افشای داده، تسخیر حساب مدیر، تزریق اسکریپت (XSS) و عدم امکان ثبت سفارش** — برطرف شده است. امتیازهای بخش ۱۳ مربوط به کد **قبل از اصلاح** است و بازامتیازدهی نیازمند یک ارزیابی تازه روی نسخهٔ مستقر است. توصیه: پیش از انتشار عمومی، موارد ۱۷.۴ و ۱۷.۵ (به‌ویژه رفع XSS پنل) تکمیل شود.
+
+### ۱۷.۷ بهینه‌سازی مرحلهٔ دوم (P2)
+
+در این مرحله، بدون نیاز به دیتابیس، سه محور اصلی بهبود داده شد:
+
+- **سرعت:** جاوااسکریپت فروشگاه از ۸۵۸ کیلوبایت به ۲۸۹ کیلوبایت (۶۸ کیلوبایت فشرده) و CSS از ۴۰۷ کیلوبایت زمان اجرا به ۹۹ کیلوبایت رسید. تصاویر صفحهٔ اصلی از حدود ۴٫۴ مگابایت به حدود ۲۹ کیلوبایت کاهش یافت (WebP با دو اندازه + نسخهٔ پشتیبان).
+- **سئو:** عنوان و توضیح هر صفحه به‌صورت جداگانه تنظیم می‌شود، داده ساختاریافتهٔ محصول (قیمت و موجودی) اضافه شد، `robots.txt` و `sitemap.xml` ساخته شد و پنل مدیریت از فهرست موتورهای جستجو خارج شد.
+- **دسترس‌پذیری:** کنتراست متن‌های کم‌رنگ اصلاح شد (۳٫۸۱ به ۶٫۹۹)، لینک «رفتن به محتوا»، حلقهٔ فوکوس واضح، اعلام تغییرات برای صفحه‌خوان‌ها و احترام به تنظیم کاهش انیمیشن اضافه شد؛ همهٔ تصاویر متن جایگزین دارند و هر صفحه یک `h1` دارد.
+- **صفحات حقوقی:** قوانین، حریم خصوصی، بازگشت کالا، درباره ما و تماس با ما ساخته و در فوتر لینک شدند. تا زمانی که اطلاعات واقعی شرکت در `legalInfo` وارد نشود، این صفحات یک هشدار مشخص نمایش می‌دهند.
+
+آنچه هنوز باقی است: **مسیرهای واقعی به‌جای هش**، **کد تخفیف**، **تیکت سمت سرور**، **اتصال پیامک/ایمیل واقعی** و **اطلاعات حقوقی واقعی**. آزمون Lighthouse و axe هم در این محیط ممکن نیست و اعداد بالا از اندازه‌گیری حجم فایل‌ها و اجرای jsdom به‌دست آمده‌اند، نه داده‌های میدانی.
