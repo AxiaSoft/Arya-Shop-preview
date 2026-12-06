@@ -606,17 +606,17 @@ function renderAdminOrderCard(order, i) {
       })() : ''}
 
       <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <div class="rounded-xl bg-white/4 border border-white/8 p-3">
+        <div class="rounded-xl bg-white/5 border border-white/10 p-3">
           <p class="text-[10px] text-white/50 font-bold mb-1 flex items-center gap-1">${ai('user','w-3.5 h-3.5')} مشتری</p>
           <p class="text-xs font-bold truncate">${escapeHtml(order.user_name || 'بدون نام')}</p>
           <a href="tel:${escapeHtml(String(order.user_phone || ''))}" class="text-[11px] font-mono text-blue-300 hover:underline inline-flex items-center gap-1" dir="ltr">${escapeHtml(String(order.user_phone || '—'))}${order.user_phone ? `<button type="button" class="opacity-60 hover:opacity-100" onclick="event.preventDefault();event.stopPropagation();aryCopyText('${escapeHtml(String(order.user_phone))}')">${ai('copy','w-3 h-3')}</button>` : ''}</a>
         </div>
-        <div class="rounded-xl bg-white/4 border border-white/8 p-3">
+        <div class="rounded-xl bg-white/5 border border-white/10 p-3">
           <p class="text-[10px] text-white/50 font-bold mb-1 flex items-center gap-1">${ai('pin','w-3.5 h-3.5')} آدرس تحویل ${hasPt ? `<button type="button" class="mr-auto text-[9px] font-black px-1.5 py-0.5 rounded-md bg-sky-500/15 text-sky-300 hover:bg-sky-500/25 transition" onclick="aryShowOrderMap(${lat},${lng})">نقشه</button>` : ''}</p>
           ${addrTxt ? `<p class="text-[11px] leading-5 text-white/80 max-h-14 overflow-y-auto">${escapeHtml(addrTxt)}</p>` : '<p class="text-[11px] text-white/35">—</p>'}
           ${order.postal ? `<p class="text-[10px] font-mono text-white/45 mt-1" dir="ltr">کدپستی: ${escapeHtml(String(order.postal))}</p>` : ''}
         </div>
-        <div class="rounded-xl bg-white/4 border border-white/8 p-3">
+        <div class="rounded-xl bg-white/5 border border-white/10 p-3">
           <p class="text-[10px] text-white/50 font-bold mb-1 flex items-center gap-1">${ai('truck','w-3.5 h-3.5')} ارسال${slot ? ` <span class="mr-auto text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-sky-500/12 text-sky-300">${escapeHtml(slot)}</span>` : ''}</p>
           <p class="text-[11px] text-white/75">${ship > 0 ? utils.formatPrice(ship) + ' تومان' : '<span class="text-emerald-300 font-bold">رایگان</span>'}</p>
           <div class="mt-2 pt-2 border-t border-white/5 space-y-1.5">
@@ -638,14 +638,14 @@ function renderAdminOrderCard(order, i) {
             </div>
           </div>
         </div>
-        <div class="rounded-xl bg-white/4 border border-white/8 p-3">
+        <div class="rounded-xl bg-white/5 border border-white/10 p-3">
           <p class="text-[10px] text-white/50 font-bold mb-1">مالی</p>
           <p class="text-sm font-black ${canceled ? 'text-rose-300 line-through decoration-2' : 'text-emerald-400'}">${utils.formatPrice(total)} <span class="text-[9px] font-normal text-white/50">تومان</span></p>
           <p class="text-[10px] text-white/50">${items.length} کالا${disc > 0 ? ` · <span class="text-emerald-300">تخفیف ${utils.formatPrice(disc)}</span>` : ''}${order.coupon_code ? ` <span class="font-mono px-1 rounded bg-emerald-500/15 text-emerald-300">${escapeHtml(String(order.coupon_code))}</span>` : ''}</p>
         </div>
       </div>
 
-      <div class="mt-3 rounded-xl bg-black/20 border border-white/6 px-3 py-1.5">
+      <div class="mt-3 rounded-xl bg-black/20 border border-white/10 px-3 py-1.5">
         <button type="button" class="w-full flex items-center justify-between py-1 text-[11px] font-bold text-white/60 hover:text-white transition" onclick="var b=document.getElementById('ord-items-${oid}');b.style.display=b.style.display==='none'?'block':'none';this.querySelector('.oc').style.transform=b.style.display==='none'?'':'rotate(90deg)'">
           <span>کالاهای سفارش (${items.length})</span><span class="oc transition-transform inline-flex">${ai('chevron','w-4 h-4')}</span>
         </button>

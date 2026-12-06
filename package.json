@@ -10,10 +10,17 @@
     "test:payments": "php tests/php/payments_test.php",
     "test:invoice": "php tests/php/invoice_test.php",
     "test:shipping": "php tests/php/shipping_test.php",
-    "test:sitemap": "php tests/php/sitemap_test.php"
+    "test:sitemap": "php tests/php/sitemap_test.php",
+    "build:css": "tailwindcss -c tailwind.config.js -i assets/css/tailwind.src.css -o assets/css/tailwind.css --minify",
+    "check:tailwind": "node tools/check-tailwind.mjs",
+    "check": "node tools/check-all.mjs",
+    "test": "node --test tests/aria-regression.test.js tests/node/*.test.mjs",
+    "lint:php": "node tools/php-lint.mjs",
+    "verify": "npm run build:css && npm run check:tailwind && npm test && npm run lint:php"
   },
   "devDependencies": {
-    "tailwindcss": "^3.4.17",
-    "@tailwindcss/typography": "^0.5.15"
+    "@tailwindcss/typography": "^0.5.15",
+    "jsdom": "^31.0.1",
+    "tailwindcss": "^3.4.17"
   }
 }

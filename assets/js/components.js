@@ -515,7 +515,7 @@ window.aryCatIcon = function (cat, extra) {
                   <div class="ary-catpanel rounded-2xl p-3 min-w-[260px] shadow-2xl">
                     ${(state.categories || []).map(cat => `
                       <button onclick="state.productFilter.category='${cat.id}'; navigate('shop')" class="ary-catitem w-full text-right px-4 py-2.5 rounded-xl text-sm flex items-center gap-3" type="button">
-                        <span class="ary-cat-ico inline-flex">${typeof aryCatIcon==='function'?aryCatIcon(cat,'w-4.5 h-4.5'):''}</span><span class="text-lg"></span></span>
+                        <span class="ary-cat-ico inline-flex">${typeof aryCatIcon==='function'?aryCatIcon(cat,'w-[1.125rem] h-[1.125rem]'):''}</span><span class="text-lg"></span></span>
                         <span>${cat.title}</span>
                       </button>
                     `).join('')}

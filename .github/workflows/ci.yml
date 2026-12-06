@@ -1,0 +1,69 @@
+name: CI
+
+# هر push روی هر شاخه و هر PR: تست‌های Node، تست‌های PHP، بررسی‌های استاتیک
+# و بازسازی CSS تِیلویند (تا خروجی کامیت‌شده با سورس هم‌خوان بماند).
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  node:
+    name: Node — tests, static checks, Tailwind build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Tailwind must be rebuilt from source
+        run: |
+          npm run build:css
+          if ! git diff --quiet -- assets/css/tailwind.css; then
+            echo "::error::assets/css/tailwind.css با سورس هم‌خوان نیست — «npm run build:css» را اجرا و کامیت کنید."
+            git --no-pager diff --stat -- assets/css/tailwind.css
+            exit 1
+          fi
+
+      - name: Class coverage (Tailwind)
+        run: npm run check:tailwind
+
+      - name: Unit tests (jsdom)
+        run: npm test
+
+      - name: Static checks (routing, SEO, payments, invoices, …)
+        run: npm run check
+
+  php:
+    name: PHP — syntax and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          coverage: none
+
+      - name: Syntax check (php -l)
+        run: node tools/php-lint.mjs
+
+      - name: Unit tests (no DB, no network)
+        run: |
+          set -e
+          for t in tests/php/*.php; do
+            echo "--- $t"
+            php "$t"
+          done

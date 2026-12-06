@@ -603,7 +603,7 @@ window.AryaSupportChat = (function () {
           <form id="ary-chat-form" class="flex items-end gap-2 p-3 border-t border-white/10 bg-black/30">
             <textarea id="ary-chat-input" rows="1" maxlength="1200" placeholder="پیام خود را بنویسید… (Enter ارسال)" class="input-style flex-1 text-[12px] resize-none py-2.5" style="min-height:2.6rem;max-height:6rem"></textarea>
             <button type="submit" class="btn-primary w-10 h-10 rounded-xl flex items-center justify-center shrink-0" aria-label="ارسال">
-              <svg class="w-4.5 h-4.5 w-5 h-5 rotate-180 ltr:rotate-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="transform:scaleX(-1)"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+              <svg class="w-5 h-5 rotate-180 ltr:rotate-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="transform:scaleX(-1)"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
             </button>
           </form>
           <p class="text-center text-[9px] text-white/30 pb-2">پیام‌ها از مسیر امن تیکت و فقط برای حساب شما ثبت و نمایش داده می‌شوند.</p>
@@ -4378,7 +4378,7 @@ function renderProductPage() {
 
         <!-- Hero Profile Card -->
         <div class="glass rounded-3xl p-5 sm:p-6 mb-6 relative overflow-hidden">
-          <div class="absolute inset-0 bg-gradient-to-br from-blue-500/8 to-sky-500/4 pointer-events-none"></div>
+          <div class="absolute inset-0 bg-gradient-to-br from-blue-500/10 to-sky-500/5 pointer-events-none"></div>
           <div class="relative flex flex-col sm:flex-row items-center sm:items-start gap-5">
             <div class="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden bg-gradient-to-br from-blue-500 to-sky-600 flex items-center justify-center text-4xl shadow-lg shadow-blue-500/25 flex-shrink-0">
               ${aryIcon('user', 'w-10 h-10 text-blue-200')}
@@ -4969,7 +4969,7 @@ function renderProductPage() {
             <!-- Address management -->
             <div class="glass rounded-2xl p-6">
               <h2 class="font-bold text-lg mb-5 flex items-center gap-2">
-                <span class="inline-flex text-sky-300">${aryIcon('pin', 'w-4.5 h-4.5 w-5 h-5')}</span> آدرس تحویل
+                <span class="inline-flex text-sky-300">${aryIcon('pin', 'w-5 h-5')}</span> آدرس تحویل
               </h2>
 
               ${user.addresses.length > 0 ? `
