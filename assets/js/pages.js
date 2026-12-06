@@ -1813,7 +1813,7 @@ function renderShopPage() {
                 <p class="af-sub">${filteredProducts.length} محصول یافت شد</p>
               </div>
             </div>
-            <button onclick="toggleFilterSidebar()" class="af-x ary-float-x" type="button" aria-label="بستن فیلترها">✕</button>
+            <button onclick="toggleFilterSidebar()" class="af-x ary-float-x" type="button" aria-label="بستن فیلترها">${aryIcon('x','w-4 h-4')}</button>
           </div>
 
           <div class="af-body">
@@ -1826,7 +1826,7 @@ function renderShopPage() {
                   value="${(state.productFilter.search || '').replace(/"/g, '&quot;')}"
                   oninput="state.productFilter.search=this.value; updateShopProductsOnly()">
                 <button type="button" class="af-search-x" aria-label="پاک‌کردن جستجو"
-                  onclick="var i=document.getElementById('af-search'); if(i) i.value=''; state.productFilter.search=''; updateShopProductsOnly()">✕</button>
+                  onclick="var i=document.getElementById('af-search'); if(i) i.value=''; state.productFilter.search=''; updateShopProductsOnly()">${aryIcon('x','w-3.5 h-3.5')}</button>
               </div>
             </section>
 
@@ -2711,7 +2711,7 @@ function renderProductGalleryLightbox(product, gallery) {
               onclick="closeProductGalleryLightbox()"
               aria-label="بستن"
             >
-              ✕
+              ${aryIcon('x','w-5 h-5')}
             </button>
           </div>
         </div>
@@ -5383,7 +5383,7 @@ function renderCartPage() {
                 ${CP && CP.couponCode ? `
                   <div class="flex items-center justify-between gap-2 text-xs font-black px-3 py-2.5 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
                     <span class="inline-flex items-center gap-2 font-mono" dir="ltr"><span class="inline-flex text-emerald-300"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:.95rem;height:.95rem;vertical-align:-2px"><path d="M12.6 2.6 21 11a2 2 0 0 1 0 2.8l-7.2 7.2a2 2 0 0 1-2.8 0L2.6 12.6A2 2 0 0 1 2 11.2V4a2 2 0 0 1 2-2h7.2a2 2 0 0 1 1.4.6Z"/><circle cx="7" cy="7" r="1.2"/></svg></span> <span>${CP.couponCode}${CP.discount > 0 ? ' <span class="font-sans opacity-80">−' + utils.formatPrice(CP.discount) + '</span>' : (CP.shipping === 0 ? ' <span class="font-sans opacity-80">ارسال رایگان</span>' : '')}</span>
-                    <button type="button" class="text-white/50 hover:text-rose-300 transition-colors" onclick="aryClearCoupon()" title="حذف کد">✕</button>
+                    <button type="button" class="text-white/50 hover:text-rose-300 transition-colors inline-flex items-center justify-center" onclick="aryClearCoupon()" title="حذف کد">${aryIcon('x','w-3.5 h-3.5')}</button>
                   </div>` : `
                   <div class="flex items-center gap-2">
                     <input id="cart-coupon-input" class="input-style flex-1 min-w-0 !py-2 text-sm" dir="ltr" placeholder="کد تخفیف" maxlength="24" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();aryApplyCoupon(this.value)}">

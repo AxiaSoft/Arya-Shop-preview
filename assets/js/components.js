@@ -254,27 +254,38 @@ window.aryCatIcon = function (cat, extra) {
         background: linear-gradient(180deg,#ff4d8d,#ff2f6f); box-shadow: 0 6px 16px rgba(255,70,130,0.45);
       }
 
-      /* MOBILE MENU (بدون رندر، فقط کلاس) */
+      /* MOBILE MENU (بدون رندر، فقط کلاس)
+         کشو از لبهٔ راست کامل بیرون است و با انیمیشن وارد می‌شود (قبلاً فقط
+         ۲۶ پیکسل جابه‌جا می‌شد و با fade در جا ظاهر می‌شد = «باز شدن از وسط»). */
       .mobile-menu {
         position:fixed;
         inset:0;
         z-index:60;
         display:flex;
         pointer-events:none;
-        opacity:0;
-        transition:opacity 220ms ease;
+        visibility:hidden;
+        /* بسته‌شدن: بعد از تمام‌شدن انیمیشن پنهان شود */
+        transition: visibility 0s linear 420ms;
       }
       .mobile-menu.open {
         pointer-events:auto;
-        opacity:1;
+        visibility:visible;
+        transition-delay: 0s;
       }
       .mobile-menu .gpt5-drawer {
-        transform: translateX(-26px);
-        opacity: 0;
-        transition: transform 380ms cubic-bezier(.16,1,.3,1), opacity 240ms ease;
+        transform: translate3d(100%, 0, 0);
+        transition: transform 420ms cubic-bezier(.22,.9,.3,1);
+        will-change: transform;
       }
       .mobile-menu.open .gpt5-drawer {
-        transform: none;
+        transform: translate3d(0, 0, 0);
+      }
+      /* پردهٔ پشت کشو: فقط خودش fade می‌شود تا کشو لغزنده بماند */
+      #mobileMenu > button.bg-black\\/40 {
+        opacity: 0;
+        transition: opacity 260ms ease;
+      }
+      #mobileMenu.open > button.bg-black\\/40 {
         opacity: 1;
       }
 
@@ -307,11 +318,27 @@ window.aryCatIcon = function (cat, extra) {
   }
 
   // فقط کلاس منو را عوض می‌کند، بدون render
-  function toggleMenu() {
+  // toggleMenu(true/false) هم پشتیبانی می‌شود؛ هنگام باز بودن، صفحهٔ پشت قفل می‌شود.
+  function toggleMenu(force) {
     const menu = document.getElementById('mobileMenu');
     if (!menu) return;
-    menu.classList.toggle('open');
+    const open = (typeof force === 'boolean') ? force : !menu.classList.contains('open');
+    menu.classList.toggle('open', open);
+    menu.setAttribute('aria-hidden', open ? 'false' : 'true');
+    try { document.body.style.overflow = open ? 'hidden' : ''; } catch (e) {}
+    if (open) {
+      const firstLink = menu.querySelector('.gpt5-drawer-link');
+      if (firstLink) setTimeout(function () { try { firstLink.focus({ preventScroll: true }); } catch (e) {} }, 120);
+    }
   }
+  // Esc منو را می‌بندد (بدون رندر)
+  try {
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return;
+      const menu = document.getElementById('mobileMenu');
+      if (menu && menu.classList.contains('open')) { toggleMenu(false); if (e.stopPropagation) e.stopPropagation(); }
+    });
+  } catch (e) {}
 
   // فقط کلاس دسته‌بندی سایدبار را عوض می‌کند، بدون render
   function toggleSidebarCategories() {
@@ -328,7 +355,7 @@ window.aryCatIcon = function (cat, extra) {
     let open = !shell.classList.contains('open');
     if (force === true || force === false) open = force;
     if (open === shell.classList.contains('open') && !shell.classList.contains('closing') && force !== undefined) return;
-    if (btn) btn.innerHTML = open ? '✕' : aryIcon('search','w-5 h-5');
+    if (btn) btn.innerHTML = open ? aryIcon('x','w-5 h-5') : aryIcon('search','w-5 h-5');
     if (open) {
       try {
         if (btn) {
@@ -559,14 +586,14 @@ window.aryCatIcon = function (cat, extra) {
       </header>
 
       <!-- Mobile/Tablet Sidebar (همیشه در DOM، فقط کلاس open) -->
-      <div id="mobileMenu" class="mobile-menu">
-        <div class="gpt5-drawer gpt5-drawer-w ml-auto h-full flex flex-col">
+      <div id="mobileMenu" class="mobile-menu" aria-hidden="true">
+        <div class="gpt5-drawer gpt5-drawer-w h-full flex flex-col" role="dialog" aria-modal="true" aria-label="منوی اصلی">
           <div class="ary-dh">
             <div class="min-w-0">
               <div class="ary-dh-t">${config.store_name}</div>
               <div class="ary-dh-s">فهرست دسترسی‌ها</div>
             </div>
-            <button onclick="toggleMenu()" class="ary-float-x" aria-label="بستن منو" type="button">✕</button>
+            <button onclick="toggleMenu(false)" class="ary-float-x" aria-label="بستن منو" type="button">${aryIcon('x','w-4 h-4')}</button>
           </div>
           <div class="ary-dnav">
 
