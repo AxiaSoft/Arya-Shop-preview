@@ -1433,13 +1433,26 @@ window.aryDealsScroll = function (dir) {
 // SHOP PAGE
 // ═══════════════════════════════════════════════════════════════
 
+// پنل فیلتر: مثل کشوی منوی همبرگری باز/بسته می‌شود (اسلاید + قفل اسکرول + Esc).
 function toggleFilterSidebar(force) {
   const sidebar = document.getElementById('shop-filter-sidebar');
   if (!sidebar) return;
-  if (force === true) sidebar.classList.add('open');
-  else if (force === false) sidebar.classList.remove('open');
-  else sidebar.classList.toggle('open');
-  const btn = document.getElementById('af-open-btn'); if (btn) btn.setAttribute('aria-expanded', sidebar.classList.contains('open') ? 'true' : 'false');
+  const open = (typeof force === 'boolean') ? force : !sidebar.classList.contains('open');
+  sidebar.classList.toggle('open', open);
+  sidebar.setAttribute('aria-hidden', open ? 'false' : 'true');
+  try {
+    if (window.aryBodyLock) window.aryBodyLock('filter', open);
+    else document.body.style.overflow = open ? 'hidden' : '';
+  } catch (e) {}
+  const btn = document.getElementById('af-open-btn');
+  if (btn) {
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    btn.setAttribute('aria-label', open ? 'بستن فیلترها' : 'بازکردن فیلترها');
+  }
+  if (open) {
+    const first = sidebar.querySelector('.af-panel input, .af-panel .af-sect button');
+    if (first) setTimeout(function () { try { first.focus({ preventScroll: true }); } catch (e) {} }, 120);
+  }
 }
 document.addEventListener('keydown', function (e) {
   if (e.key === 'Escape') {

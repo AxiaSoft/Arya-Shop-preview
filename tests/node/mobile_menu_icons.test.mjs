@@ -73,13 +73,14 @@ test('کشو از لبهٔ راست کامل بیرون است و با transform
     // بسته‌شدن: بعد از پایان انیمیشن پنهان شود (بدون پرش)
     assert.match(menuRule, /transition:\s*visibility 0s linear 420ms/);
 
-    // پردهٔ پشت کشو
-    assert.match(css, /#mobileMenu > button\.bg-black\\\/40\s*\{[^}]*opacity:\s*0/);
-    assert.match(css, /#mobileMenu\.open > button\.bg-black\\\/40\s*\{[^}]*opacity:\s*1/);
+    // پردهٔ پشت کشو: کل صفحه را می‌پوشاند و فقط خودش fade می‌شود
+    assert.match(css, /\.mobile-menu > \.mobile-scrim\s*\{[^}]*position:\s*absolute[^}]*inset:\s*0/);
+    assert.match(css, /\.mobile-menu > \.mobile-scrim\s*\{[^}]*opacity:\s*0/);
+    assert.match(css, /\.mobile-menu\.open > \.mobile-scrim\s*\{[^}]*opacity:\s*1/);
   });
 });
 
-test('کشو به لبه چسبیده و پرده فضای باقی‌مانده را می‌گیرد (بستن با تپ بیرون)', async () => {
+test('کشو به لبه چسبیده و پردهٔ تمام‌صفحه پشت کشو است (بستن با تپ بیرون)', async () => {
   await withStore(async (w) => {
     w.render(); await flush(w);
     const menu = w.document.getElementById('mobileMenu');
@@ -90,10 +91,10 @@ test('کشو به لبه چسبیده و پرده فضای باقی‌مانده
     assert.equal(drawer.getAttribute('role'), 'dialog');
     assert.equal(drawer.getAttribute('aria-modal'), 'true');
 
-    const backdrop = menu.lastElementChild;
-    assert.match(backdrop.className, /flex-1/);
-    assert.match(backdrop.className, /bg-black\/40/);
-    assert.match(String(backdrop.getAttribute('onclick')), /toggleMenu\(/);
+    const scrim = menu.querySelector('.mobile-scrim');
+    assert.ok(scrim, 'پردهٔ تیرهٔ پشت کشو');
+    assert.equal(menu.firstElementChild, scrim, 'پرده باید اولین فرزند باشد تا کشو رویش بنشیند');
+    assert.match(String(scrim.getAttribute('onclick')), /toggleMenu\(false\)/);
   });
 });
 

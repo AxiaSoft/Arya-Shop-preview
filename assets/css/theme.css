@@ -348,7 +348,7 @@ html[data-aria-theme] .gpt5-search { background: var(--ar-surface); border: 1px 
 html[data-aria-theme] .gpt5-search-input { color: var(--ar-ink); background: var(--ar-input); border-color: var(--ar-inputbd); }
 html[data-aria-theme] .gpt5-search-input::placeholder { color: var(--ar-ink4); }
 html[data-aria-theme] .gpt5-search-input:focus { border-color: var(--ar-accent); box-shadow: 0 0 0 3px rgba(59,130,246,.2); }
-html[data-aria-theme] #mobileMenu > button.bg-black\/40 { background: var(--ar-scrim) !important; }
+html[data-aria-theme] #mobileMenu > .mobile-scrim { background: var(--ar-scrim) !important; }
 /* سربرگِ کشو */
 #mobileMenu .ary-dh {
   flex:none; position:sticky; top:0; z-index:4;
@@ -380,8 +380,9 @@ html[data-aria-theme="dark"] .ary-float-x { background: rgba(255,255,255,.10); b
 /* ── ۱۰) پنل فیلتر شاپ (af-*) ── */
 html[data-aria-theme] #shop-filter-sidebar { background: transparent !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; box-shadow:none !important; border:0; transform:none !important; opacity:1 !important; width:100%; max-width:none; pointer-events:none; }
 html[data-aria-theme] #shop-filter-sidebar.open { pointer-events:auto; }
+#shop-filter-sidebar { transition: visibility 0s linear 420ms; }
 #shop-filter-sidebar:not(.open) { pointer-events:none; visibility:hidden; }
-#shop-filter-sidebar.open { pointer-events:auto; visibility:visible; }
+#shop-filter-sidebar.open { pointer-events:auto; visibility:visible; transition-delay: 0s; }
 html[data-aria-theme] #shop-filter-sidebar .shop-filter-inner { position:absolute; top:0; right:0; bottom:0; height:auto; overflow:visible; padding:0 !important; }
 #shop-filter-sidebar .af-backdrop { position:fixed; inset:0; z-index:-1; background:var(--ar-scrim); opacity:0; pointer-events:none; transition:opacity .3s ease; }
 #shop-filter-sidebar.open .af-backdrop { opacity:1; pointer-events:auto; }
@@ -392,7 +393,8 @@ html[data-aria-theme] #shop-filter-sidebar .shop-filter-inner { position:absolut
   backdrop-filter: var(--ar-blur-pop); -webkit-backdrop-filter: var(--ar-blur-pop);
   border-left: 1px solid var(--ar-line); border-radius: 0;
   box-shadow: var(--ar-shpop);
-  transform: translateX(calc(100% + 2px)); transition: transform .38s cubic-bezier(.25,.85,.3,1);
+  transform: translateX(calc(100% + 2px)); will-change: transform;
+  transition: transform 420ms cubic-bezier(.22,.9,.3,1);
   overflow: hidden;
 }
 @media (min-width:481px) and (max-width:768px) { #shop-filter-sidebar .af-panel { width: min(72vw, 420px); } }
