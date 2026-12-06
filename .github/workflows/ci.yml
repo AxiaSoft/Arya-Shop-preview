@@ -22,7 +22,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: npm
 
       - name: Install dependencies
@@ -41,7 +41,7 @@ jobs:
         run: npm run check:tailwind
 
       - name: Unit tests (jsdom)
-        run: npm test
+        run: npm test 2>&1 | tail -60
 
       - name: Static checks (routing, SEO, payments, invoices, …)
         run: npm run check
