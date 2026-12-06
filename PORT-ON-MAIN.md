@@ -190,6 +190,17 @@ These are real features of the other line, kept in `git log` (commits `9d96947`,
     social icons). New test: `tests/node/home_media_customize.test.mjs` (6, storefront render from
     `state.home`), plus 3 more cases in `admin_home_upload.test.mjs` (11 total).
 
+## Brand text and footer map (panel)
+
+The home editor now also owns the text next to the logo (header **and** footer) and the footer Google Map.
+`state.home.brand = {text, color}` — empty text falls back to `config.store_name`; empty/invalid colour means
+"auto" (white in dark mode, black in light mode via `html[data-aria-theme] .ary-brand-text` in `theme.css`), an
+explicit `#hex`/`rgb()`/`hsl()` becomes an inline `color:`. `state.home.map = {embed, coords, hidden}` —
+an embed URL or a pasted `<iframe>` (only its `src` survives validation: `https` + `(www.|maps.)google.com/maps`),
+or coordinates turned into an embed URL, or `hidden` to drop the map; all empty keeps `ARYA_DEFAULT_MAP_EMBED`.
+CSP `frame-src` on both pages now allows `https://maps.google.com`. New test:
+`tests/node/brand_map.test.mjs` (14 — storefront render, CSS auto-colour, map sanitising, admin handlers).
+
 ## What is left
 
 Final numbers and the full list are in `AUDIT_REPORT.md` §27 (EN) and ۲۷ (FA): weighted **81**, holistic
@@ -205,7 +216,7 @@ TOTP second factor.
 `identity_site` 33 · `identity_admin` 22 · `pagination` 19 · `images` 18 · `email_admin` 31 ·
 `sms_admin` 31 · `routing` 21 · `seo` 28 · `payments` 111 · `payments_admin` 39 · `invoice` 72 · `invoice_ui` 12 · `shipping` 28 · `sitemap` 19 · `seo_ld` 27 · `carriers_ui` 27 → **701 checks**, plus main's `tests/aria-regression.test.js` (r40→r46 ALL GREEN),
 `php -l` on 22 files, and the Node suites `tests/node/pages_assets.test.mjs` (6) + `tests/node/pages_routing.test.mjs` (10)
-+ `tests/node/admin_home_upload.test.mjs` (11) + `tests/node/home_media_customize.test.mjs` (6).
++ `tests/node/admin_home_upload.test.mjs` (11) + `tests/node/home_media_customize.test.mjs` (6) + `tests/node/brand_map.test.mjs` (14).
 
 ## Persian summary
 

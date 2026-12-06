@@ -210,6 +210,11 @@ html[data-aria-theme] .btn-danger { color:#fff; }
 html[data-aria-theme] .gradient-text { background: linear-gradient(90deg,#60a5fa,#38bdf8); -webkit-background-clip: text; background-clip: text; color: transparent; }
 html[data-aria-theme="light"] .gradient-text { background: linear-gradient(90deg,#1d4ed8,#0369a1); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
 
+/* متن کنار لوگو (هدر/فوتر): پیش‌فرض خودکار — دارک سفید، لایت مشکی.
+   اگر مدیر از پنل رنگ انتخاب کند، همان رنگ به‌صورت inline می‌آید و این قاعده را می‌پوشاند. */
+html[data-aria-theme] .ary-brand-text { color: #ffffff; background: none; -webkit-text-fill-color: currentColor; -webkit-background-clip: border-box; background-clip: border-box; }
+html[data-aria-theme="light"] .ary-brand-text { color: #000000; }
+
 /* ── ۶) توست / مودال / بدج ── */
 html[data-aria-theme] .modal-overlay { background: var(--ar-scrim); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
 html[data-aria-theme] .toast-x, html[data-aria-theme] [id^='toast-'] { }

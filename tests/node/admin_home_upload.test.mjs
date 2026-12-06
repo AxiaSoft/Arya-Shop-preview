@@ -169,7 +169,7 @@ test('اسلایدر، بنر پایانی و لوگوها هم در همان ت
     const txt = app.textContent;
     assert.match(txt, /اسلایدر صفحهٔ اصلی/);
     assert.match(txt, /بنر پایانی \(CTA\)/);
-    assert.match(txt, /لوگوهای سایت/);
+    assert.match(txt, /لوگوها و متن کنار لوگو/);
     // هیرو ۱ + اسلاید پیش‌فرض ۲ + CTA ۱ + بلوک معرفی ۳ + لوگو ۵ = ۱۲
     assert.equal(app.querySelectorAll('input[type="file"]').length, 12);
   });

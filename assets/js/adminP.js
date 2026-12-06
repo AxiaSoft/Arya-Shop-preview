@@ -6830,6 +6830,65 @@ function aryHomeSlidesReset() {
 }
 window.aryHomeSlidesReset = aryHomeSlidesReset;
 
+// ── متن کنار لوگو و نقشهٔ گوگل ───────────────────────────────────
+function aryHomeBrandSet(patch) {
+  var brand = Object.assign({ text: '', color: '' }, (state.home && state.home.brand) || {}, patch || {});
+  aryHomePatch({ brand: brand });
+}
+window.aryHomeBrandSet = aryHomeBrandSet;
+
+function aryHomeBrandReset() {
+  aryHomeBrandSet({ text: '', color: '' });
+  if (window.toast) toast('متن و رنگ کنار لوگو به حالت خودکار برگشت', 'info');
+  render();
+}
+window.aryHomeBrandReset = aryHomeBrandReset;
+
+function aryHomeMapSet(patch) {
+  var map = Object.assign({ embed: '', coords: '', hidden: false }, (state.home && state.home.map) || {}, patch || {});
+  aryHomePatch({ map: map });
+}
+window.aryHomeMapSet = aryHomeMapSet;
+
+// دکمهٔ «اعتبارسنجی و ذخیره»: آدرس/کد iframe را تمیز و ذخیره می‌کند
+function aryHomeMapApplyUrl(raw) {
+  var el = document.getElementById('ary-map-embed-input');
+  var src = (raw != null ? raw : (el ? el.value : ''));
+  var url = (typeof aryMapUrl === 'function') ? aryMapUrl(src) : '';
+  if (!url) {
+    if (window.toast) toast('آدرس نقشه معتبر نیست — یک لینک embed از Google Maps (https) لازم است', 'error', 4200);
+    return false;
+  }
+  aryHomeMapSet({ embed: url });
+  if (window.toast) toast('نقشهٔ فوتر ثبت شد', 'success');
+  render();
+  return true;
+}
+window.aryHomeMapApplyUrl = aryHomeMapApplyUrl;
+
+// «۳۵.۷۲۴۸, ۵۱.۵۰۳۲» → آدرس embed گوگل‌مپ
+function aryHomeMapBuild() {
+  var el = document.getElementById('ary-map-coords-input');
+  var raw = el ? el.value : '';
+  var embed = (typeof aryMapFromCoords === 'function') ? aryMapFromCoords(raw, 16) : '';
+  if (!embed) {
+    if (window.toast) toast('مختصات درست نیست — نمونه: 35.7248, 51.5032', 'error', 4200);
+    return false;
+  }
+  aryHomeMapSet({ embed: embed, coords: String(raw).trim() });
+  if (window.toast) toast('نقشه از روی مختصات ساخته شد', 'success');
+  render();
+  return true;
+}
+window.aryHomeMapBuild = aryHomeMapBuild;
+
+function aryHomeMapReset() {
+  aryHomeMapSet({ embed: '', coords: '', hidden: false });
+  if (window.toast) toast('نقشهٔ پیش‌فرض سایت برگشت', 'info');
+  render();
+}
+window.aryHomeMapReset = aryHomeMapReset;
+
 // ── بنر پایانی و لوگوها ──────────────────────────────────────────
 function aryHomeCtaImg(input) {
   var file = input && input.files && input.files[0];
@@ -6914,6 +6973,8 @@ function renderAdminHomeEditor() {
     </div>`;
   };
   var logoFields = [['header', 'لوگوی هدر'], ['footer', 'لوگوی فوتر'], ['instagram', 'آیکون اینستاگرام'], ['telegram', 'آیکون تلگرام'], ['whatsapp', 'آیکون واتساپ']];
+  var brandColorHex = /^#[0-9a-f]{6}$/i.test(String(h.brand.color || '')) ? h.brand.color : '#ffffff';
+  var mapPreview = (typeof aryMapUrl === 'function') ? aryMapUrl(h.map.embed) : '';
   return `
     <div class="animate-fade max-w-4xl">
       <div class="flex flex-wrap items-center gap-3 mb-6">
@@ -6984,14 +7045,55 @@ function renderAdminHomeEditor() {
         </div>
       </section>
       <section class="glass rounded-2xl p-5 mt-5">
-        <h2 class="font-black text-sm mb-2 flex items-center gap-2 text-amber-300">${ai('shield','w-4 h-4')} لوگوهای سایت</h2>
+        <h2 class="font-black text-sm mb-2 flex items-center gap-2 text-amber-300">${ai('shield','w-4 h-4')} لوگوها و متن کنار لوگو</h2>
         <p class="text-[11px] text-white/45 mb-4 leading-6">لوگوی هدر و فوتر و سه آیکون شبکه‌های اجتماعی. «بازگشت به پیش‌فرض» همان فایل اصلی سایت را برمی‌گرداند.</p>
+        <div class="grid sm:grid-cols-2 gap-4 mb-5 rounded-xl border border-white/10 bg-black/20 p-4">
+          <div>
+            <label class="block text-[11px] text-white/50 mb-1 font-bold">متن کنار لوگو</label>
+            <input class="input-style w-full text-sm" value="${escapeHtml(h.brand.text)}" placeholder="${escapeHtml(config.store_name)}" oninput="aryHomeBrandSet({text: this.value})">
+            <p class="text-[10px] text-white/35 mt-1">خالی = نام فروشگاه (${escapeHtml(config.store_name)})</p>
+          </div>
+          <div>
+            <label class="block text-[11px] text-white/50 mb-1 font-bold">رنگ متن</label>
+            <div class="flex items-center gap-2">
+              <input type="color" value="${brandColorHex}" title="انتخاب رنگ متن" class="h-9 w-12 rounded-lg bg-transparent border border-white/15 cursor-pointer p-0.5" oninput="aryHomeBrandSet({color: this.value})">
+              <span class="text-[11px] font-mono text-white/55" dir="ltr">${h.brand.color ? escapeHtml(h.brand.color) : 'خودکار'}</span>
+              <button type="button" class="ms-auto h-9 px-3 rounded-xl text-[10px] font-black bg-white/5 text-white/55 hover:bg-white/10 transition" onclick="aryHomeBrandReset()">خودکار</button>
+            </div>
+            <p class="text-[10px] text-white/35 mt-1">بدون رنگ: در دارک‌مود سفید و در لایت‌مود مشکی</p>
+          </div>
+        </div>
         <div class="grid sm:grid-cols-2 gap-4">
           ${logoFields.map(function (lf) { return `<div>
             <label class="block text-[11px] text-white/50 mb-1 font-bold">${lf[1]}</label>
             ${aryHomeImgPicker({ key: 'logo-' + lf[0], value: h.logos[lf[0]], onPick: `aryHomeLogoImg('${lf[0]}', this)`, onClear: `aryHomeLogoReset('${lf[0]}')`, clearLabel: 'بازگشت به پیش‌فرض', hideUrl: true })}
           </div>`; }).join('')}
         </div>
+      </section>
+
+      <section class="glass rounded-2xl p-5 mt-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <h2 class="font-black text-sm flex items-center gap-2 text-sky-300">${ai('map','w-4 h-4')} نقشهٔ گوگل (فوتر)</h2>
+          <button type="button" class="h-8 px-3 rounded-lg text-[10px] font-black bg-white/5 text-white/55 hover:bg-white/10 transition" onclick="aryHomeMapReset()">نقشهٔ پیش‌فرض</button>
+        </div>
+        <p class="text-[11px] text-white/45 mb-4 leading-6">در Google Maps روی Share → Embed a map بزنید و کد iframe یا فقط آدرس embed را اینجا بچسبانید. فقط دامنه‌های گوگل‌مپ با https پذیرفته می‌شود.</p>
+        <label class="block text-[11px] text-white/50 mb-1 font-bold">آدرس embed یا کد iframe</label>
+        <textarea id="ary-map-embed-input" class="input-style w-full text-[11px] font-mono leading-5" rows="2" dir="ltr" placeholder="https://www.google.com/maps/embed?pb=…" oninput="aryHomeMapSet({embed: this.value})">${escapeHtml(h.map.embed)}</textarea>
+        <div class="flex flex-wrap items-center gap-3 mt-2">
+          <button type="button" class="h-9 px-3 rounded-xl text-[11px] font-bold bg-blue-500/15 text-blue-300 hover:bg-blue-500/25 transition" onclick="aryHomeMapApplyUrl()">اعتبارسنجی و ذخیره</button>
+          <label class="flex items-center gap-2 text-[11px] text-white/70 font-bold cursor-pointer">
+            <input type="checkbox" class="w-4 h-4 accent-blue-500" ${h.map.hidden ? '' : 'checked'} onchange="aryHomeMapSet({hidden: !this.checked})">
+            نمایش نقشه در فوتر
+          </label>
+        </div>
+        <div class="mt-4 grid sm:grid-cols-[1fr_auto] gap-2 items-end">
+          <div>
+            <label class="block text-[11px] text-white/50 mb-1 font-bold">یا مختصات (عرض، طول)</label>
+            <input id="ary-map-coords-input" class="input-style w-full text-sm font-mono" dir="ltr" placeholder="35.7248, 51.5032" value="${escapeHtml(h.map.coords)}" oninput="aryHomeMapSet({coords: this.value})">
+          </div>
+          <button type="button" class="h-10 px-3 rounded-xl text-[11px] font-bold bg-white/5 text-white/70 hover:bg-white/10 transition whitespace-nowrap" onclick="aryHomeMapBuild()">ساخت نقشه از مختصات</button>
+        </div>
+        ${mapPreview ? `<div class="mt-3 rounded-xl overflow-hidden border border-white/10" style="height:140px"><iframe title="پیش‌نمایش نقشه" src="${mapPreview}" width="100%" height="100%" style="border:0" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe></div>` : '<p class="text-[10px] text-white/35 mt-3">هنوز نقشهٔ سفارشی ثبت نشده — نقشهٔ پیش‌فرض سایت نمایش داده می‌شود.</p>'}
       </section>
 
       <p class="text-[10px] text-white/40 mt-4 text-center">همهٔ تغییرات بلافاصله در سایت اعمال می‌شود — تصویرها هنگام انتخاب خودکار فشرده می‌شوند (حداکثر ۱۶۰۰ پیکسل، JPEG) و نیازی به آوردن لینک نیست.</p>
