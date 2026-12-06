@@ -110,7 +110,9 @@ function renderHomePage() {
 
   const aboutBlocks = (Array.isArray(state.aboutBlocks) && state.aboutBlocks.length) ? state.aboutBlocks : (window.ARYA_ABOUT_DEFAULTS || []);
 
-  const heroSlides = (window.aryHeroSlides || []).filter(sl => sl && sl.img);
+  // اسلایدهای اسلایدر: اول از پنل (state.home.slides)، بعد پیش‌فرض configuration.js
+  const heroSlides = (((HB && Array.isArray(HB.slides) && HB.slides.length) ? HB.slides : (window.aryHeroSlides || []))
+    .filter(sl => sl && sl.img));
   const slidesHtml = heroSlides.map((sl, i) =>
     `<div class="ary-hero-slide ${i === 0 ? 'is-on' : ''}" data-idx="${i}" style="background-image:url('${sl.img}')"></div>`
   ).join('');
@@ -333,7 +335,7 @@ function renderHomePage() {
         <div class="max-w-7xl mx-auto px-4 lg:px-8">
 
           <div class="bg-hero-gradient on-media rounded-3xl lg:rounded-[2.5rem] p-10 lg:p-20 text-center relative overflow-hidden">
-            <div class="ary-cta-banner" style="background-image:url('assets/img/home/cta-banner.jpg')"></div>
+            <div class="ary-cta-banner" style="background-image:url('${String((HB && HB.cta && HB.cta.image) || 'assets/img/home/cta-banner.jpg').replace(/'/g, '%27')}')"></div>
             <div class="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/45 to-slate-950/70"></div>
             <div class="absolute -bottom-10 -right-10 w-48 h-48 rounded-full bg-white/10 blur-3xl animate-float" style="animation-duration:7s"></div>
 

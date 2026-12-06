@@ -382,6 +382,18 @@ window.aryCatIcon = function (cat, extra) {
     if (e.key === 'Enter') applySearch();
   }
 
+  // لوگوهای سایت از پنل («صفحه اصلی») قابل تغییرند؛ خالی = فایل پیش‌فرض.
+  function aryLogo(key, fallback) {
+    try {
+      if (window.aryHome) {
+        var lg = (aryHome() || {}).logos || {};
+        if (lg[key]) return String(lg[key]);
+      }
+    } catch (e) {}
+    return fallback;
+  }
+  window.aryLogo = aryLogo;
+
   function renderHeader() {
     ensureHeaderStyles();
 
@@ -396,7 +408,7 @@ window.aryCatIcon = function (cat, extra) {
             
             <!-- Logo -->
             <button onclick="navigate('home')" class="flex items-center gap-3 group" type="button">
-              <img src="assets/img/logo/logo.png" alt="Logo" class="w-10 h-10 object-contain">
+              <img src="${aryLogo('header', 'assets/img/logo/logo.png')}" alt="Logo" class="w-10 h-10 object-contain">
               <span class="font-black text-lg lg:text-xl gradient-text hidden lg:block">${config.store_name}</span>
             </button>
             
@@ -595,7 +607,7 @@ window.aryCatIcon = function (cat, extra) {
             <!-- Brand -->
             <div class="col-span-2 md:col-span-1">
               <div class="flex items-center gap-3 mb-4">
-                <img src="assets/img/logo/logo.png" alt="Logo" class="w-10 h-10 object-contain">
+                <img src="${aryLogo('footer', 'assets/img/logo/logo.png')}" alt="Logo" class="w-10 h-10 object-contain">
                 <span class="font-black text-xl gradient-text">${config.store_name}</span>
               </div>
               <p class="text-white/60 text-sm leading-relaxed mb-6">
@@ -603,13 +615,13 @@ window.aryCatIcon = function (cat, extra) {
               </p>
               <div class="flex items-center justify-center gap-6 mt-6">
                 <a href="${socialLinks?.instagram || '#'}" target="_blank" class="transition hover:opacity-80">
-                  <img src="assets/img/logo/instagram.png" alt="Instagram" class="w-7 h-7 object-contain">
+                  <img src="${aryLogo('instagram', 'assets/img/logo/instagram.png')}" alt="Instagram" class="w-7 h-7 object-contain">
                 </a>
                 <a href="${socialLinks?.telegram || '#'}" target="_blank" class="transition hover:opacity-80">
-                  <img src="assets/img/logo/telegram.png" alt="Telegram" class="w-7 h-7 object-contain">
+                  <img src="${aryLogo('telegram', 'assets/img/logo/telegram.png')}" alt="Telegram" class="w-7 h-7 object-contain">
                 </a>
                 <a href="${socialLinks?.whatsapp || '#'}" target="_blank" class="transition hover:opacity-80">
-                  <img src="assets/img/logo/whatsapp.png" alt="WhatsApp" class="w-7 h-7 object-contain">
+                  <img src="${aryLogo('whatsapp', 'assets/img/logo/whatsapp.png')}" alt="WhatsApp" class="w-7 h-7 object-contain">
                 </a>
               </div>
             </div>

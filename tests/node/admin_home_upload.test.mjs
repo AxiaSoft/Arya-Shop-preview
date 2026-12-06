@@ -162,6 +162,53 @@ test('بدون هویت هم داشبورد پیام خوشامدگویی امن
   });
 });
 
+test('اسلایدر، بنر پایانی و لوگوها هم در همان تب آپلود دارند', async () => {
+  await withAdmin(async (w) => {
+    w.render(); await flush(w);
+    const app = w.document.getElementById('app');
+    const txt = app.textContent;
+    assert.match(txt, /اسلایدر صفحهٔ اصلی/);
+    assert.match(txt, /بنر پایانی \(CTA\)/);
+    assert.match(txt, /لوگوهای سایت/);
+    // هیرو ۱ + اسلاید پیش‌فرض ۲ + CTA ۱ + بلوک معرفی ۳ + لوگو ۵ = ۱۲
+    assert.equal(app.querySelectorAll('input[type="file"]').length, 12);
+  });
+});
+
+test('آپلود روی اسلاید پیش‌فرض، فهرست را می‌سازد و جایگزین می‌کند', async () => {
+  await withAdmin(async (w) => {
+    w.render(); await flush(w);
+    w.aryHomeSlideImg(0, { files: [fakeFile(w, 900, 's1.png', 'image/png')], value: '' });
+    await flush(w, 150);
+    const slides = w.state.home.slides || [];
+    assert.equal(slides.length, 2, 'هر دو اسلاید پیش‌فرض باید ماده‌ی‌یافته بمانند');
+    assert.match(String(slides[0].img), /^data:image\/png;base64,/);
+    assert.match(String(slides[1].img), /hero-slide-2/, 'اسلاید دوم باید همان پیش‌فرض باشد');
+
+    w.aryHomeSlideAdd(); await flush(w);
+    assert.equal((w.state.home.slides || []).length, 3);
+    w.aryHomeSlideDel(0); await flush(w);
+    assert.equal((w.state.home.slides || []).length, 2);
+    w.aryHomeSlidesReset(); await flush(w);
+    assert.equal(w.state.home.slides, null, 'بازنشانی باید اسلایدر را به پیش‌فرض برگرداند');
+  });
+});
+
+test('آپلود لوگو و بنر پایانی در state می‌نشیند', async () => {
+  await withAdmin(async (w) => {
+    w.render(); await flush(w);
+    w.aryHomeLogoImg('header', { files: [fakeFile(w, 700, 'logo.png', 'image/png')], value: '' });
+    await flush(w, 150);
+    assert.match(String(w.state.home.logos.header), /^data:image\/png;base64,/);
+    w.aryHomeLogoReset('header'); await flush(w);
+    assert.equal(w.state.home.logos.header, '', 'بازگشت به پیش‌فرض یعنی مقدار خالی');
+
+    w.aryHomeCtaImg({ files: [fakeFile(w, 800, 'cta.jpg', 'image/jpeg')], value: '' });
+    await flush(w, 150);
+    assert.match(String(w.state.home.cta.image), /^data:image\/jpeg;base64,/);
+  });
+});
+
 test('محتوای صفحهٔ اصلی (با تصویر آپلودی) بعد از رفرش می‌ماند', () => {
   const gs = rd('assets/js/global_state_management.js');
   const keys = gs.slice(gs.indexOf('PERSIST_KEYS'), gs.indexOf('];', gs.indexOf('PERSIST_KEYS')));
