@@ -460,6 +460,11 @@ function logout() {
     }
   }
 
+  // آیا همین سند، admin.html است؟ (ویترین در آن رندر نمی‌شود)
+  function onAdminHtmlFile() {
+    try { return /admin\.html(?:$|[?#])/i.test(location.pathname); } catch (e) { return false; }
+  }
+
   // ---------- Compose whole page ----------
   function composePage() {
     const mainHTML = safe(() => {
@@ -475,6 +480,10 @@ function logout() {
       if (state.isAdmin && state.page === 'admin') {
         return renderAdminPanel();
       }
+      // روی admin.html تا پیش از ورود، ویترین رندر نمی‌شود: پشت صفحهٔ ورود
+      // دیده نمی‌شود و فقط هزینهٔ رندر دارد (و اگر رندر ویترین خطا بدهد،
+      // کارت «خطا در رندر صفحه» بیهوده زیر صفحهٔ ورود می‌نشیند).
+      if (onAdminHtmlFile()) return '';
       switch (state.page) {
         case 'home':    return renderHomePage();
         case 'shop':    return renderShopPage();
