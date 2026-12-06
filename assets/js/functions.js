@@ -867,6 +867,16 @@ window.aryFocusTrap = (function () {
     }
   };
 })();
+// ── امضای تصویر: srcset/webp + ابعاد ثابت (جلوگیری از پرش چیدمان) ──
+// از نقشهٔ ARY_IMG_VARIANTS (img_variants.js) استفاده می‌کند؛ اگر نسخهٔ WebP
+// نبود، رشتهٔ خالی برمی‌گرداند و <img> همان src ساده را نگه می‌دارد.
+window.imgAttrsFor = function (src, sizes, eager) {
+  try {
+    if (!window.aryImgAttrs || !src) return '';
+    return window.aryImgAttrs(String(src), { sizes: sizes, eager: !!eager }) || '';
+  } catch (e) { return ''; }
+};
+
 // ── محتوای قابل‌ویرایش صفحهٔ اصلی (state.home + state.aboutBlocks) ──
 // نقشهٔ پیش‌فرض فوتر (اگر مدیر نقشه‌ای تنظیم نکند همین نمایش داده می‌شود)
 window.ARYA_DEFAULT_MAP_EMBED = 'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d809.7641054083018!2d51.503209039672846!3d35.72483089176731!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3f8e034310ea73a5%3A0xa0c3fb28da93acf6!2sSquare%202!5e0!3m2!1sen!2s!4v1769885074544!5m2!1sen!2s';

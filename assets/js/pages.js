@@ -128,7 +128,7 @@ function renderHomePage() {
       <!-- Hero Slider -->
       <section class="relative overflow-hidden">
         <div id="home-hero" class="bg-hero-gradient ary-hero on-media py-20 lg:py-32 rounded-b-[4rem] lg:rounded-b-[6rem] relative">
-          ${HERO.image ? `<img src="${String(HERO.image).replace(/"/g, '&quot;')}" alt="" class="absolute inset-0 w-full h-full object-cover pointer-events-none" onerror="this.remove()">` : ''}
+          ${HERO.image ? `<img src="${String(HERO.image).replace(/"/g, '&quot;')}"${imgAttrsFor(HERO.image, '(max-width: 768px) 100vw, 1376px', true)} alt="" class="absolute inset-0 w-full h-full object-cover pointer-events-none" onerror="this.remove()">` : ''}
           ${slidesHtml}
           ${HERO.overlay != null && HERO.overlay !== '' ? `<div class="absolute inset-0 z-[1]" style="background:rgba(4,10,26,${Math.min(.9, Math.max(0, Number(HERO.overlay) || 0) / 100)})"></div>` : `<div class="absolute inset-0 bg-gradient-to-b from-slate-950/65 via-slate-950/40 to-slate-950/75 z-[1]"></div>`}
 
@@ -264,7 +264,7 @@ function renderHomePage() {
                   >
                     <div class="relative aspect-square rounded-xl overflow-hidden bg-slate-950/25 mb-2">
                       ${img
-                        ? `<img src="${img}" alt="" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" loading="lazy">`
+                        ? `<img src="${img}"${imgAttrsFor(img, '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 420px')} alt="" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" loading="lazy">`
                         : `<div class="w-full h-full flex items-center justify-center text-white/45">${aryIcon('box','w-10 h-10')}</div>`}
                       ${discount > 0 ? `<span class="absolute top-1.5 right-1.5 bg-white text-rose-600 text-[10px] lg:text-xs font-black px-1.5 py-0.5 rounded-lg shadow">${discount}٪−</span>` : ''}
                     </div>
@@ -1532,7 +1532,7 @@ function renderProductRow(p, i) {
   return `
     <article class="glass rounded-2xl p-3 sm:p-4 flex items-stretch gap-3 sm:gap-5 animate-fade" style="animation-delay:${i * 0.04}s">
       <div class="w-24 sm:w-32 shrink-0 rounded-xl overflow-hidden bg-gradient-to-br from-blue-500/10 to-sky-600/10 flex items-center justify-center cursor-pointer relative" onclick="openProductById('${aryEsc(String(p.id))}')">
-        ${img ? `<img src="${img}" alt="" class="w-full h-24 sm:h-32 object-cover" loading="lazy">` : `<div class="flex items-center justify-center w-full h-24 sm:h-32 text-white/45">${aryIcon('box','w-8 h-8')}</div>`}
+        ${img ? `<img src="${img}"${imgAttrsFor(img, '(max-width: 640px) 100vw, 40vw')} alt="" class="w-full h-24 sm:h-32 object-cover" loading="lazy">` : `<div class="flex items-center justify-center w-full h-24 sm:h-32 text-white/45">${aryIcon('box','w-8 h-8')}</div>`}
         ${discount > 0 ? `<span class="absolute top-1 right-1 badge badge-discount text-[10px] py-0.5">${discount}٪−</span>` : ''}
       </div>
       <div class="flex-1 min-w-0 py-0.5 flex flex-col">
@@ -3137,7 +3137,7 @@ function renderProductPage() {
                 >
                   ${
                     img
-                      ? `<img src="${img}" alt="${product.title}" class="w-full h-full object-cover">`
+                      ? `<img src="${img}"${imgAttrsFor(img, '(max-width: 640px) 100vw, 50vw')} alt="${product.title}" class="w-full h-full object-cover">`
                       : `<div class="w-full h-full flex items-center justify-center text-white/45">${aryIcon('box','w-6 h-6')}</div>`
                   }
                 </button>
@@ -3484,7 +3484,7 @@ function renderProductPage() {
               <div class="w-full aspect-[4/3] rounded-xl overflow-hidden bg-black/30 mb-3 flex items-center justify-center">
                 ${
                   p.image || p.main_image
-                    ? `<img src="${p.image || p.main_image}" alt="${p.title}" class="w-full h-full object-contain">`
+                    ? `<img src="${p.image || p.main_image}"${imgAttrsFor(p.image || p.main_image, '(max-width: 640px) 100vw, 50vw')} alt="${p.title}" class="w-full h-full object-contain">`
                     : `<div class="flex justify-center text-white/45">${aryIcon('box', 'w-10 h-10')}</div>`
                 }
               </div>
@@ -5579,7 +5579,7 @@ function renderBlogPage() {
               <article class="glass card overflow-hidden group animate-fade" style="animation-delay:${i * 0.06}s">
                 <button type="button" class="block w-full text-right" onclick="aryOpenPost('${aryEsc(String(p.id))}')">
                   <div class="h-44 w-full overflow-hidden bg-gradient-to-br from-blue-600/30 to-sky-500/10 flex items-center justify-center">
-                    ${cover ? `<img loading="lazy" src="${aryEsc(cover)}" alt="" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.04]">` : `<span class="text-5xl font-black text-white/45">${aryEsc(String(p.title || 'آ').trim().charAt(0))}</span>`}
+                    ${cover ? `<img loading="lazy" src="${aryEsc(cover)}"${imgAttrsFor(cover, '(max-width: 768px) 100vw, 420px')} alt="" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.04]">` : `<span class="text-5xl font-black text-white/45">${aryEsc(String(p.title || 'آ').trim().charAt(0))}</span>`}
                   </div>
                   <div class="p-5 lg:p-6">
                     <div class="flex items-center gap-2 text-[10px] text-white/55 mb-2">
@@ -5624,7 +5624,7 @@ function renderArticlePage() {
           ${tags.map(t => `<span class="px-2.5 py-1 rounded-full bg-blue-500/12 text-blue-300 border border-blue-400/20 font-bold">${aryEsc(t)}</span>`).join('')}
         </div>
       </header>
-      ${p.cover ? `<figure class="mb-7"><img loading="lazy" src="${aryEsc(p.cover)}" alt="" class="w-full max-h-[420px] object-cover rounded-3xl border border-white/10"></figure>` : ''}
+      ${p.cover ? `<figure class="mb-7"><img loading="lazy" src="${aryEsc(p.cover)}"${imgAttrsFor(p.cover, '(max-width: 768px) 100vw, 900px')} alt="" class="w-full max-h-[420px] object-cover rounded-3xl border border-white/10"></figure>` : ''}
       ${p.excerpt ? `<p class="text-sm lg:text-base text-white/70 leading-8 border-r-4 border-blue-500/70 pr-4 py-1 mb-7 bg-white/[0.03] rounded-l-xl">${aryEsc(p.excerpt)}</p>` : ''}
       <article class="prose-arya text-[15px] leading-8 text-white/85 [&_h2]:text-xl [&_h2]:font-black [&_h2]:mt-8 [&_h2]:mb-3 [&_h3]:text-base [&_h3]:font-bold [&_h3]:mt-6 [&_h3]:mb-2 [&_p]:mb-4 [&_ul]:list-disc [&_ul]:pr-5 [&_ul]:mb-4 [&_li]:mb-1.5 [&_img]:rounded-2xl [&_a]:text-blue-300 [&_a]:underline">${p.body || ''}</article>
       ${renderPostMedia(p.media)}

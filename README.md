@@ -135,6 +135,25 @@ NODE_PATH=… node --test tests/node/mobile_menu_icons.test.mjs      # ۱۰ تس
 NODE_PATH=… node --test tests/node/filter_panel.test.mjs           # ۵ تست باز/بستهٔ پنل فیلتر و قفل اسکرول مشترک (jsdom)
 ```
 
+## بیلد، بررسی‌ها و CI
+
+```bash
+npm ci                 # وابستگی‌های توسعه (tailwindcss، jsdom)
+npm run build:css      # ساخت assets/css/tailwind.css از tailwind.config.js (۷۹KB / ۱۴KB گزیپ)
+npm run check          # ۱۵ بررسی استاتیک (مسیرها، SEO، a11y، پرداخت، فاکتور، PWA، …)
+npm test               # ۷۹ تست Node/jsdom
+npm run lint:php       # php -l روی همهٔ فایل‌های PHP
+```
+
+- CSS تِیلویند **از پیش ساخته** می‌شود؛ بستهٔ زمان‌اجرای `assets/js/tailwind-cdn.js`
+  (۳۹۷KB) دیگر بارگذاری نمی‌شود و فقط برای بازگشت در ریپو مانده است.
+  اگر کلاس تازه‌ای اضافه کردید: `npm run build:css` و کامیت `assets/css/tailwind.css`.
+- `.github/workflows/ci.yml` روی هر push و PR اجرا می‌شود: تست‌های Node، تست‌های PHP،
+  بررسی‌های استاتیک و کنترل هم‌خوانی بیلد CSS (اگر CSS با سورس یکی نباشد، CI قرمز می‌شود).
+- فونت وزیرمتن خودمیزبان است (`assets/fonts/`, `assets/css/fonts.css`) و با `preload` می‌آید.
+- `sw.js` دارایی‌های استاتیک را کش می‌کند (بازدید دوم بدون شبکه) و صفحهٔ آفلاین نشان می‌دهد.
+  با هر انتشار، `CACHE_VERSION` را با همان استمپ HTMLها یکی نگه دارید.
+
 ## ساختار
 
 ```
