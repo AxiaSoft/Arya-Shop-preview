@@ -5494,7 +5494,7 @@ function renderAdminBlogEditor() {
           <button type="button" class="p-1.5 rounded-lg glass text-xs" title="بالا" onclick="aryAdminBlogMediaMove(${i},-1)" ${i === 0 ? 'disabled' : ''}>↑</button>
           <button type="button" class="p-1.5 rounded-lg glass text-xs" title="پایین" onclick="aryAdminBlogMediaMove(${i},1)" ${i === m.media.length - 1 ? 'disabled' : ''}>↓</button>
           <button type="button" class="p-1.5 rounded-lg glass text-blue-300 hover:bg-blue-500/15" title="درج در انتهای متن مقاله" onclick="aryBlogWpMediaInsert(${i})">${ico('image-line')}</button>
-          <button type="button" class="p-1.5 rounded-lg text-rose-400 hover:bg-rose-500/15 text-xs" title="حذف" onclick="aryAdminBlogMediaDel(${i})">✕</button>
+          <button type="button" class="p-1.5 rounded-lg text-rose-400 hover:bg-rose-500/15 text-xs" title="حذف" onclick="aryAdminBlogMediaDel(${i})">${typeof aryIcon === 'function' ? aryIcon('x','w-3.5 h-3.5') : ''}</button>
         </span>
       </div>
       <input class="input-style w-full text-xs" dir="ltr" placeholder="آدرس فایل (https://…) یا URL ویدیو" value="${escAttr(md.url || '')}" oninput="state.blogEdit.media[${i}].url=this.value">
@@ -5730,7 +5730,7 @@ window.aryWpDecorateMedia = function () {
     ui.innerHTML = '<span class="ary-wp-media-grip" title="برای جابه‌جایی، بلوک را بکشید">⋮⋮</span>'
       + '<button type="button" title="انتقال به بالای بلوک قبلی" aria-label="انتقال به بالا" onclick="event.preventDefault();event.stopPropagation();window.aryWpMediaMove \u0026\u0026 aryWpMediaMove(this.closest(\'figure\'), -1)">↑</button>'
       + '<button type="button" title="انتقال به پایینِ بلوک بعدی" aria-label="انتقال به پایین" onclick="event.preventDefault();event.stopPropagation();window.aryWpMediaMove \u0026\u0026 aryWpMediaMove(this.closest(\'figure\'), 1)">↓</button>'
-      + '<button type="button" class="is-danger" title="حذف از متن (ردیف تنظیمات پایین می‌ماند)" aria-label="حذف بلوک از متن" onclick="event.preventDefault();event.stopPropagation();window.aryWpMediaDetach \u0026\u0026 aryWpMediaDetach(this.closest(\'figure\'))">✕</button>';
+      + '<button type="button" class="is-danger" title="حذف از متن (ردیف تنظیمات پایین می‌ماند)" aria-label="حذف بلوک از متن" onclick="event.preventDefault();event.stopPropagation();window.aryWpMediaDetach \u0026\u0026 aryWpMediaDetach(this.closest(\'figure\'))">' + ((typeof aryIcon === 'function') ? aryIcon('x','w-3.5 h-3.5') : '✕') + '</button>';
     f.appendChild(ui);
   });
   if (window.aryWpMediaDndOn) window.aryWpMediaDndOn(b);
@@ -6536,7 +6536,7 @@ function renderAdminCouponModal() {
 // ═══════ نقشهٔ موقعیت سفارش — داخل پنل (بدون تب مرورگر) ═══════
 function aryShowOrderMap(lat, lng) {
   let m = document.getElementById('ary-order-map');
-  if (!m) { m = document.createElement('div'); m.id = 'ary-order-map'; m.className = 'fixed inset-0 z-[210] hidden items-center justify-center p-4 modal-overlay'; m.innerHTML = '<div class="glass-strong rounded-3xl w-full max-w-3xl overflow-hidden animate-scale"><div class="flex items-center justify-between px-4 py-2.5 border-b border-white/10"><b class="text-sm">موقعیت روی نقشه</b><button type="button" class="p-1.5 rounded-lg hover:bg-white/10 text-white/70" onclick="document.getElementById(\'ary-order-map\').classList.add(\'hidden\');document.getElementById(\'ary-order-map\').classList.remove(\'flex\')">✕</button></div><iframe title="نقشه" class="w-full h-[60vh] border-0" src="about:blank"></iframe></div>'; document.body.appendChild(m); m.addEventListener('click', function (e) { if (e.target === m) { m.classList.add('hidden'); m.classList.remove('flex'); } }); }
+  if (!m) { m = document.createElement('div'); m.id = 'ary-order-map'; m.className = 'fixed inset-0 z-[210] hidden items-center justify-center p-4 modal-overlay'; m.innerHTML = '<div class="glass-strong rounded-3xl w-full max-w-3xl overflow-hidden animate-scale"><div class="flex items-center justify-between px-4 py-2.5 border-b border-white/10"><b class="text-sm">موقعیت روی نقشه</b><button type="button" class="p-1.5 rounded-lg hover:bg-white/10 text-white/70" onclick="document.getElementById(\'ary-order-map\').classList.add(\'hidden\');document.getElementById(\'ary-order-map\').classList.remove(\'flex\')">' + ((typeof aryIcon === 'function') ? aryIcon('x','w-4 h-4') : '✕') + '</button></div><iframe title="نقشه" class="w-full h-[60vh] border-0" src="about:blank"></iframe></div>'; document.body.appendChild(m); m.addEventListener('click', function (e) { if (e.target === m) { m.classList.add('hidden'); m.classList.remove('flex'); } }); }
   const f = m.querySelector('iframe'); f.src = 'https://www.openstreetmap.org/export/embed.html?bbox=' + (lng - .006) + '%2C' + (lat - .004) + '%2C' + (lng + .006) + '%2C' + (lat + .004) + '&layer=mapnik&marker=' + lat + '%2C' + lng;
   m.classList.remove('hidden'); m.classList.add('flex');
 }

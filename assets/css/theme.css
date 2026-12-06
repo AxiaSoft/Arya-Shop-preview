@@ -885,6 +885,17 @@ svg text { font-family: inherit; }
    r53 — این قانون نباید ابزارهای پاسخive مخفی‌کننده (md:hidden / lg:hidden) را بازنویسی کند؛
    وگرنه همبرگر هدر در دسکتاپ نشت می‌کند (اولویت spec بالاتر از کلاس تک‌تایی) */
 html[data-aria-theme] button > svg { display: inline-block; vertical-align: middle; }
+/* آیکون تکِ دکمه: بدون دست‌زدن به display خودِ دکمه (تا md:hidden / lg:hidden
+   نشکند) فقط svg را block می‌کنیم؛ این‌طور خط‌مبنا/فضای حروف اضافه حذف و
+   آیکون دقیقاً وسطِ دکمه می‌نشیند. */
+html[data-aria-theme] button > svg.ary-ic:only-child,
+html[data-aria-theme] a > svg.ary-ic:only-child,
+html[data-aria-theme] button > .ary-ic:only-child { display: block; margin-inline: auto; }
+html[data-aria-theme] button > span:only-child:has(> svg:only-child),
+html[data-aria-theme] a > span:only-child:has(> svg:only-child) {
+  display: flex; align-items: center; justify-content: center; line-height: 0;
+  width: 100%; height: 100%;
+}
 html[data-aria-theme] button:has(> svg:only-child):not(.md\:hidden):not(.lg\:hidden):not(.sm\:hidden),
 html[data-aria-theme] button:has(> span:only-child > svg:only-child):not(.md\:hidden):not(.lg\:hidden):not(.sm\:hidden),
 html[data-aria-theme] button:has(> i:only-child):not(.md\:hidden):not(.lg\:hidden):not(.sm\:hidden) { display: inline-flex; align-items: center; justify-content: center; line-height: 0; }
@@ -1023,6 +1034,7 @@ html[data-aria-theme] .animate-fade-up { animation-timing-function: cubic-bezier
 @media (prefers-reduced-motion: reduce) {
   html[data-aria-theme] header .ary-catbtn, html[data-aria-theme] .ary-catitem,
   html[data-aria-theme] header .as-hbtn, html[data-aria-theme] header .btn-primary { transition: none; transform: none; }
+  .mobile-menu { transition: none !important; }
   .mobile-menu .gpt5-drawer { transition: none; transform: none; }
   html[data-aria-theme] .animate-fade, html[data-aria-theme] .animate-fade-up { animation: none; }
 }
