@@ -126,7 +126,7 @@ NODE_PATH=… node --test tests/node/pages_routing.test.mjs    # ۱۰ تست م�
 NODE_PATH=… node --test tests/node/admin_home_upload.test.mjs # ۱۱ تست آپلود تصاویر هوم/اسلایدر/لوگو + خوشامدگویی (jsdom)
 NODE_PATH=… node --test tests/node/home_media_customize.test.mjs # ۶ تست نمایش تصاویر سفارشی در ویترین (jsdom)
 NODE_PATH=… node --test tests/node/brand_map.test.mjs            # ۱۴ تست متن/رنگ کنار لوگو + نقشهٔ گوگل فوتر (jsdom)
-NODE_PATH=… node --test tests/node/about_editor.test.mjs          # ۹ تست ویرایش «معرفی مجموعه» + رندر بی‌پرش پنل (jsdom)
+NODE_PATH=… node --test tests/node/about_editor.test.mjs          # ۱۱ تست ویرایش «معرفی مجموعه» + رندر بی‌پرش/حفظ فوکوس پنل (jsdom)
 ```
 
 ## ساختار

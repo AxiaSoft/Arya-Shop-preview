@@ -675,6 +675,8 @@ function logout() {
 
   // ---------- Expose ----------
   window.render = render;
+  // قلاب تست: فقط وقتی صفحه صریحاً بخواهد (tests/node) در دسترس است
+  if (window.__ARY_TEST_HOOKS) window.aryKeepState = { capture: captureKeepState, restore: restoreKeepState };
 
   // ---------- Initial render ----------
   render();
