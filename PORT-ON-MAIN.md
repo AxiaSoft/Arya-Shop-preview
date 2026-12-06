@@ -213,7 +213,8 @@ setter runs, and both the `AppState` subscriber and the `notify()` fallback rend
 keeps focus and the page keeps its scroll. Two related fixes in `functions.js`: the "scroll to top" now only
 fires when the *page* actually changed (`!samePage` instead of `state.prevPage !== state.page`, which was true
 forever in the panel), and focus restore now works for fields without an `id` (by `oninput` signature + index).
-New test: `tests/node/about_editor.test.mjs` (9).
+New test: `tests/node/about_editor.test.mjs` (11) — including focus/caret restoration through
+`window.aryKeepState`, a hook that only exists when `__ARY_TEST_HOOKS` is set.
 
 ## What is left
 
@@ -230,7 +231,7 @@ TOTP second factor.
 `identity_site` 33 · `identity_admin` 22 · `pagination` 19 · `images` 18 · `email_admin` 31 ·
 `sms_admin` 31 · `routing` 21 · `seo` 28 · `payments` 111 · `payments_admin` 39 · `invoice` 72 · `invoice_ui` 12 · `shipping` 28 · `sitemap` 19 · `seo_ld` 27 · `carriers_ui` 27 → **701 checks**, plus main's `tests/aria-regression.test.js` (r40→r46 ALL GREEN),
 `php -l` on 22 files, and the Node suites `tests/node/pages_assets.test.mjs` (6) + `tests/node/pages_routing.test.mjs` (10)
-+ `tests/node/admin_home_upload.test.mjs` (11) + `tests/node/home_media_customize.test.mjs` (6) + `tests/node/brand_map.test.mjs` (14) + `tests/node/about_editor.test.mjs` (9).
++ `tests/node/admin_home_upload.test.mjs` (11) + `tests/node/home_media_customize.test.mjs` (6) + `tests/node/brand_map.test.mjs` (14) + `tests/node/about_editor.test.mjs` (11).
 
 ## Persian summary
 

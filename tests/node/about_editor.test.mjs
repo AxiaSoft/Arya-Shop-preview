@@ -244,3 +244,61 @@ test('پنل: پرچم تایپ بی‌صدا فقط زمان تایپ فعال 
     assert.ok(renders >= 1, 'تغییر عادی state باید پنل را رندر کند');
   });
 });
+
+// ── ۳) حفظ فوکوس و اسکرول در رندر ─────────────────────────────────
+function bootStoreWithHooks() {
+  const w = baseWindow('index.html');
+  w.__ARY_TEST_HOOKS = true;
+  w.eval(SITE_FILES.map((f) => rd('assets/js/' + f) + '\n;\n').join('\n'));
+  w.state.products = []; w.state.orders = []; w.state.categories = []; w.state.page = 'home';
+  return w;
+}
+
+test('رندر: فوکوس فیلد دارای id و مکان‌نمای آن حفظ می‌شود', async () => {
+  await withWin(bootStoreWithHooks, async (w) => {
+    w.render(); await flush(w, 160);
+    const first = w.document.getElementById('header-search');
+    assert.ok(first, 'فیلد جستجوی هدر باید باشد');
+    first.focus();
+    assert.equal(w.document.activeElement, first, 'فوکوس اولیه');
+    try { first.setSelectionRange(2, 2); } catch (e) {}
+
+    const before = w.document.getElementById('app').innerHTML;
+    w.state.searchQuery = 'هدفون'; // مقدار فیلد بعد از رندر باید برگردد تا مکان‌نما معنا داشته باشد
+    w.state.cart = [{ id: 'p1', title: 'کالای تست', price: 100, qty: 2 }]; // تغییر واقعی در مارک‌آپ خانه
+    w.render();
+    await flush(w, 160);
+
+    assert.notEqual(w.document.getElementById('app').innerHTML, before, 'صفحه باید واقعاً رندر شده باشد');
+    const second = w.document.getElementById('header-search');
+    assert.equal(w.document.activeElement, second, 'همان فیلد باید فوکوس را پس بگیرد');
+    // مکان‌نمای این فیلد عمداً به state وصل نیست («بدون رندر مجدد»)، پس مقدارش
+    // بعد از رندر خالی است و تنها بازگشت فوکوس اینجا تضمین می‌شود؛ بازگشت
+    // مکان‌نما در تست بعدی (فیلد با مقدار واقعی) بررسی می‌شود.
+  });
+});
+
+test('رندر: فیلد بدون id هم با امضای oninput فوکوسش را پس می‌گیرد', async () => {
+  await withWin(bootStoreWithHooks, async (w) => {
+    assert.ok(w.aryKeepState, 'قلاب تست فعال باشد');
+    const host = w.document.createElement('div');
+    host.id = 'keep-host';
+    host.innerHTML =
+      '<input id="" placeholder="اول" oninput="void 0">' +
+      '<textarea oninput="aryKeepState_test(this.value)">متن</textarea>' +
+      '<input placeholder="آخر" oninput="void 0">';
+    w.document.body.appendChild(host);
+    const target = host.querySelector('textarea');
+    target.focus();
+    try { target.setSelectionRange(1, 1); } catch (e) {}
+
+    const keep = w.aryKeepState.capture(host);
+    host.innerHTML = host.innerHTML; // بازسازی DOM مثل رندر واقعی
+    w.aryKeepState.restore(host, keep);
+
+    const now = w.document.activeElement;
+    assert.equal(now.tagName, 'TEXTAREA', 'همان نوع فیلد باید فوکوس بگیرد');
+    assert.equal(now.getAttribute('oninput'), 'aryKeepState_test(this.value)');
+    assert.equal(now.selectionStart, 1, 'مکان‌نما حفظ شود');
+  });
+});
