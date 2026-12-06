@@ -781,6 +781,9 @@ function aryClearCoupon() {
   try { if (window.AppState) AppState.set({ appliedCoupon: null }); else if (window.render) render(); } catch (e) { if (window.render) render(); }
 }
 // ── محتوای قابل‌ویرایش صفحهٔ اصلی (state.home + state.aboutBlocks) ──
+// نقشهٔ پیش‌فرض فوتر (اگر مدیر نقشه‌ای تنظیم نکند همین نمایش داده می‌شود)
+window.ARYA_DEFAULT_MAP_EMBED = 'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d809.7641054083018!2d51.503209039672846!3d35.72483089176731!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3f8e034310ea73a5%3A0xa0c3fb28da93acf6!2sSquare%202!5e0!3m2!1sen!2s!4v1769885074544!5m2!1sen!2s';
+
 window.ARYA_ABOUT_DEFAULTS = [
   { id: 'about1', title: 'اصالت کالا، خط قرمز ما', text: 'تمام محصولات از تأمین‌کنندهٔ رسمی و با گارانتی اصالت عرضه می‌شوند؛ هر کالایی که اصل نباشد، بدون قید و شرط پس گرفته می‌شود.', image: 'about1.jpg', stat_n: '۱۲+', stat_l: 'سال تجربه' },
   { id: 'about2', title: 'ارسال سریع و شفاف', text: 'بسته‌بندی حرفه‌ای، کد رهگیری آنی و بازهٔ زمانی مشخص برای تحویل — وضعیت سفارش را در هر لحظه در پنل کاربری ببینید.', image: 'about2.jpg', stat_n: '۲۴س', stat_l: 'تحویل در تهران' },
@@ -793,6 +796,10 @@ function aryHome() {
     deals_title: 'شگفت‌انگیزهای امروز', deals_sub: '', about_title: 'معرفی مجموعه',
     // تصویر بنر پایانی صفحهٔ اصلی (CTA)
     cta: { image: 'assets/img/home/cta-banner.jpg' },
+    // متن کنار لوگو (هدر و فوتر) + رنگ آن؛ رنگ خالی = خودکار (دارک سفید، لایت مشکی)
+    brand: { text: '', color: '' },
+    // نقشهٔ گوگل فوتر: آدرس embed یا مختصات؛ hidden = نقشه نمایش داده نشود
+    map: { embed: '', coords: '', hidden: false },
     // لوگوهای سایت: هدر، فوتر (برند) و سه آیکون شبکه‌های اجتماعی
     logos: {
       header: 'assets/img/logo/logo.png',
@@ -819,16 +826,54 @@ function aryHome() {
   var srcLogos = (h.logos && typeof h.logos === 'object') ? h.logos : {};
   Object.keys(d.logos).forEach(function (k) { logos[k] = srcLogos[k] ? String(srcLogos[k]) : d.logos[k]; });
   var cta = { image: (h.cta && h.cta.image) ? String(h.cta.image) : d.cta.image };
+  var brand = {
+    text: (h.brand && h.brand.text) ? String(h.brand.text) : '',
+    color: (h.brand && h.brand.color) ? String(h.brand.color) : ''
+  };
+  var srcMap = (h.map && typeof h.map === 'object') ? h.map : {};
+  var map = {
+    embed: srcMap.embed ? String(srcMap.embed) : '',
+    coords: srcMap.coords ? String(srcMap.coords) : '',
+    hidden: !!srcMap.hidden
+  };
   return {
     hero: hero,
     deals_title: h.deals_title || d.deals_title,
     deals_sub: h.deals_sub != null ? h.deals_sub : d.deals_sub,
     about_title: h.about_title || d.about_title,
     about_blocks: (Array.isArray(state.aboutBlocks) && state.aboutBlocks.length) ? state.aboutBlocks : window.ARYA_ABOUT_DEFAULTS,
-    slides: slides, logos: logos, cta: cta
+    slides: slides, logos: logos, cta: cta, brand: brand, map: map
   };
 }
 window.aryHome = aryHome;
+
+// ── نقشهٔ گوگل: ورودی مدیر را امن و کانونی می‌کند ──────────────────
+// ورودی می‌تواند آدرس embed، یا کد کامل <iframe> باشد؛ فقط دامنه‌های گوگل‌مپ
+// و فقط https پذیرفته می‌شوند تا iframe به جای دیگری اشاره نکند.
+function aryMapUrl(raw) {
+  var s = String(raw == null ? '' : raw).trim();
+  if (!s) return '';
+  var m = s.match(/src\s*=\s*["']([^"']+)["']/i); // کد iframe چسبانده شده
+  if (m) s = m[1].trim();
+  if (s.indexOf('//') === 0) s = 'https:' + s;
+  if (!/^https:\/\//i.test(s)) return '';
+  // فقط دامنه‌هایی که CSP صفحه هم اجازه می‌دهد
+  if (!/^https:\/\/((www|maps)\.)?google\.com\/maps/i.test(s)) return '';
+  return s;
+}
+window.aryMapUrl = aryMapUrl;
+
+// «۳۵.۷۲۴۸, ۵۱.۵۰۳۲» → آدرس embed
+function aryMapFromCoords(raw, zoom) {
+  var m = String(raw || '').match(/^\s*(-?\d{1,3}(?:\.\d+)?)\s*[,، ]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/);
+  if (!m) return '';
+  var lat = Number(m[1]), lng = Number(m[2]);
+  if (!isFinite(lat) || !isFinite(lng)) return '';
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return '';
+  var z = Math.min(21, Math.max(1, Number(zoom) || 16));
+  return 'https://maps.google.com/maps?q=' + lat + ',' + lng + '&z=' + z + '&output=embed';
+}
+window.aryMapFromCoords = aryMapFromCoords;
 
 function aryCartPricing() {
   const subtotal = getCartTotal();

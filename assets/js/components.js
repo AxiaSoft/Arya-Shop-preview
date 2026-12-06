@@ -394,6 +394,60 @@ window.aryCatIcon = function (cat, extra) {
   }
   window.aryLogo = aryLogo;
 
+  // متن کنار لوگو (هدر/فوتر): پیش‌فرض همان نام فروشگاه؛ رنگ انتخابی پنل یا
+  // «خودکار» (دارک سفید، لایت مشکی — در theme.css).
+  // escapeHtml فقط در پنل تعریف شده؛ ویترین نسخهٔ خودش را دارد
+  function aryBrandEsc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  window.aryBrandEsc = aryBrandEsc; // فوتر در بلوک جداگانه است و از همین نسخه استفاده می‌کند
+
+  function aryBrandText() {
+    try {
+      if (window.aryHome) {
+        var b = (aryHome() || {}).brand || {};
+        if (b.text) return String(b.text);
+      }
+    } catch (e) {}
+    return config.store_name;
+  }
+  window.aryBrandText = aryBrandText;
+
+  function aryBrandStyle() {
+    try {
+      if (window.aryHome) {
+        var c = String(((aryHome() || {}).brand || {}).color || '').trim();
+        // فقط رنگ معتبر (hex یا rgb) تا مقدار دلخواه وارد style نشود
+        if (/^#[0-9a-f]{3,8}$/i.test(c) || /^rgba?\([0-9.,\s%]+\)$/i.test(c) || /^hsla?\([0-9.,\s%deg]+\)$/i.test(c)) {
+          return ' style="color:' + c + '"';
+        }
+      }
+    } catch (e) {}
+    return '';
+  }
+  window.aryBrandStyle = aryBrandStyle;
+
+  // آدرس iframe نقشهٔ فوتر: مقدار معتبر پنل، وگرنه نقشهٔ پیش‌فرض؛ hidden = بدون نقشه
+  function aryMapEmbed() {
+    try {
+      var m = (window.aryHome ? ((aryHome() || {}).map || {}) : {});
+      if (m.hidden) return '';
+      if (m.embed) {
+        var safe = (typeof aryMapUrl === 'function') ? aryMapUrl(m.embed) : '';
+        if (safe) return safe;
+      }
+      if (m.coords && typeof aryMapFromCoords === 'function') {
+        var fromCoords = aryMapFromCoords(m.coords, 16);
+        if (fromCoords) return fromCoords;
+      }
+    } catch (e) {}
+    return window.ARYA_DEFAULT_MAP_EMBED || '';
+  }
+  window.aryMapEmbed = aryMapEmbed;
+
   function renderHeader() {
     ensureHeaderStyles();
 
@@ -409,7 +463,7 @@ window.aryCatIcon = function (cat, extra) {
             <!-- Logo -->
             <button onclick="navigate('home')" class="flex items-center gap-3 group" type="button">
               <img src="${aryLogo('header', 'assets/img/logo/logo.png')}" alt="Logo" class="w-10 h-10 object-contain">
-              <span class="font-black text-lg lg:text-xl gradient-text hidden lg:block">${config.store_name}</span>
+              <span class="font-black text-lg lg:text-xl ary-brand-text hidden lg:block"${aryBrandStyle()}>${aryBrandEsc(aryBrandText())}</span>
             </button>
             
             <!-- Desktop Navigation -->
@@ -598,6 +652,7 @@ window.aryCatIcon = function (cat, extra) {
 
     // اگر trustBadges تعریف نشده بود، یک آرایه خالی باشد
     const badges = Array.isArray(window.trustBadges) ? window.trustBadges : [];
+    const mapEmbed = (typeof aryMapEmbed === 'function') ? aryMapEmbed() : (window.ARYA_DEFAULT_MAP_EMBED || '');
 
     return `
       <footer class="glass border-t border-white/5 mt-16" aria-label="پاورقی سایت">
@@ -608,7 +663,7 @@ window.aryCatIcon = function (cat, extra) {
             <div class="col-span-2 md:col-span-1">
               <div class="flex items-center gap-3 mb-4">
                 <img src="${aryLogo('footer', 'assets/img/logo/logo.png')}" alt="Logo" class="w-10 h-10 object-contain">
-                <span class="font-black text-xl gradient-text">${config.store_name}</span>
+                <span class="font-black text-xl ary-brand-text"${aryBrandStyle()}>${aryBrandEsc(aryBrandText())}</span>
               </div>
               <p class="text-white/60 text-sm leading-relaxed mb-6">
                 ${config.hero_subtitle}
@@ -687,16 +742,13 @@ window.aryCatIcon = function (cat, extra) {
           </div>
         </div>
 
-        <!-- Google Map -->
-        <div class="mt-6">
+        <!-- Google Map (از پنل: تب صفحه اصلی → نقشه) -->
+        ${mapEmbed ? `<div class="mt-6">
           <div class="rounded-2xl overflow-hidden glass" style="height:200px;">
-            <iframe
-              title="موقعیت فروشگاه روی نقشه"
-              src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d809.7641054083018!2d51.503209039672846!3d35.72483089176731!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3f8e034310ea73a5%3A0xa0c3fb28da93acf6!2sSquare%202!5e0!3m2!1sen!2s!4v1769885074544!5m2!1sen!2s"
-              width="100%" height="100%" style="border:0;" allowfullscreen loading="lazy" referrerpolicy="no-referrer-when-downgrade">
-            </iframe>
+            <iframe title="موقعیت فروشگاه روی نقشه" src="${mapEmbed}" width="100%" height="100%"
+              style="border:0;" allowfullscreen loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
           </div>
-        </div>
+        </div>` : ''}
 
         <!-- Back-to-top button -->
         <div class="fixed bottom-6 left-6 z-[60] ary-to-top">
