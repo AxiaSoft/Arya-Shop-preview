@@ -4,6 +4,14 @@
 > جدول قابلیت‌ها و تصمیم‌ها در [`TIERS.md`](TIERS.md) است؛ آن سند مرجع «چه در چه سطحی» و این فایل مرجع «چطور پیاده کنم».
 > اگر تصمیمی عوض شد: اول `TIERS.md`، بعد همین فایل.
 
+## نام سطح‌ها
+
+| سطح | نام محصول | کلید داخلی | پرامپت |
+|---|---|---|---|
+| حرفه‌ای | **هما / Homa** | `pro` | پرامپت ۱ |
+| میان‌رده | **ارشا / Arsha** | `standard` | پرامپت ۲ |
+| اقتصادی | **مینو / Mino** | `lite` | پرامپت ۳ |
+
 ## پیش‌نیاز مشترک (یک‌بار)
 
 هر سه پرامپت فرض می‌کنند `assets/js/edition.js` با `window.ARY_EDITION` و `window.aryHas(feature)` وجود دارد و `const tabs = [...]` در `adminP.js` با آن فیلتر می‌شود. اگر این پایه نیست، اول بخش «پیوست (اختیاری)» انتهای فایل را اجرا کنید.
@@ -18,13 +26,14 @@
 
 ---
 
-## پرامپت ۱ — نسخهٔ حرفه‌ای / Professional (۱۶ → ۱۲ تب)
+## پرامپت ۱ — «هما» (حرفه‌ای) / Homa · Professional (۱۶ → ۱۲ تب)
 
 ```text
 You are working in the repo AxiaSoft/Arya-Shop-preview — a Persian (RTL) e-commerce storefront built with vanilla JavaScript (no framework) and a single-entry PHP backend (Db.php + includes/).
 
 TASK
-Build the "Professional" edition by trimming the current "Advanced" edition. The shared edition flag already exists (assets/js/edition.js exposes window.ARY_EDITION and window.aryHas(feature)), and the admin sidebar tabs are filtered with it.
+Build the "Homa" edition (product name: هما) — the Professional level — by trimming the current "Advanced" edition.
+The product/edition name is "Homa": use it in docs, labels and any user-facing edition name. Keep the internal edition key as `pro`. The shared edition flag already exists (assets/js/edition.js exposes window.ARY_EDITION and window.aryHas(feature)), and the admin sidebar tabs are filtered with it.
 
 TARGET ADMIN TABS (12)
 Dashboard, Products, Orders, Categories, Reviews, Support, Shipping Settings, Payment Gateway, Blog, Coupons, Home Page, Settings (sub-sections: brand/contact, email, SMS, admin users).
@@ -56,13 +65,14 @@ DELIVERABLES
 1) Changed-file list. 2) Final tab list read from the `tabs` array. 3) Anything removed that a user might notice (driver options, provisioning UI), with the exact new user-facing message. 4) Command outputs.
 ```
 
-## پرامپت ۲ — نسخهٔ میان‌رده / Standard (۱۲ → ۷ تب)
+## پرامپت ۲ — «ارشا» (میان‌رده) / Arsha · Standard (۱۲ → ۷ تب)
 
 ```text
 You are working in the repo AxiaSoft/Arya-Shop-preview — a Persian (RTL) e-commerce storefront in vanilla JS with a single-entry PHP backend (Db.php + includes/). The shared edition flag (assets/js/edition.js, window.aryHas()) already exists.
 
 TASK
-Build the "Standard" edition from the current codebase. The goal is maximum savings in content and payment-configuration modules while the purchase path and basic support stay intact.
+Build the "Arsha" edition (product name: ارشا) — the Standard level — from the current codebase.
+The product/edition name is "Arsha": use it in docs, labels and any user-facing edition name. Keep the internal edition key as `standard`. The goal is maximum savings in content and payment-configuration modules while the purchase path and basic support stay intact.
 
 TARGET ADMIN TABS (7)
 Dashboard, Orders, Products, Categories, Reviews, Coupons, Settings (shipping settings, SMS, one payment gateway, brand).
@@ -85,27 +95,28 @@ VERIFICATION
 node --check on changed JS, npm run build:css, npm test, npm run check, npm run lint:php. Bump the asset stamp in index.html and admin.html.
 
 DELIVERABLES
-1) Changed-file list. 2) Exact list of tables/actions that are no longer created or called, so a fresh Standard install never creates them. 3) List of skipped tests with the reason. 4) Command outputs.
+1) Changed-file list. 2) Exact list of tables/actions that are no longer created or called, so a fresh Arsha install never creates them. 3) List of skipped tests with the reason. 4) Command outputs.
 ```
 
-## پرامپت ۳ — نسخهٔ اقتصادی / Lite (۷ تب)
+## پرامپت ۳ — «مینو» (اقتصادی) / Mino · Lite (۷ تب)
 
 ```text
 You are working in the repo AxiaSoft/Arya-Shop-preview — a Persian (RTL) e-commerce storefront in vanilla JS with a single-entry PHP backend (Db.php + includes/). The shared edition flag (assets/js/edition.js, window.aryHas()) already exists.
 
 TASK
-Build the "Lite" edition. This is the most sensitive edition: checkout must remain byte-for-byte equivalent in behaviour to the Advanced edition, so the savings come from content/configuration modules only.
+Build the "Mino" edition (product name: مینو) — the Lite level. The internal edition key stays `lite`.
+This is the most sensitive edition: checkout must remain byte-for-byte equivalent in behaviour to the Advanced edition, so the savings come from content/configuration modules only.
 
 TARGET ADMIN TABS (7)
 Dashboard, Orders, Products, Categories, Customers, Coupons, Shipping Settings.
 
 WORK ITEMS
 1. Remove these modules completely (tab + storefront route + Db.php action + table if unused elsewhere + tests): blog, product reviews, tickets/chat, email, SMS panel, multi-admin users/roles (single admin only), multi-database drivers, live home-page editor, brand/contact settings, multiple payment gateways, multiple shipping carriers.
-2. Simple products: no variants (color/size), no multi-image gallery — one main image, description, price, stock. Migration rule: an existing product with variants must render its first variant in Lite without throwing and without losing the price.
+2. Simple products: no variants (color/size), no multi-image gallery — one main image, description, price, stock. Migration rule: an existing product with variants must render its first variant in the Mino edition without throwing and without losing the price.
 3. Customers: a read-only tab (name, mobile, order count, lifetime total) that can open that customer's orders. No editing, no roles.
 4. Coupons: one simple type (percentage or fixed amount + minimum order). Drop the "free shipping" coupon and the complex cap rules.
-5. Shipping settings: keep this tab fully, exactly like the other editions — base cost, free-over threshold, delivery time slots and their extra cost. This tab must NOT be removed.
-6. Configuration that is no longer editable in the panel moves to config.php and is read-only in Lite: brand name and color, logo, payment gateway credentials, SMS/email credentials, contact numbers, database connection. No admin form may edit these in Lite.
+5. Shipping settings: keep this tab fully, exactly like the other editions (this is the one settings tab Mino keeps) — base cost, free-over threshold, delivery time slots and their extra cost. This tab must NOT be removed.
+6. Configuration that is no longer editable in the panel moves to config.php and is read-only in Lite: brand name and color, logo, payment gateway credentials, SMS/email credentials, contact numbers, database connection. No admin form may edit these in the Mino edition.
 7. Customer account panel: two tabs — "My orders" (details, invoice, return/cancel request) and "My information" (name, mobile, saved addresses, wishlist). Remove the support tab.
 8. Storefront trims: remove blog, article, standalone About and Contact pages (contact lives in the footer), product reviews, and advanced shop filters (keep search + category only).
 
