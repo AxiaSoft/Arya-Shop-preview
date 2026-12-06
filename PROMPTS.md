@@ -9,7 +9,7 @@
 | سطح | نام محصول | کلید داخلی | پرامپت |
 |---|---|---|---|
 | حرفه‌ای | **هما / Homa** | `pro` | پرامپت ۱ |
-| میان‌رده | **ارشا / Arsha** | `standard` | پرامپت ۲ |
+| میان‌رده | **ارشا / Ersha** | `standard` | پرامپت ۲ |
 | اقتصادی | **مینو / Mino** | `lite` | پرامپت ۳ |
 
 ## پیش‌نیاز مشترک (یک‌بار)
@@ -65,14 +65,14 @@ DELIVERABLES
 1) Changed-file list. 2) Final tab list read from the `tabs` array. 3) Anything removed that a user might notice (driver options, provisioning UI), with the exact new user-facing message. 4) Command outputs.
 ```
 
-## پرامپت ۲ — «ارشا» (میان‌رده) / Arsha · Standard (۱۲ → ۷ تب)
+## پرامپت ۲ — «ارشا» (میان‌رده) / Ersha · Standard (۱۲ → ۷ تب)
 
 ```text
 You are working in the repo AxiaSoft/Arya-Shop-preview — a Persian (RTL) e-commerce storefront in vanilla JS with a single-entry PHP backend (Db.php + includes/). The shared edition flag (assets/js/edition.js, window.aryHas()) already exists.
 
 TASK
-Build the "Arsha" edition (product name: ارشا) — the Standard level — from the current codebase.
-The product/edition name is "Arsha": use it in docs, labels and any user-facing edition name. Keep the internal edition key as `standard`. The goal is maximum savings in content and payment-configuration modules while the purchase path and basic support stay intact.
+Build the "Ersha" edition (product name: ارشا) — the Standard level — from the current codebase.
+The product/edition name is "Ersha": use it in docs, labels and any user-facing edition name. Keep the internal edition key as `standard`. The goal is maximum savings in content and payment-configuration modules while the purchase path and basic support stay intact.
 
 TARGET ADMIN TABS (7)
 Dashboard, Orders, Products, Categories, Reviews, Coupons, Settings (shipping settings, SMS, one payment gateway, brand).
@@ -95,7 +95,7 @@ VERIFICATION
 node --check on changed JS, npm run build:css, npm test, npm run check, npm run lint:php. Bump the asset stamp in index.html and admin.html.
 
 DELIVERABLES
-1) Changed-file list. 2) Exact list of tables/actions that are no longer created or called, so a fresh Arsha install never creates them. 3) List of skipped tests with the reason. 4) Command outputs.
+1) Changed-file list. 2) Exact list of tables/actions that are no longer created or called, so a fresh Ersha install never creates them. 3) List of skipped tests with the reason. 4) Command outputs.
 ```
 
 ## پرامپت ۳ — «مینو» (اقتصادی) / Mino · Lite (۷ تب)
