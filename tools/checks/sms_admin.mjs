@@ -35,7 +35,7 @@ window.__server = {
   ],
 };
 
-const src = fs.readFileSync('/home/user/Arya-Shop-preview/assets/images/../../assets/js/adminP.js', 'utf8');
+const src = fs.readFileSync((process.cwd() + '/assets/images/../../assets/js/adminP.js'), 'utf8');
 const start = src.indexOf('/* ========== پنل پیامک');
 const end = src.indexOf('/* ========== Categories:');
 if (start < 0 || end < 0) { console.log('FAIL could not locate sms block'); process.exit(1); }

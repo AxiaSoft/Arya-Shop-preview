@@ -19,7 +19,7 @@ window.state = {
 };
 window.config = { store_name: 'x' };
 window.getShamsiYear = () => 1404;
-window.eval(fs.readFileSync('/home/user/Arya-Shop-preview/assets/js/pages.js', 'utf8'));
+window.eval(fs.readFileSync((process.cwd() + '/assets/js/pages.js'), 'utf8'));
 
 // card renderer stubbed so the test measures pagination, not markup
 window.renderProductCard = (p) => `<div class="pcard">${p.title}</div>`;

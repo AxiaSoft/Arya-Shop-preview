@@ -67,6 +67,7 @@
   
 </head>
 <body class="bg-main text-white overflow-auto">
+  <a class="ary-skip-link" href="#app" data-ary-skip>پرش به محتوای اصلی</a>
   <!-- صفحه اتصال دیتابیس (فقط وقتی Db.php در دسترس باشد ولی هنوز پیکربندی نشده باشد نمایش داده می‌شود) -->
   <div id="db-setup-screen" style="display:none; min-height:100vh; align-items:flex-start; justify-content:center; padding:1.5rem 1rem; overflow:auto;">
   <div class="sw-card">
@@ -331,7 +332,7 @@
         return `
           <footer class="glass border-t border-white/5 mt-auto">
             <div class="max-w-7xl mx-auto px-4 lg:px-8 py-8">
-              <div class="text-center text-white/40 text-sm">
+              <div class="text-center text-white/55 text-sm">
                 © ${new Date().getFullYear()} ${config?.store_name || 'فروشگاه'} - تمامی حقوق محفوظ است
               </div>
             </div>

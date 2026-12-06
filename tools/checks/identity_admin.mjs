@@ -24,7 +24,7 @@ window.__serverData = {
   missing: ['address'], complete: false, labels: {}, fields: ['legal_name'], required: ['address'], updated_at: null,
 };
 
-const adminSrc = fs.readFileSync('/home/user/Arya-Shop-preview/assets/js/adminP.js', 'utf8');
+const adminSrc = fs.readFileSync((process.cwd() + '/assets/js/adminP.js'), 'utf8');
 const start = adminSrc.indexOf('/* ========== اطلاعات و تماس فروشگاه');
 const end = adminSrc.indexOf('/* ========== Categories:');
 if (start < 0 || end < 0) { console.log('FAIL could not locate identity block'); process.exit(1); }

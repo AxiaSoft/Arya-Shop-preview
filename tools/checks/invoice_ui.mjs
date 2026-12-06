@@ -1,8 +1,8 @@
 import { JSDOM } from 'jsdom';
 import fs from 'fs';
 
-const PAGES = fs.readFileSync('/home/user/Arya-Shop-preview/assets/js/pages.js', 'utf8');
-const ADMIN = fs.readFileSync('/home/user/Arya-Shop-preview/assets/js/adminP.js', 'utf8');
+const PAGES = fs.readFileSync((process.cwd() + '/assets/js/pages.js'), 'utf8');
+const ADMIN = fs.readFileSync((process.cwd() + '/assets/js/adminP.js'), 'utf8');
 
 let pass = 0, fail = 0;
 const check = (l, a, e) => { const ok = JSON.stringify(a) === JSON.stringify(e); ok ? (pass++, console.log('PASS ' + l)) : (fail++, console.log('FAIL ' + l + ' — expected ' + JSON.stringify(e) + ', got ' + JSON.stringify(a))); };

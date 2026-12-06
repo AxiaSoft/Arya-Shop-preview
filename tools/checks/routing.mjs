@@ -1,7 +1,7 @@
 import { JSDOM } from 'jsdom';
 import fs from 'fs';
 
-const NAV = fs.readFileSync('/home/user/Arya-Shop-preview/assets/js/navigation.js', 'utf8');
+const NAV = fs.readFileSync((process.cwd() + '/assets/js/navigation.js'), 'utf8');
 let pass = 0, fail = 0;
 const check = (l, a, e) => { const ok = JSON.stringify(a) === JSON.stringify(e); ok ? (pass++, console.log('PASS ' + l)) : (fail++, console.log('FAIL ' + l + ' — expected ' + JSON.stringify(e) + ', got ' + JSON.stringify(a))); };
 

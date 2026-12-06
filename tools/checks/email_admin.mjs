@@ -34,7 +34,7 @@ window.__server = {
   stats: { sent: 1, failed: 1, blocked: 0, queued: 2 },
 };
 
-const src = fs.readFileSync('/home/user/Arya-Shop-preview/assets/js/adminP.js', 'utf8');
+const src = fs.readFileSync((process.cwd() + '/assets/js/adminP.js'), 'utf8');
 const start = src.indexOf('/* ========== پنل ایمیل');
 const end = src.indexOf('/* ========== Categories:');
 if (start < 0 || end < 0) { console.log('FAIL could not locate email block'); process.exit(1); }

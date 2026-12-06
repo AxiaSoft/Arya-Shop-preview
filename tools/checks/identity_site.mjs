@@ -16,8 +16,8 @@ window.config = { store_name: 'فروشگاه آکسیاسافت', hero_subtitle
 window.socialLinks = {};
 window.trustBadges = [];
 window.navigate = () => {};
-window.eval(fs.readFileSync('/home/user/Arya-Shop-preview/assets/js/site_info.js', 'utf8'));
-window.eval(fs.readFileSync('/home/user/Arya-Shop-preview/assets/js/components.js', 'utf8'));
+window.eval(fs.readFileSync((process.cwd() + '/assets/js/site_info.js'), 'utf8'));
+window.eval(fs.readFileSync((process.cwd() + '/assets/js/components.js'), 'utf8'));
 
 const si = window.AryaSiteInfo;
 check('site info exposes display()', typeof si.display, 'function');
@@ -52,7 +52,7 @@ check('complete now true', si.complete(), true);
 check('window 14', si.windowDays(), 14);
 
 // ── legal pages ────────────────────────────────────────────
-window.eval(fs.readFileSync('/home/user/Arya-Shop-preview/assets/js/pages.js', 'utf8'));
+window.eval(fs.readFileSync((process.cwd() + '/assets/js/pages.js'), 'utf8'));
 const returns = window.renderLegalPage('returns');
 check('returns mentions 14 days', returns.includes('۱۴ روز'), true);
 check('returns shows no sample banner', returns.includes('محتوای نمونه'), false);
