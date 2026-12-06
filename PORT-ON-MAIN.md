@@ -180,6 +180,16 @@ These are real features of the other line, kept in `git log` (commits `9d96947`,
     Persian date, and shortcuts to orders/products/home editor. Identity comes from the admin session
     (`state.user`, filled by `admin.html` on login or session restore) with a safe fallback when absent.
 
+## Ported in the tenth pass
+
+24. **Every home image is editable from the panel** — the «صفحه اصلی» tab now also owns the hero slider
+    (add/remove slides up to 8, replace a default slide by uploading, reset to the shipped slides), the
+    closing CTA banner, and the site logos (header, footer, Instagram, Telegram, WhatsApp). `aryHome()`
+    resolves these with the shipped defaults, so an empty value never blanks the site; `pages.js` and
+    `components.js` read the resolved values (slider backgrounds, CTA background, header/footer logos and
+    social icons). New test: `tests/node/home_media_customize.test.mjs` (6, storefront render from
+    `state.home`), plus 3 more cases in `admin_home_upload.test.mjs` (11 total).
+
 ## What is left
 
 Final numbers and the full list are in `AUDIT_REPORT.md` §27 (EN) and ۲۷ (FA): weighted **81**, holistic
@@ -195,7 +205,7 @@ TOTP second factor.
 `identity_site` 33 · `identity_admin` 22 · `pagination` 19 · `images` 18 · `email_admin` 31 ·
 `sms_admin` 31 · `routing` 21 · `seo` 28 · `payments` 111 · `payments_admin` 39 · `invoice` 72 · `invoice_ui` 12 · `shipping` 28 · `sitemap` 19 · `seo_ld` 27 · `carriers_ui` 27 → **701 checks**, plus main's `tests/aria-regression.test.js` (r40→r46 ALL GREEN),
 `php -l` on 22 files, and the Node suites `tests/node/pages_assets.test.mjs` (6) + `tests/node/pages_routing.test.mjs` (10)
-+ `tests/node/admin_home_upload.test.mjs` (8).
++ `tests/node/admin_home_upload.test.mjs` (11) + `tests/node/home_media_customize.test.mjs` (6).
 
 ## Persian summary
 

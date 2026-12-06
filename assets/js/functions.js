@@ -787,13 +787,46 @@ window.ARYA_ABOUT_DEFAULTS = [
   { id: 'about3', title: 'پشتیبانی، تا بعد از خرید', text: 'تیم پشتیبانی آریا از انتخاب کالا تا پس از تحویل کنار شماست؛ ثبت تیکت، مرجوعی ۷ روزه و پاسخ کمتر از یک ساعت در ساعات کاری.', image: 'about3.jpg', stat_n: '۹۲٪', stat_l: 'رضایت مشتری' }
 ];
 function aryHome() {
-  var CFG = (typeof config !== 'undefined') ? config : (window.config || {}); var d = { hero: { badge: '', title: CFG.hero_title || '', sub: CFG.hero_subtitle || '', cta: 'شروع خرید', ctaPage: 'shop', image: '', overlay: null }, deals_title: 'شگفت‌انگیزهای امروز', deals_sub: '', about_title: 'معرفی مجموعه' };
+  var CFG = (typeof config !== 'undefined') ? config : (window.config || {});
+  var d = {
+    hero: { badge: '', title: CFG.hero_title || '', sub: CFG.hero_subtitle || '', cta: 'شروع خرید', ctaPage: 'shop', image: '', overlay: null },
+    deals_title: 'شگفت‌انگیزهای امروز', deals_sub: '', about_title: 'معرفی مجموعه',
+    // تصویر بنر پایانی صفحهٔ اصلی (CTA)
+    cta: { image: 'assets/img/home/cta-banner.jpg' },
+    // لوگوهای سایت: هدر، فوتر (برند) و سه آیکون شبکه‌های اجتماعی
+    logos: {
+      header: 'assets/img/logo/logo.png',
+      footer: 'assets/img/logo/logo.png',
+      instagram: 'assets/img/logo/instagram.png',
+      telegram: 'assets/img/logo/telegram.png',
+      whatsapp: 'assets/img/logo/whatsapp.png'
+    }
+  };
   var h = (typeof state !== 'undefined' && state.home) || {};
   var hero = Object.assign({}, d.hero);
   if (h.hero) { Object.keys(h.hero).forEach(function (k) { if (h.hero[k] !== '' && h.hero[k] != null || k === 'image' || k === 'badge') hero[k] = h.hero[k]; }); }
   if (h.hero && h.hero.overlay === '') hero.overlay = null;
   if (h.hero && h.hero.image === '') hero.image = '';
-  return { hero: hero, deals_title: h.deals_title || d.deals_title, deals_sub: h.deals_sub != null ? h.deals_sub : d.deals_sub, about_title: h.about_title || d.about_title, about_blocks: (Array.isArray(state.aboutBlocks) && state.aboutBlocks.length) ? state.aboutBlocks : window.ARYA_ABOUT_DEFAULTS };
+  // اسلایدهای اسلایدر: اگر مدیر اسلایدی اضافه کرده باشد همان‌ها، وگرنه پیش‌فرض config
+  var slides = [];
+  if (Array.isArray(h.slides)) {
+    slides = h.slides.filter(function (sl) { return sl && sl.img; }).map(function (sl) {
+      return { img: String(sl.img), link: sl.link || 'shop' };
+    });
+  }
+  // لوگوها: مقدار خالی یعنی «همان فایل پیش‌فرض سایت»
+  var logos = {};
+  var srcLogos = (h.logos && typeof h.logos === 'object') ? h.logos : {};
+  Object.keys(d.logos).forEach(function (k) { logos[k] = srcLogos[k] ? String(srcLogos[k]) : d.logos[k]; });
+  var cta = { image: (h.cta && h.cta.image) ? String(h.cta.image) : d.cta.image };
+  return {
+    hero: hero,
+    deals_title: h.deals_title || d.deals_title,
+    deals_sub: h.deals_sub != null ? h.deals_sub : d.deals_sub,
+    about_title: h.about_title || d.about_title,
+    about_blocks: (Array.isArray(state.aboutBlocks) && state.aboutBlocks.length) ? state.aboutBlocks : window.ARYA_ABOUT_DEFAULTS,
+    slides: slides, logos: logos, cta: cta
+  };
 }
 window.aryHome = aryHome;
 

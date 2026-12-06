@@ -6762,6 +6762,110 @@ function aryHomeBlkImg(i, input) {
 }
 window.aryHomeBlkImg = aryHomeBlkImg;
 
+// ── اسلایدر صفحهٔ اصلی (state.home.slides) ─────────────────────────
+// خالی بودن یعنی «همان دو اسلاید پیش‌فرض configuration.js». به‌محض اینکه مدیر
+// تصویری انتخاب کند، فهرست کامل در state ذخیره می‌شود.
+function aryHomePatch(patch) {
+  var merged = Object.assign({}, state.home || {});
+  Object.keys(patch || {}).forEach(function (k) { merged[k] = patch[k]; });
+  state.home = merged;
+  try { if (window.AppState) AppState.set({ home: state.home }); else render(); } catch (e) { render(); }
+}
+
+function aryHomeSlidesList() {
+  var list = (state.home && Array.isArray(state.home.slides)) ? state.home.slides : [];
+  return list.map(function (sl) { return { img: String((sl && sl.img) || ''), link: (sl && sl.link) || 'shop' }; });
+}
+
+function aryHomeSlidesSave(list) {
+  aryHomePatch({ slides: (list || []).map(function (sl) { return { img: String((sl && sl.img) || ''), link: (sl && sl.link) || 'shop' }; }) });
+}
+
+function aryHomeSlideImg(i, input) {
+  var file = input && input.files && input.files[0];
+  if (!file) return;
+  aryHomeImgEncode(file).then(function (dataUrl) {
+    var list = aryHomeSlidesList();
+    if (!list.length) {
+      // اسلاید پیش‌فرض را «واقعی» می‌کنیم تا تصویر انتخاب‌شده جایگزین همان شود
+      list = (window.aryHeroSlides || []).map(function (sl) { return { img: String((sl && sl.img) || ''), link: (sl && sl.link) || 'shop' }; });
+      if (!list.length) list = [{ img: '', link: 'shop' }];
+    }
+    if (!list[i]) list[i] = { img: '', link: 'shop' };
+    list[i].img = dataUrl;
+    aryHomeSlidesSave(list);
+    if (window.toast) toast('اسلاید ' + (i + 1) + ' به‌روزرسانی شد', 'success');
+  }).catch(function (e) {
+    if (window.toast) toast(e.message || 'بارگذاری تصویر ناموفق بود', 'error');
+  }).then(function () { if (input) input.value = ''; });
+}
+window.aryHomeSlideImg = aryHomeSlideImg;
+
+function aryHomeSlideAdd() {
+  var list = aryHomeSlidesList();
+  if (!list.length) {
+    list = (window.aryHeroSlides || []).map(function (sl) { return { img: String((sl && sl.img) || ''), link: (sl && sl.link) || 'shop' }; });
+  }
+  if (list.length >= 8) { if (window.toast) toast('حداکثر ۸ اسلاید — برای اسلاید بیشتر، یکی را حذف کنید', 'warning'); return; }
+  list.push({ img: '', link: 'shop' });
+  aryHomeSlidesSave(list);
+  render();
+}
+window.aryHomeSlideAdd = aryHomeSlideAdd;
+
+function aryHomeSlideDel(i) {
+  var list = aryHomeSlidesList();
+  if (!list.length) list = (window.aryHeroSlides || []).map(function (sl) { return { img: String((sl && sl.img) || ''), link: (sl && sl.link) || 'shop' }; });
+  list.splice(i, 1);
+  aryHomeSlidesSave(list);
+  if (window.toast) toast(list.length ? 'اسلاید حذف شد' : 'همهٔ اسلایدها حذف شدند — اسلایدر پیش‌فرض برمی‌گردد', 'info');
+  render();
+}
+window.aryHomeSlideDel = aryHomeSlideDel;
+
+function aryHomeSlidesReset() {
+  aryHomePatch({ slides: null });
+  if (window.toast) toast('اسلایدر به حالت پیش‌فرض برگشت', 'info');
+  render();
+}
+window.aryHomeSlidesReset = aryHomeSlidesReset;
+
+// ── بنر پایانی و لوگوها ──────────────────────────────────────────
+function aryHomeCtaImg(input) {
+  var file = input && input.files && input.files[0];
+  if (!file) return;
+  aryHomeImgEncode(file).then(function (dataUrl) {
+    aryHomePatch({ cta: { image: dataUrl } });
+    if (window.toast) toast('تصویر بنر پایانی به‌روزرسانی شد', 'success');
+  }).catch(function (e) {
+    if (window.toast) toast(e.message || 'بارگذاری تصویر ناموفق بود', 'error');
+  }).then(function () { if (input) input.value = ''; });
+}
+window.aryHomeCtaImg = aryHomeCtaImg;
+
+function aryHomeLogoImg(key, input) {
+  var file = input && input.files && input.files[0];
+  if (!file) return;
+  aryHomeImgEncode(file).then(function (dataUrl) {
+    var logos = Object.assign({}, (state.home && state.home.logos) || {});
+    logos[key] = dataUrl;
+    aryHomePatch({ logos: logos });
+    if (window.toast) toast('لوگو به‌روزرسانی شد', 'success');
+  }).catch(function (e) {
+    if (window.toast) toast(e.message || 'بارگذاری تصویر ناموفق بود', 'error');
+  }).then(function () { if (input) input.value = ''; });
+}
+window.aryHomeLogoImg = aryHomeLogoImg;
+
+function aryHomeLogoReset(key) {
+  var logos = Object.assign({}, (state.home && state.home.logos) || {});
+  logos[key] = '';
+  aryHomePatch({ logos: logos });
+  if (window.toast) toast('لوگو به فایل پیش‌فرض سایت برگشت', 'info');
+  render();
+}
+window.aryHomeLogoReset = aryHomeLogoReset;
+
 // انتخاب‌گر مشترک تصویر: پیش‌نمایش + آپلود + حذف + (اختیاری) آدرس
 function aryHomeImgPicker(o) {
   o = o || {};
@@ -6777,10 +6881,10 @@ function aryHomeImgPicker(o) {
     + ico('upload', 'w-3.5 h-3.5') + '<span>' + (val ? 'تغییر تصویر' : 'انتخاب تصویر') + '</span>'
     + '<input type="file" accept="image/*" class="hidden" onchange="' + String(o.onPick || '') + '"></label>';
   var clear = val
-    ? '<button type="button" class="h-9 px-3 rounded-xl text-[11px] font-bold inline-flex items-center gap-1.5 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 border border-rose-500/20 whitespace-nowrap" onclick="' + String(o.onClear || '') + '">' + ico('x', 'w-3.5 h-3.5') + '<span>حذف تصویر</span></button>'
+    ? '<button type="button" class="h-9 px-3 rounded-xl text-[11px] font-bold inline-flex items-center gap-1.5 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 border border-rose-500/20 whitespace-nowrap" onclick="' + String(o.onClear || '') + '">' + ico('x', 'w-3.5 h-3.5') + '<span>' + (o.clearLabel || 'حذف تصویر') + '</span></button>'
     : '';
-  var urlBtn = '<button type="button" class="ms-auto h-9 px-2.5 rounded-xl text-[10px] font-bold text-white/45 hover:text-white/80 hover:bg-white/5 border border-transparent whitespace-nowrap" onclick="aryHomeUrlToggle(\'' + key + '\')">' + (open ? 'بستن آدرس' : 'یا آدرس تصویر') + '</button>';
-  var urlRow = open
+  var urlBtn = o.hideUrl ? '' : '<button type="button" class="ms-auto h-9 px-2.5 rounded-xl text-[10px] font-bold text-white/45 hover:text-white/80 hover:bg-white/5 border border-transparent whitespace-nowrap" onclick="aryHomeUrlToggle(\'' + key + '\')">' + (open ? 'بستن آدرس' : 'یا آدرس تصویر') + '</button>';
+  var urlRow = (!o.hideUrl && open)
     ? '<input class="input-style w-full text-sm font-mono mt-2" dir="ltr" placeholder="https://… یا assets/img/photo/about1.jpg" value="' + (isData ? '' : escapeHtml(val)) + '" oninput="' + String(o.onType || '') + '">'
       + '<p class="text-[10px] text-white/35 mt-1">تصویر آپلودی داخل همین مرورگر ذخیره می‌شود؛ آدرس برای تصاویر بیرونی است.</p>'
     : '';
@@ -6798,6 +6902,18 @@ function renderAdminHomeEditor() {
   var ai = function (n, c) { return (typeof aryIcon === 'function') ? aryIcon(n, c) : ''; };
   var field = function (lab, js, val, ph) { return '<div><label class="block text-xs text-white/60 mb-1.5 font-bold">' + lab + '</label><input class="input-style w-full text-sm" value="' + escapeHtml(String(val == null ? '' : val)) + '" placeholder="' + (ph || '') + '" oninput="' + js + '"></div>'; };
   var heroField = function (lab, key, val) { return field(lab, "aryHomeSet({hero:{ " + key + ": this.value }})", val); };
+  // اسلایدر: اگر پنل مقدار نداشته باشد، همان اسلایدهای پیش‌فرض نمایش داده می‌شوند
+  // تا مدیر بتواند هر کدام را با آپلود جایگزین کند.
+  var slidesCustom = !!(state.home && Array.isArray(state.home.slides) && state.home.slides.length);
+  var slides = aryHomeSlidesList();
+  if (!slides.length) slides = (window.aryHeroSlides || []).map(function (sl) { return { img: String((sl && sl.img) || ''), link: (sl && sl.link) || 'shop' }; });
+  var slideRow = function (sl, i) {
+    return `<div class="rounded-xl border border-white/10 bg-black/20 p-3 flex items-center gap-3">
+      <span class="w-6 h-6 rounded-lg bg-white/5 text-white/40 text-[10px] font-black grid place-items-center shrink-0">${i + 1}</span>
+      <div class="flex-1 min-w-0">${aryHomeImgPicker({ key: 'slide' + i, value: sl.img, onPick: `aryHomeSlideImg(${i}, this)`, onClear: `aryHomeSlideDel(${i})`, clearLabel: 'حذف اسلاید', hideUrl: true })}</div>
+    </div>`;
+  };
+  var logoFields = [['header', 'لوگوی هدر'], ['footer', 'لوگوی فوتر'], ['instagram', 'آیکون اینستاگرام'], ['telegram', 'آیکون تلگرام'], ['whatsapp', 'آیکون واتساپ']];
   return `
     <div class="animate-fade max-w-4xl">
       <div class="flex flex-wrap items-center gap-3 mb-6">
@@ -6820,6 +6936,23 @@ function renderAdminHomeEditor() {
           ${aryHomeImgPicker({ key: 'hero', value: h.hero.image, onPick: 'aryHomeHeroImg(this)', onClear: `aryHomeSet({hero:{image:''}})`, onType: 'aryHomeSet({hero:{image:this.value}})' })}
         </div>
         <div class="mt-3 rounded-xl overflow-hidden border border-white/10 relative h-32 bg-gradient-to-l from-blue-900 to-slate-900">${h.hero.image ? `<img src="${escapeHtml(h.hero.image)}" class="absolute inset-0 w-full h-full object-cover">` : ''}<div class="absolute inset-0 flex flex-col items-center justify-center text-center p-3" style="background:rgba(4,10,26,${(Number(h.hero.overlay) || 55) / 100})"><b class="text-white text-sm">${escapeHtml(h.hero.title)}</b><span class="text-white/60 text-[10px] mt-1">${escapeHtml(h.hero.badge)} · ${escapeHtml(h.hero.cta)}</span></div></div>
+      </section>
+
+      <section class="glass rounded-2xl p-5 mb-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <h2 class="font-black text-sm flex items-center gap-2 text-violet-300">${ai('image','w-4 h-4')} اسلایدر صفحهٔ اصلی</h2>
+          <div class="flex items-center gap-2">
+            <button type="button" class="h-8 px-3 rounded-lg text-[10px] font-black bg-white/5 text-white/55 hover:bg-white/10 transition" onclick="aryHomeSlidesReset()">پیش‌فرض</button>
+            <button type="button" class="h-8 px-3 rounded-lg text-[10px] font-black bg-blue-500/15 text-blue-300 hover:bg-blue-500/25 transition" onclick="aryHomeSlideAdd()">+ اسلاید جدید</button>
+          </div>
+        </div>
+        <p class="text-[11px] text-white/45 mb-4 leading-6">تصاویر پس‌زمینهٔ هیرو که هر ۶ ثانیه عوض می‌شوند — همین‌جا آپلود کنید.${slidesCustom ? '' : ' الان اسلایدهای پیش‌فرض سایت فعال‌اند؛ با انتخاب تصویر، همین فهرست جایگزین می‌شود.'}</p>
+        <div class="space-y-3">${slides.map(slideRow).join('') || '<p class="text-[11px] text-white/40">اسلایدی نیست — اسلایدر پیش‌فرض سایت نمایش داده می‌شود.</p>'}</div>
+      </section>
+
+      <section class="glass rounded-2xl p-5 mb-5">
+        <h2 class="font-black text-sm mb-4 flex items-center gap-2 text-teal-300">${ai('image','w-4 h-4')} بنر پایانی (CTA)</h2>
+        ${aryHomeImgPicker({ key: 'cta', value: h.cta.image, onPick: 'aryHomeCtaImg(this)', onClear: `aryHomePatch({cta:{image:''}})`, onType: 'aryHomePatch({cta:{image:this.value}})' })}
       </section>
 
       <section class="glass rounded-2xl p-5 mb-5">
@@ -6850,6 +6983,17 @@ function renderAdminHomeEditor() {
         </div>`; }).join('')}
         </div>
       </section>
+      <section class="glass rounded-2xl p-5 mt-5">
+        <h2 class="font-black text-sm mb-2 flex items-center gap-2 text-amber-300">${ai('shield','w-4 h-4')} لوگوهای سایت</h2>
+        <p class="text-[11px] text-white/45 mb-4 leading-6">لوگوی هدر و فوتر و سه آیکون شبکه‌های اجتماعی. «بازگشت به پیش‌فرض» همان فایل اصلی سایت را برمی‌گرداند.</p>
+        <div class="grid sm:grid-cols-2 gap-4">
+          ${logoFields.map(function (lf) { return `<div>
+            <label class="block text-[11px] text-white/50 mb-1 font-bold">${lf[1]}</label>
+            ${aryHomeImgPicker({ key: 'logo-' + lf[0], value: h.logos[lf[0]], onPick: `aryHomeLogoImg('${lf[0]}', this)`, onClear: `aryHomeLogoReset('${lf[0]}')`, clearLabel: 'بازگشت به پیش‌فرض', hideUrl: true })}
+          </div>`; }).join('')}
+        </div>
+      </section>
+
       <p class="text-[10px] text-white/40 mt-4 text-center">همهٔ تغییرات بلافاصله در سایت اعمال می‌شود — تصویرها هنگام انتخاب خودکار فشرده می‌شوند (حداکثر ۱۶۰۰ پیکسل، JPEG) و نیازی به آوردن لینک نیست.</p>
     </div>`;
 }
