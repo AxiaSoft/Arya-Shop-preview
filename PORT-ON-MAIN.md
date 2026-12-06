@@ -201,6 +201,20 @@ or coordinates turned into an embed URL, or `hidden` to drop the map; all empty 
 CSP `frame-src` on both pages now allows `https://maps.google.com`. New test:
 `tests/node/brand_map.test.mjs` (14 — storefront render, CSS auto-colour, map sanitising, admin handlers).
 
+## About section and a panel that stops jumping
+
+The «معرفی مجموعه» block on the home page is now fully panel-owned: `home.about_badge`, `home.about_title`,
+`home.about_sub` plus per-block `title` / `text` / `stat_n` / `stat_l` / `image`, with add, delete and a
+«پیش‌فرض» reset. Block title and image URL are escaped/sanitised on render (the title used to be
+interpolated raw — a stored-XSS hole that the new test covers).
+
+Panel typing no longer re-renders the whole panel: `aryQuietWrite()` raises `window.__arySkipRender` while the
+setter runs, and both the `AppState` subscriber and the `notify()` fallback render are skipped, so the field
+keeps focus and the page keeps its scroll. Two related fixes in `functions.js`: the "scroll to top" now only
+fires when the *page* actually changed (`!samePage` instead of `state.prevPage !== state.page`, which was true
+forever in the panel), and focus restore now works for fields without an `id` (by `oninput` signature + index).
+New test: `tests/node/about_editor.test.mjs` (9).
+
 ## What is left
 
 Final numbers and the full list are in `AUDIT_REPORT.md` §27 (EN) and ۲۷ (FA): weighted **81**, holistic
@@ -216,7 +230,7 @@ TOTP second factor.
 `identity_site` 33 · `identity_admin` 22 · `pagination` 19 · `images` 18 · `email_admin` 31 ·
 `sms_admin` 31 · `routing` 21 · `seo` 28 · `payments` 111 · `payments_admin` 39 · `invoice` 72 · `invoice_ui` 12 · `shipping` 28 · `sitemap` 19 · `seo_ld` 27 · `carriers_ui` 27 → **701 checks**, plus main's `tests/aria-regression.test.js` (r40→r46 ALL GREEN),
 `php -l` on 22 files, and the Node suites `tests/node/pages_assets.test.mjs` (6) + `tests/node/pages_routing.test.mjs` (10)
-+ `tests/node/admin_home_upload.test.mjs` (11) + `tests/node/home_media_customize.test.mjs` (6) + `tests/node/brand_map.test.mjs` (14).
++ `tests/node/admin_home_upload.test.mjs` (11) + `tests/node/home_media_customize.test.mjs` (6) + `tests/node/brand_map.test.mjs` (14) + `tests/node/about_editor.test.mjs` (9).
 
 ## Persian summary
 

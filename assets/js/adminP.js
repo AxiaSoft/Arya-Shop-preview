@@ -6667,6 +6667,15 @@ function renderAdminBulkImport() {
 // ARYA HOME EDITOR — ویرایش محتوای صفحهٔ اصلی در state.home (ذخیرهٔ خودکار)
 // ════════════════════════════════════════════════════════════════
 
+// «تایپ بی‌صدا»: مقدار در state ذخیره می‌شود ولی کل پنل دوباره رندر نمی‌شود؛
+// این‌طور با هر حرف، صفحه به بالا نمی‌پرد و فوکوس/مکان‌نما در فیلد می‌ماند.
+function aryQuietWrite(fn) {
+  window.__arySkipRender = (window.__arySkipRender || 0) + 1;
+  try { return fn(); } finally { window.__arySkipRender = Math.max(0, (window.__arySkipRender || 1) - 1); }
+}
+function aryHomeType(patch) { aryQuietWrite(function () { aryHomeSet(patch); }); }
+window.aryHomeType = aryHomeType;
+
 function aryHomeSet(patch) {
   var merged = Object.assign({}, state.home || {});
   if (patch.hero) merged.hero = Object.assign({}, (state.home && state.home.hero) || {}, patch.hero);
@@ -6674,8 +6683,22 @@ function aryHomeSet(patch) {
   state.home = merged;
   try { if (window.AppState) AppState.set({ home: state.home }); else render(); } catch (e) { render(); }
 }
-function aryAboutSave(blocks) { state.aboutBlocks = blocks; try { if (window.AppState) AppState.set({ aboutBlocks: state.aboutBlocks }); } catch (e) {} render(); }
+function aryAboutSave(blocks) {
+  state.aboutBlocks = blocks.slice();
+  try { if (window.AppState) AppState.set({ aboutBlocks: state.aboutBlocks }); } catch (e) {}
+  // هنگام تایپ (حالت بی‌صدا) رندر لازم نیست: خودِ فیلد مقدارش را نشان می‌دهد
+  if (!(window.__arySkipRender > 0)) render();
+}
 function aryHomeBlk(i, key, val) { var blocks = aryHome().about_blocks.map(function (b, bi) { var c = Object.assign({}, b); if (bi === i) c[key] = val; return c; }); aryAboutSave(blocks); }
+function aryHomeBlkType(i, key, val) { aryQuietWrite(function () { aryHomeBlk(i, key, val); }); }
+window.aryHomeBlkType = aryHomeBlkType;
+function aryHomeBlkReset() {
+  state.aboutBlocks = null;
+  try { if (window.AppState) AppState.set({ aboutBlocks: null }); } catch (e) {}
+  if (window.toast) toast('بخش معرفی مجموعه به متن و تصاویر پیش‌فرض برگشت', 'info');
+  render();
+}
+window.aryHomeBlkReset = aryHomeBlkReset;
 function aryHomeBlkAdd() { var b = aryHome().about_blocks.slice(); b.push({ id: 'about' + (b.length + 1), title: 'بلوک جدید', text: '', image: '', stat_n: '', stat_l: '' }); aryAboutSave(b); }
 function aryHomeBlkDel(i) { var b = aryHome().about_blocks.slice(); b.splice(i, 1); if (!b.length) b = (window.ARYA_ABOUT_DEFAULTS || []).map(function (x) { return Object.assign({}, x); }); aryAboutSave(b); }
 function aryHomeReset() {
@@ -6844,11 +6867,17 @@ function aryHomeBrandReset() {
 }
 window.aryHomeBrandReset = aryHomeBrandReset;
 
+function aryHomeBrandType(patch) { aryQuietWrite(function () { aryHomeBrandSet(patch); }); }
+window.aryHomeBrandType = aryHomeBrandType;
+
 function aryHomeMapSet(patch) {
   var map = Object.assign({ embed: '', coords: '', hidden: false }, (state.home && state.home.map) || {}, patch || {});
   aryHomePatch({ map: map });
 }
 window.aryHomeMapSet = aryHomeMapSet;
+
+function aryHomeMapType(patch) { aryQuietWrite(function () { aryHomeMapSet(patch); }); }
+window.aryHomeMapType = aryHomeMapType;
 
 // دکمهٔ «اعتبارسنجی و ذخیره»: آدرس/کد iframe را تمیز و ذخیره می‌کند
 function aryHomeMapApplyUrl(raw) {
@@ -6960,7 +6989,7 @@ function renderAdminHomeEditor() {
   var h = aryHome();
   var ai = function (n, c) { return (typeof aryIcon === 'function') ? aryIcon(n, c) : ''; };
   var field = function (lab, js, val, ph) { return '<div><label class="block text-xs text-white/60 mb-1.5 font-bold">' + lab + '</label><input class="input-style w-full text-sm" value="' + escapeHtml(String(val == null ? '' : val)) + '" placeholder="' + (ph || '') + '" oninput="' + js + '"></div>'; };
-  var heroField = function (lab, key, val) { return field(lab, "aryHomeSet({hero:{ " + key + ": this.value }})", val); };
+  var heroField = function (lab, key, val) { return field(lab, "aryHomeType({hero:{ " + key + ": this.value }})", val); };
   // اسلایدر: اگر پنل مقدار نداشته باشد، همان اسلایدهای پیش‌فرض نمایش داده می‌شوند
   // تا مدیر بتواند هر کدام را با آپلود جایگزین کند.
   var slidesCustom = !!(state.home && Array.isArray(state.home.slides) && state.home.slides.length);
@@ -6986,11 +7015,11 @@ function renderAdminHomeEditor() {
       <section class="glass rounded-2xl p-5 mb-5">
         <h2 class="font-black text-sm mb-4 flex items-center gap-2 text-blue-300">${ai('image','w-4 h-4')} بنر اصلی (هیرو)</h2>
         <div class="grid sm:grid-cols-2 gap-4">${heroField('برچسب بالا','badge',h.hero.badge)}${heroField('تیتر اصلی','title',h.hero.title)}</div>
-        <div class="mt-3"><label class="block text-xs text-white/60 mb-1.5 font-bold">زیرتیتر</label><textarea class="input-style w-full text-sm" rows="2" oninput="aryHomeSet({hero:{ sub: this.value }})">${escapeHtml(h.hero.sub)}</textarea></div>
+        <div class="mt-3"><label class="block text-xs text-white/60 mb-1.5 font-bold">زیرتیتر</label><textarea class="input-style w-full text-sm" rows="2" oninput="aryHomeType({hero:{ sub: this.value }})">${escapeHtml(h.hero.sub)}</textarea></div>
         <div class="grid sm:grid-cols-3 gap-4 mt-3">
           ${heroField('متن دکمه','cta',h.hero.cta)}
-          <div><label class="block text-xs text-white/60 mb-1.5 font-bold">مقصد دکمه</label><select class="input-style w-full text-sm" onchange="aryHomeSet({hero:{ ctaPage: this.value }})">${[['shop','فروشگاه'],['blog','بلاگ'],['contact','تماس'],['offers','پیشنهادها']].map(function (x) { return `<option value="${x[0]}" ${h.hero.ctaPage === x[0] ? 'selected' : ''}>${x[1]}</option>`; }).join('')}</select></div>
-          <div><label class="block text-xs text-white/60 mb-1.5 font-bold">تاریکی روکش: <b data-ovl>${h.hero.overlay}</b>٪</label><input type="range" min="0" max="85" value="${Number(h.hero.overlay) || 55}" oninput="this.previousElementSibling.querySelector('[data-ovl]').textContent=this.value; aryHomeSet({hero:{ overlay: Number(this.value) }})"></div>
+          <div><label class="block text-xs text-white/60 mb-1.5 font-bold">مقصد دکمه</label><select class="input-style w-full text-sm" onchange="aryHomeType({hero:{ ctaPage: this.value }})">${[['shop','فروشگاه'],['blog','بلاگ'],['contact','تماس'],['offers','پیشنهادها']].map(function (x) { return `<option value="${x[0]}" ${h.hero.ctaPage === x[0] ? 'selected' : ''}>${x[1]}</option>`; }).join('')}</select></div>
+          <div><label class="block text-xs text-white/60 mb-1.5 font-bold">تاریکی روکش: <b data-ovl>${h.hero.overlay}</b>٪</label><input type="range" min="0" max="85" value="${Number(h.hero.overlay) || 55}" oninput="this.previousElementSibling.querySelector('[data-ovl]').textContent=this.value; aryHomeType({hero:{ overlay: Number(this.value) }})"></div>
         </div>
         <div class="mt-3">
           <label class="block text-xs text-white/60 mb-1.5 font-bold">تصویر پس‌زمینه (اختیاری — خالی = گرادیان)</label>
@@ -7018,28 +7047,35 @@ function renderAdminHomeEditor() {
 
       <section class="glass rounded-2xl p-5 mb-5">
         <h2 class="font-black text-sm mb-4 flex items-center gap-2 text-rose-300">${ai('bolt','w-4 h-4')} بخش شگفت‌انگیزها</h2>
-        <div class="grid sm:grid-cols-2 gap-4">${field('عنوان','aryHomeSet({ deals_title: this.value })',h.deals_title)}${field('زیرعنوان','aryHomeSet({ deals_sub: this.value })',h.deals_sub)}</div>
+        <div class="grid sm:grid-cols-2 gap-4">${field('عنوان','aryHomeType({ deals_title: this.value })',h.deals_title)}${field('زیرعنوان','aryHomeType({ deals_sub: this.value })',h.deals_sub)}</div>
       </section>
 
       <section class="glass rounded-2xl p-5">
         <div class="flex items-center justify-between mb-4">
           <h2 class="font-black text-sm flex items-center gap-2 text-sky-300">${ai('info','w-4 h-4')} معرفی مجموعه</h2>
-          <button type="button" class="text-[11px] font-black px-3 py-1.5 rounded-lg bg-blue-500/15 text-blue-300 hover:bg-blue-500/25 transition" onclick="aryHomeBlkAdd()">+ بلوک جدید</button>
+          <div class="flex items-center gap-2">
+            <button type="button" class="text-[10px] font-black px-2.5 py-1.5 rounded-lg bg-white/5 text-white/55 hover:bg-white/10 transition" onclick="aryHomeBlkReset()">پیش‌فرض</button>
+            <button type="button" class="text-[11px] font-black px-3 py-1.5 rounded-lg bg-blue-500/15 text-blue-300 hover:bg-blue-500/25 transition" onclick="aryHomeBlkAdd()">+ بلوک جدید</button>
+          </div>
         </div>
-        ${field('عنوان بخش','aryHomeSet({ about_title: this.value })',h.about_title)}
+        <div class="grid sm:grid-cols-2 gap-3">
+          ${field('عنوان بخش','aryHomeType({ about_title: this.value })',h.about_title)}
+          ${field('برچسب بالای بخش','aryHomeType({ about_badge: this.value })',h.about_badge)}
+        </div>
+        <div class="mt-3">${field('زیرعنوان / توضیح کوتاه','aryHomeType({ about_sub: this.value })',h.about_sub)}</div>
         <div class="space-y-4 mt-4">
         ${h.about_blocks.map(function (b, bi) { return `
         <div class="rounded-xl border border-white/10 bg-black/20 p-4">
           <div class="flex items-center justify-between mb-3"><b class="text-[11px] text-white/60">بلوک ${bi + 1}</b><button type="button" class="text-[10px] font-black px-2 py-1 rounded-lg text-rose-300 hover:bg-rose-500/15 transition" onclick="aryHomeBlkDel(${bi})">حذف</button></div>
           <div class="grid sm:grid-cols-2 gap-3">
-            <input class="input-style text-sm" value="${escapeHtml(b.title || '')}" placeholder="عنوان بلوک" oninput="aryHomeBlk(${bi},'title',this.value)">
+            <input class="input-style text-sm" value="${escapeHtml(b.title || '')}" placeholder="عنوان بلوک" oninput="aryHomeBlkType(${bi},'title',this.value)">
             <div class="sm:col-span-2">
               <label class="block text-[11px] text-white/50 mb-1 font-bold">تصویر بلوک</label>
               ${aryHomeImgPicker({ key: 'blk' + bi, value: b.image || '', onPick: `aryHomeBlkImg(${bi}, this)`, onClear: `aryHomeBlk(${bi},'image','')`, onType: `aryHomeBlk(${bi},'image',this.value)` })}
             </div>
-            <textarea class="input-style text-sm sm:col-span-2" rows="2" placeholder="متن" oninput="aryHomeBlk(${bi},'text',this.value)">${escapeHtml(b.text || '')}</textarea>
-            <input class="input-style text-sm" value="${escapeHtml(b.stat_n || '')}" placeholder="عدد شاخص (۱۲+)" oninput="aryHomeBlk(${bi},'stat_n',this.value)">
-            <input class="input-style text-sm" value="${escapeHtml(b.stat_l || '')}" placeholder="برچسب شاخص" oninput="aryHomeBlk(${bi},'stat_l',this.value)">
+            <textarea class="input-style text-sm sm:col-span-2" rows="2" placeholder="متن" oninput="aryHomeBlkType(${bi},'text',this.value)">${escapeHtml(b.text || '')}</textarea>
+            <input class="input-style text-sm" value="${escapeHtml(b.stat_n || '')}" placeholder="عدد شاخص (۱۲+)" oninput="aryHomeBlkType(${bi},'stat_n',this.value)">
+            <input class="input-style text-sm" value="${escapeHtml(b.stat_l || '')}" placeholder="برچسب شاخص" oninput="aryHomeBlkType(${bi},'stat_l',this.value)">
           </div>
         </div>`; }).join('')}
         </div>
@@ -7050,13 +7086,13 @@ function renderAdminHomeEditor() {
         <div class="grid sm:grid-cols-2 gap-4 mb-5 rounded-xl border border-white/10 bg-black/20 p-4">
           <div>
             <label class="block text-[11px] text-white/50 mb-1 font-bold">متن کنار لوگو</label>
-            <input class="input-style w-full text-sm" value="${escapeHtml(h.brand.text)}" placeholder="${escapeHtml(config.store_name)}" oninput="aryHomeBrandSet({text: this.value})">
+            <input class="input-style w-full text-sm" value="${escapeHtml(h.brand.text)}" placeholder="${escapeHtml(config.store_name)}" oninput="aryHomeBrandType({text: this.value})">
             <p class="text-[10px] text-white/35 mt-1">خالی = نام فروشگاه (${escapeHtml(config.store_name)})</p>
           </div>
           <div>
             <label class="block text-[11px] text-white/50 mb-1 font-bold">رنگ متن</label>
             <div class="flex items-center gap-2">
-              <input type="color" value="${brandColorHex}" title="انتخاب رنگ متن" class="h-9 w-12 rounded-lg bg-transparent border border-white/15 cursor-pointer p-0.5" oninput="aryHomeBrandSet({color: this.value})">
+              <input type="color" value="${brandColorHex}" title="انتخاب رنگ متن" class="h-9 w-12 rounded-lg bg-transparent border border-white/15 cursor-pointer p-0.5" oninput="aryHomeBrandType({color: this.value}); this.nextElementSibling.textContent=this.value">
               <span class="text-[11px] font-mono text-white/55" dir="ltr">${h.brand.color ? escapeHtml(h.brand.color) : 'خودکار'}</span>
               <button type="button" class="ms-auto h-9 px-3 rounded-xl text-[10px] font-black bg-white/5 text-white/55 hover:bg-white/10 transition" onclick="aryHomeBrandReset()">خودکار</button>
             </div>
@@ -7078,7 +7114,7 @@ function renderAdminHomeEditor() {
         </div>
         <p class="text-[11px] text-white/45 mb-4 leading-6">در Google Maps روی Share → Embed a map بزنید و کد iframe یا فقط آدرس embed را اینجا بچسبانید. فقط دامنه‌های گوگل‌مپ با https پذیرفته می‌شود.</p>
         <label class="block text-[11px] text-white/50 mb-1 font-bold">آدرس embed یا کد iframe</label>
-        <textarea id="ary-map-embed-input" class="input-style w-full text-[11px] font-mono leading-5" rows="2" dir="ltr" placeholder="https://www.google.com/maps/embed?pb=…" oninput="aryHomeMapSet({embed: this.value})">${escapeHtml(h.map.embed)}</textarea>
+        <textarea id="ary-map-embed-input" class="input-style w-full text-[11px] font-mono leading-5" rows="2" dir="ltr" placeholder="https://www.google.com/maps/embed?pb=…" oninput="aryHomeMapType({embed: this.value})">${escapeHtml(h.map.embed)}</textarea>
         <div class="flex flex-wrap items-center gap-3 mt-2">
           <button type="button" class="h-9 px-3 rounded-xl text-[11px] font-bold bg-blue-500/15 text-blue-300 hover:bg-blue-500/25 transition" onclick="aryHomeMapApplyUrl()">اعتبارسنجی و ذخیره</button>
           <label class="flex items-center gap-2 text-[11px] text-white/70 font-bold cursor-pointer">

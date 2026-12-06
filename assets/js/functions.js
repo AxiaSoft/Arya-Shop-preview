@@ -539,12 +539,33 @@ function logout() {
         snaps.push({ key: key, i: i, left: el.scrollLeft, top: el.scrollTop });
       }
     } catch (e) {}
+    // فیلدهای پنل معمولاً id ندارند؛ پس امضایی از oninput/onchange/placeholder
+    // + شمارهٔ تکرار آن در صفحه نگه می‌داریم تا بعد از رندر همان فیلد فوکوس بگیرد.
+    function fieldSig(el) {
+      return el.getAttribute('oninput') || el.getAttribute('onchange') || el.getAttribute('placeholder') || '';
+    }
+    function focusIndexFor(el, root) {
+      const sig = fieldSig(el);
+      if (!sig) return -1;
+      const same = root.querySelectorAll(el.tagName);
+      let idx = 0;
+      for (let i = 0; i < same.length; i++) {
+        const s2 = fieldSig(same[i]);
+        if (s2 !== sig) continue;
+        if (same[i] === el) return idx;
+        idx++;
+      }
+      return -1;
+    }
     let focus = null;
     try {
       const ae = document.activeElement;
-      if (ae && ae.id && root.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) {
+      if (ae && root.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && (ae.id || fieldSig(ae))) {
         focus = {
-          id: ae.id,
+          id: ae.id || '',
+          tag: ae.tagName,
+          sig: ae.id ? '' : fieldSig(ae),
+          idx: ae.id ? -1 : focusIndexFor(ae, root),
           start: (() => { try { return ae.selectionStart; } catch (e) { return null; } })(),
           end: (() => { try { return ae.selectionEnd; } catch (e) { return null; } })()
         };
@@ -579,12 +600,23 @@ function logout() {
           });
         });
       } catch (e) {}
+      let nf = null;
       if (keep.focus && keep.focus.id) {
-        const nf = document.getElementById(keep.focus.id);
-        if (nf && root.contains(nf)) {
-          nf.focus({ preventScroll: true });
-          try { if (keep.focus.start != null) nf.setSelectionRange(keep.focus.start, keep.focus.end); } catch (e) {}
+        nf = document.getElementById(keep.focus.id);
+      } else if (keep.focus && keep.focus.sig && keep.focus.idx >= 0) {
+        const same = root.querySelectorAll(keep.focus.tag || 'INPUT');
+        let idx = 0;
+        for (let i = 0; i < same.length; i++) {
+          const el = same[i];
+          const s2 = el.getAttribute('oninput') || el.getAttribute('onchange') || el.getAttribute('placeholder') || '';
+          if (s2 !== keep.focus.sig) continue;
+          if (idx === keep.focus.idx) { nf = el; break; }
+          idx++;
         }
+      }
+      if (nf && root.contains(nf)) {
+        try { nf.focus({ preventScroll: true }); } catch (e) {}
+        try { if (keep.focus.start != null) nf.setSelectionRange(keep.focus.start, keep.focus.end); } catch (e) {}
       }
       if (Math.abs(window.scrollY - keep.winY) > 2) {
         try { window.scrollTo({ top: keep.winY, behavior: 'auto' }); } catch (e) {}
@@ -628,7 +660,7 @@ function logout() {
     // عنوان/توضیح/canonical هم‌راستا با صفحهٔ فعلی (assets/js/seo.js)
     try { if (window.AryaSeo) window.AryaSeo.apply(state); } catch (e) {}
 
-    if (state.prevPage !== state.page && lastHTML !== '') {
+    if (!samePage && lastHTML !== '') {
       // رندر اول صفحه: اسکرول را دست نزن تا بازیابی طبیعی مرورگر (رفرش) حفظ شود
       try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch {}
     }
@@ -649,7 +681,9 @@ function logout() {
 
   // ---------- Optional: subscribe to AppState ----------
   if (window.AppState && typeof window.AppState.subscribe === 'function') {
-    window.AppState.subscribe(() => render());
+    // حالت «تایپ بی‌صدا» برای پنل: وقتی مقدارش بیشتر از ۰ است، تغییرات state
+    // ذخیره می‌شوند ولی صفحه دوباره رندر نمی‌شود (فوکوس/اسکرول/مکان‌نما نمی‌پرد).
+    window.AppState.subscribe(() => { if (!(window.__arySkipRender > 0)) render(); });
   }
 
   // ---------- Enable view transitions from CSS flag ----------
@@ -794,6 +828,9 @@ function aryHome() {
   var d = {
     hero: { badge: '', title: CFG.hero_title || '', sub: CFG.hero_subtitle || '', cta: 'شروع خرید', ctaPage: 'shop', image: '', overlay: null },
     deals_title: 'شگفت‌انگیزهای امروز', deals_sub: '', about_title: 'معرفی مجموعه',
+    // برچسب و زیرعنوان بخش «معرفی مجموعه» (همراه بلوک‌ها از پنل قابل ویرایش است)
+    about_badge: 'درباره ما',
+    about_sub: 'خرده‌فروشی مدرن با تمرکز روی اصالت کالا، قیمت منصفانه و تحویل قابل‌اتکا.',
     // تصویر بنر پایانی صفحهٔ اصلی (CTA)
     cta: { image: 'assets/img/home/cta-banner.jpg' },
     // متن کنار لوگو (هدر و فوتر) + رنگ آن؛ رنگ خالی = خودکار (دارک سفید، لایت مشکی)
@@ -841,6 +878,8 @@ function aryHome() {
     deals_title: h.deals_title || d.deals_title,
     deals_sub: h.deals_sub != null ? h.deals_sub : d.deals_sub,
     about_title: h.about_title || d.about_title,
+    about_badge: (h.about_badge != null && String(h.about_badge).trim() !== '') ? String(h.about_badge) : d.about_badge,
+    about_sub: (h.about_sub != null) ? String(h.about_sub) : d.about_sub,
     about_blocks: (Array.isArray(state.aboutBlocks) && state.aboutBlocks.length) ? state.aboutBlocks : window.ARYA_ABOUT_DEFAULTS,
     slides: slides, logos: logos, cta: cta, brand: brand, map: map
   };
