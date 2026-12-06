@@ -294,14 +294,17 @@ function renderHomePage() {
         <div class="max-w-7xl mx-auto px-4 lg:px-8 relative">
 
           <div class="text-center mb-12 lg:mb-14 animate-fade-up">
-            <span class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-blue-500/10 border border-blue-400/25 text-[11px] font-black text-blue-300 mb-4">درباره ما</span>
+            <span class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-blue-500/10 border border-blue-400/25 text-[11px] font-black text-blue-300 mb-4">${aryEsc((HB && HB.about_badge) || 'درباره ما')}</span>
             <h2 class="text-2xl lg:text-4xl font-black mb-3">${(window.aryHome && aryHome().about_title) || 'معرفی مجموعه'}</h2>
-            <p class="text-white/55 text-sm max-w-xl mx-auto leading-7">خرده‌فروشی مدرن با تمرکز روی اصالت کالا، قیمت منصفانه و تحویل قابل‌اتکا.</p>
+            <p class="text-white/55 text-sm max-w-xl mx-auto leading-7">${aryEsc((HB && HB.about_sub) || '')}</p>
           </div>
 
           <div class="space-y-8">
             ${aboutBlocks.map((b, i) => {
-              const img = /^(https?:|data:|assets\/)/i.test(String(b.image || '')) ? String(b.image) : IMAGE_BASE + (b.image || 'about' + (i + 1) + '.jpg');
+              // تصویر بلوک: فقط آدرس/data URL بی‌خطر؛ کاراکترهای تزریقی پذیرفته نمی‌شوند
+              const rawImg = String(b.image || '').trim();
+              const imgSafe = /^[^"'<>\s]+$/.test(rawImg) && /^(https?:|data:image\/|assets\/)/i.test(rawImg);
+              const img = imgSafe ? rawImg : IMAGE_BASE + (/^[\w.-]+\.(jpe?g|png|webp)$/i.test(rawImg) ? rawImg : 'about' + (i + 1) + '.jpg');
               const alt = i % 2 === 1;
               return `
               <div class="glass ary-about-card rounded-[1.75rem] lg:rounded-[2.25rem] overflow-hidden grid md:grid-cols-2 items-stretch animate-fade hover:bg-white/[.07] transition-colors duration-500" style="animation-delay:${i * 0.12}s">
@@ -315,7 +318,7 @@ function renderHomePage() {
                     <span class="w-9 h-9 rounded-2xl bg-blue-500/15 border border-blue-400/25 text-blue-300 font-black text-sm inline-flex items-center justify-center">۰${i + 1}</span>
                     <span class="h-px flex-1 bg-gradient-to-l from-transparent via-white/15 to-transparent"></span>
                   </div>
-                  <h3 class="text-lg lg:text-2xl font-black mb-3 leading-snug">${b.title}</h3>
+                  <h3 class="text-lg lg:text-2xl font-black mb-3 leading-snug">${aryEsc(b.title || '')}</h3>
                   <p class="text-white/65 text-sm lg:text-base leading-8">${aryEsc(b.text)}</p>
                   ${b.stat_n ? `
                     <div class="mt-5 inline-flex items-center gap-3 self-start px-4 py-2.5 rounded-2xl bg-gradient-to-l from-blue-600/20 to-sky-500/10 border border-blue-400/20">

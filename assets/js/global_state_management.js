@@ -132,7 +132,8 @@
       try { fn(payload); } catch {}
     });
 
-    if (typeof window.render === 'function') {
+    // حالت «تایپ بی‌صدا» (پنل): رندر خودکار انجام نشود تا فوکوس/اسکرول نپرد.
+    if (typeof window.render === 'function' && !(window.__arySkipRender > 0)) {
       clearTimeout(notify._t);
       notify._t = setTimeout(() => window.render(), 0);
     }
