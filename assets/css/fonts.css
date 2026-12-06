@@ -1,0 +1,14 @@
+/* ── فونت وزیرمتن، میزبانی‌شده روی خود سایت ──
+ * قبلاً از fonts.googleapis.com می‌آمد: یک DNS + TLS اضافه و وابستگی به دسترسی
+ * به گوگل (که در ایران ناپایدار است). حالا یک فایل متغیرِ ۱۰۹KB همهٔ وزن‌های
+ * 100..900 را می‌دهد (جای ~۳۵۰KB فایل‌های استاتیک).
+ * مجوز: SIL Open Font License 1.1 — assets/fonts/OFL.txt
+ */
+@font-face {
+  font-family: 'Vazirmatn';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../fonts/Vazirmatn-var.woff2') format('woff2-variations'),
+       url('../fonts/Vazirmatn-var.woff2') format('woff2');
+}

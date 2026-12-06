@@ -99,7 +99,7 @@ window.aryIcon = function (name, extra) {
   var cls = extra || 'w-5 h-5';
   return '<svg class="ary-ic ' + cls + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
 };
-window.ARYA_BOX_SVG = '<div class="w-full h-full flex items-center justify-center text-white/30">' + (window.ARYA_ICONS ? '<svg class="ary-ic w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + ARYA_ICONS.box + '</svg>' : '') + '</div>';
+window.ARYA_BOX_SVG = '<div class="w-full h-full flex items-center justify-center text-white/45">' + (window.ARYA_ICONS ? '<svg class="ary-ic w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + ARYA_ICONS.box + '</svg>' : '') + '</div>';
 // آیکون دسته‌بندی: اگر داده نام آیکون داشت SVG و اگر ایموجی/متن بود همان متن
 window.aryCatIcon = function (cat, extra) {
   var ic = (cat && cat.icon) ? String(cat.icon) : '';
@@ -329,6 +329,11 @@ window.aryCatIcon = function (cat, extra) {
     menu.classList.toggle('open', open);
     menu.setAttribute('aria-hidden', open ? 'false' : 'true');
     try { (window.aryBodyLock || function (k, on) { document.body.style.overflow = on ? 'hidden' : ''; })('menu', open); } catch (e) {}
+    // تلهٔ فوکوس: Tab داخل کشو می‌ماند و با بسته‌شدن، فوکوس به دکمهٔ همبرگری برمی‌گردد
+    try {
+      const drawer = menu.querySelector('.gpt5-drawer') || menu;
+      if (window.aryFocusTrap) window.aryFocusTrap('menu', drawer, open, function () { toggleMenu(false); });
+    } catch (e) {}
     if (open) {
       const firstLink = menu.querySelector('.gpt5-drawer-link');
       if (firstLink) setTimeout(function () { try { firstLink.focus({ preventScroll: true }); } catch (e) {} }, 120);
@@ -515,7 +520,7 @@ window.aryCatIcon = function (cat, extra) {
                   <div class="ary-catpanel rounded-2xl p-3 min-w-[260px] shadow-2xl">
                     ${(state.categories || []).map(cat => `
                       <button onclick="state.productFilter.category='${cat.id}'; navigate('shop')" class="ary-catitem w-full text-right px-4 py-2.5 rounded-xl text-sm flex items-center gap-3" type="button">
-                        <span class="ary-cat-ico inline-flex">${typeof aryCatIcon==='function'?aryCatIcon(cat,'w-4.5 h-4.5'):''}</span><span class="text-lg"></span></span>
+                        <span class="ary-cat-ico inline-flex">${typeof aryCatIcon==='function'?aryCatIcon(cat,'w-[1.125rem] h-[1.125rem]'):''}</span><span class="text-lg"></span></span>
                         <span>${cat.title}</span>
                       </button>
                     `).join('')}
@@ -758,7 +763,7 @@ window.aryCatIcon = function (cat, extra) {
           
           <!-- Bottom Bar -->
           <div class="border-t border-white/10 mt-10 pt-8 flex flex-col md:flex-row items-center justify-between gap-4">
-            <p class="text-white/40 text-xs text-center md:text-right">
+            <p class="text-white/55 text-xs text-center md:text-right">
               © ${currentYear} ${config.store_name} - تمامی حقوق محفوظ است
             </p>
             <div class="flex flex-wrap items-center gap-3">
@@ -842,7 +847,7 @@ function renderProductCard(product, index = 0) {
             onerror="this.onerror=null; this.parentElement.innerHTML=(window.ARYA_BOX_SVG || ''); this.parentElement.classList.add('no-image')"
           >
         ` : `
-          <div class="flex items-center justify-center w-full h-full text-white/15">${window.ARYA_ICONS ? '<svg class="ary-ic w-16 h-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">' + ARYA_ICONS.box + '</svg>' : ''}</div>
+          <div class="flex items-center justify-center w-full h-full text-white/45">${window.ARYA_ICONS ? '<svg class="ary-ic w-16 h-16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">' + ARYA_ICONS.box + '</svg>' : ''}</div>
         `}
         
         <!-- Badges -->
@@ -873,7 +878,7 @@ function renderProductCard(product, index = 0) {
         
         <div class="flex items-center gap-2 mb-3">
           <div class="flex">${utils.renderStars(product.rating, 'text-xs')}</div>
-          <span class="text-white/40 text-xs">(${product.sales || 0})</span>
+          <span class="text-white/55 text-xs">(${product.sales || 0})</span>
         </div>
         
         <div class="flex items-center justify-between mb-4">

@@ -128,7 +128,7 @@ function renderHomePage() {
       <!-- Hero Slider -->
       <section class="relative overflow-hidden">
         <div id="home-hero" class="bg-hero-gradient ary-hero on-media py-20 lg:py-32 rounded-b-[4rem] lg:rounded-b-[6rem] relative">
-          ${HERO.image ? `<img src="${String(HERO.image).replace(/"/g, '&quot;')}" alt="" class="absolute inset-0 w-full h-full object-cover pointer-events-none" onerror="this.remove()">` : ''}
+          ${HERO.image ? `<img src="${String(HERO.image).replace(/"/g, '&quot;')}"${imgAttrsFor(HERO.image, '(max-width: 768px) 100vw, 1376px', true)} alt="" class="absolute inset-0 w-full h-full object-cover pointer-events-none" onerror="this.remove()">` : ''}
           ${slidesHtml}
           ${HERO.overlay != null && HERO.overlay !== '' ? `<div class="absolute inset-0 z-[1]" style="background:rgba(4,10,26,${Math.min(.9, Math.max(0, Number(HERO.overlay) || 0) / 100)})"></div>` : `<div class="absolute inset-0 bg-gradient-to-b from-slate-950/65 via-slate-950/40 to-slate-950/75 z-[1]"></div>`}
 
@@ -264,8 +264,8 @@ function renderHomePage() {
                   >
                     <div class="relative aspect-square rounded-xl overflow-hidden bg-slate-950/25 mb-2">
                       ${img
-                        ? `<img src="${img}" alt="" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" loading="lazy">`
-                        : `<div class="w-full h-full flex items-center justify-center text-white/30">${aryIcon('box','w-10 h-10')}</div>`}
+                        ? `<img src="${img}"${imgAttrsFor(img, '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 420px')} alt="" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" loading="lazy">`
+                        : `<div class="w-full h-full flex items-center justify-center text-white/45">${aryIcon('box','w-10 h-10')}</div>`}
                       ${discount > 0 ? `<span class="absolute top-1.5 right-1.5 bg-white text-rose-600 text-[10px] lg:text-xs font-black px-1.5 py-0.5 rounded-lg shadow">${discount}٪−</span>` : ''}
                     </div>
                     <h3 class="text-[11px] lg:text-xs font-bold line-clamp-2 leading-5 min-h-[2.4rem]">${aryEsc(p.title)}</h3>
@@ -548,7 +548,7 @@ window.AryaSupportChat = (function () {
       return;
     }
     body.innerHTML = msgs.length ? msgs.map(m => m.sys
-      ? `<div class="text-center text-[10px] text-white/35 py-1">${esc(m.text)}</div>`
+      ? `<div class="text-center text-[10px] text-white/45 py-1">${esc(m.text)}</div>`
       : `<div class="flex ary-msg-in ${m.from === 'user' ? 'justify-end' : 'justify-start'}">
            <div class="${m.from === 'user' ? 'ary-chat-bubble-user text-white' : 'ary-chat-bubble-sup text-white/85'} max-w-[85%] px-3 py-2 text-[12px] leading-6">
              <p class="whitespace-pre-line break-words">${esc(m.text)}</p>
@@ -603,10 +603,10 @@ window.AryaSupportChat = (function () {
           <form id="ary-chat-form" class="flex items-end gap-2 p-3 border-t border-white/10 bg-black/30">
             <textarea id="ary-chat-input" rows="1" maxlength="1200" placeholder="پیام خود را بنویسید… (Enter ارسال)" class="input-style flex-1 text-[12px] resize-none py-2.5" style="min-height:2.6rem;max-height:6rem"></textarea>
             <button type="submit" class="btn-primary w-10 h-10 rounded-xl flex items-center justify-center shrink-0" aria-label="ارسال">
-              <svg class="w-4.5 h-4.5 w-5 h-5 rotate-180 ltr:rotate-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="transform:scaleX(-1)"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+              <svg class="w-5 h-5 rotate-180 ltr:rotate-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="transform:scaleX(-1)"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
             </button>
           </form>
-          <p class="text-center text-[9px] text-white/30 pb-2">پیام‌ها از مسیر امن تیکت و فقط برای حساب شما ثبت و نمایش داده می‌شوند.</p>
+          <p class="text-center text-[9px] text-white/45 pb-2">پیام‌ها از مسیر امن تیکت و فقط برای حساب شما ثبت و نمایش داده می‌شوند.</p>
         </div>`;
       document.body.appendChild(root);
       root.querySelector('#ary-chat-close').onclick = close;
@@ -745,7 +745,7 @@ window.AryaVideoPlayer = (function () {
           <button type="button" data-i="${i}" class="avp-thumb shrink-0 w-28 sm:w-32 rounded-xl overflow-hidden border-2 transition-all ${i === idx ? 'border-blue-400 ring-2 ring-blue-400/30' : 'border-white/10 hover:border-white/40'}">
             <span class="relative block aspect-video bg-white/5">
               <video muted playsinline preload="metadata" src="${esc(it.url)}#t=0.9" tabindex="-1" class="absolute inset-0 w-full h-full object-cover pointer-events-none"></video>
-              <span class="absolute inset-0 flex items-center justify-center text-white/40 pointer-events-none">
+              <span class="absolute inset-0 flex items-center justify-center text-white/55 pointer-events-none">
                 <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>
               </span>
               ${it.name ? '' : `<span class="absolute bottom-1 left-1 text-[9px] bg-black/60 rounded px-1">${i + 1}</span>`}
@@ -987,7 +987,7 @@ window.aryDealsScroll = function (dir) {
     const el = document.getElementById('login-otp-timer');
     if (!el) return;
     if (state.authOtpTimer > 0) {
-      el.innerHTML = `<span class="text-white/40">${Math.floor(state.authOtpTimer / 60)}:${String(state.authOtpTimer % 60).padStart(2, '0')}</span>`;
+      el.innerHTML = `<span class="text-white/55">${Math.floor(state.authOtpTimer / 60)}:${String(state.authOtpTimer % 60).padStart(2, '0')}</span>`;
     } else {
       el.innerHTML = `<button type="button" onclick="resendLoginOtp()" class="text-blue-400 hover:text-blue-300 transition-colors">ارسال مجدد کد</button>`;
     }
@@ -1253,7 +1253,7 @@ window.aryDealsScroll = function (dir) {
     if (state.authOtpStep) {
       const target = state.pendingLoginUser?.phone || state.pendingLoginUser?.email || '';
       const timerHtml = state.authOtpTimer > 0
-        ? `<span class="text-white/40">${Math.floor(state.authOtpTimer / 60)}:${String(state.authOtpTimer % 60).padStart(2, '0')}</span>`
+        ? `<span class="text-white/55">${Math.floor(state.authOtpTimer / 60)}:${String(state.authOtpTimer % 60).padStart(2, '0')}</span>`
         : `<button type="button" onclick="resendLoginOtp()" class="text-blue-400 hover:text-blue-300 transition-colors">ارسال مجدد کد</button>`;
       return `
         ${typeof renderHeader === 'function' ? renderHeader() : ''}
@@ -1318,7 +1318,7 @@ window.aryDealsScroll = function (dir) {
             </div>
             <div class="relative">
               <input name="password" id="login-pass" type="password" class="input-style w-full pl-12" placeholder="رمز عبور" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" required>
-              <button type="button" onclick="togglePassVis('login-pass', this)" class="absolute left-3 top-1/2 -translate-y-1/2 text-white/40 hover:text-white">
+              <button type="button" onclick="togglePassVis('login-pass', this)" class="absolute left-3 top-1/2 -translate-y-1/2 text-white/55 hover:text-white">
                 <span class="inline-flex">${aryIcon('eye','w-5 h-5')}</span></button>
             </div>
           </div>
@@ -1348,24 +1348,24 @@ window.aryDealsScroll = function (dir) {
               <input name="password" id="reg-pass" type="password" class="input-style w-full pl-12" placeholder="حداقل ۸ کاراکتر" required minlength="8"
                 autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')"
                 oninput="onPassInput(this.value)">
-              <button type="button" onclick="togglePassVis('reg-pass', this)" class="absolute left-3 top-1/2 -translate-y-1/2 text-white/40 hover:text-white">
+              <button type="button" onclick="togglePassVis('reg-pass', this)" class="absolute left-3 top-1/2 -translate-y-1/2 text-white/55 hover:text-white">
                 <span class="inline-flex">${aryIcon('eye','w-5 h-5')}</span></button>
             </div>
             <div class="flex gap-1 mt-2">
               ${[1,2,3,4,5].map(()=>`<div class="auth-strength-bar flex-1 h-1.5 rounded-full bg-white/10"></div>`).join('')}
             </div>
-            <span id="auth-strength-label" class="text-xs mt-1 text-white/40"></span>
+            <span id="auth-strength-label" class="text-xs mt-1 text-white/55"></span>
           </div>
           <div>
             <label class="block text-sm text-white/70 mb-2">تکرار رمز عبور</label>
             <div class="relative">
               <input name="password2" id="reg-pass2" type="password" class="input-style w-full pl-12" placeholder="تکرار رمز" required
                 autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')">
-              <button type="button" onclick="togglePassVis('reg-pass2', this)" class="absolute left-3 top-1/2 -translate-y-1/2 text-white/40 hover:text-white">
+              <button type="button" onclick="togglePassVis('reg-pass2', this)" class="absolute left-3 top-1/2 -translate-y-1/2 text-white/55 hover:text-white">
                 <span class="inline-flex">${aryIcon('eye','w-5 h-5')}</span></button>
             </div>
           </div>
-          <div class="md:col-span-2 glass rounded-xl p-3 text-xs text-white/40 space-y-0.5">
+          <div class="md:col-span-2 glass rounded-xl p-3 text-xs text-white/55 space-y-0.5">
             <p>${aryIcon('key', 'w-4 h-4 inline-block align-[-3px] ml-1')} رمز باید: حداقل ۸ کاراکتر، یک حرف بزرگ و یک عدد داشته باشد</p>
           </div>
           ${err ? `<div class="md:col-span-2 glass rounded-xl px-4 py-3 border border-rose-500/30 bg-rose-500/10"><p class="text-rose-300 text-sm">${err}</p></div>` : ''}
@@ -1388,7 +1388,7 @@ window.aryDealsScroll = function (dir) {
             <label class="block text-sm text-white/70 mb-2">رمز عبور جدید</label>
             <div class="relative">
               <input name="newpass" id="forgot-pass" type="password" class="input-style w-full pl-12" placeholder="حداقل ۸ کاراکتر" required minlength="8" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')">
-              <button type="button" onclick="togglePassVis('forgot-pass', this)" class="absolute left-3 top-1/2 -translate-y-1/2 text-white/40 hover:text-white">
+              <button type="button" onclick="togglePassVis('forgot-pass', this)" class="absolute left-3 top-1/2 -translate-y-1/2 text-white/55 hover:text-white">
                 <span class="inline-flex">${aryIcon('eye','w-5 h-5')}</span></button>
             </div>
           </div>
@@ -1449,6 +1449,11 @@ function toggleFilterSidebar(force) {
     btn.setAttribute('aria-expanded', open ? 'true' : 'false');
     btn.setAttribute('aria-label', open ? 'بستن فیلترها' : 'بازکردن فیلترها');
   }
+  // تلهٔ فوکوس: Tab داخل پنل می‌ماند و با بسته‌شدن، فوکوس به دکمهٔ «فیلتر» برمی‌گردد
+  try {
+    const panel = sidebar.querySelector('.af-panel') || sidebar;
+    if (window.aryFocusTrap) window.aryFocusTrap('filter', panel, open, function () { toggleFilterSidebar(false); });
+  } catch (e) {}
   if (open) {
     const first = sidebar.querySelector('.af-panel input, .af-panel .af-sect button');
     if (first) setTimeout(function () { try { first.focus({ preventScroll: true }); } catch (e) {} }, 120);
@@ -1527,7 +1532,7 @@ function renderProductRow(p, i) {
   return `
     <article class="glass rounded-2xl p-3 sm:p-4 flex items-stretch gap-3 sm:gap-5 animate-fade" style="animation-delay:${i * 0.04}s">
       <div class="w-24 sm:w-32 shrink-0 rounded-xl overflow-hidden bg-gradient-to-br from-blue-500/10 to-sky-600/10 flex items-center justify-center cursor-pointer relative" onclick="openProductById('${aryEsc(String(p.id))}')">
-        ${img ? `<img src="${img}" alt="" class="w-full h-24 sm:h-32 object-cover" loading="lazy">` : `<div class="flex items-center justify-center w-full h-24 sm:h-32 text-white/25">${aryIcon('box','w-8 h-8')}</div>`}
+        ${img ? `<img src="${img}"${imgAttrsFor(img, '(max-width: 640px) 100vw, 40vw')} alt="" class="w-full h-24 sm:h-32 object-cover" loading="lazy">` : `<div class="flex items-center justify-center w-full h-24 sm:h-32 text-white/45">${aryIcon('box','w-8 h-8')}</div>`}
         ${discount > 0 ? `<span class="absolute top-1 right-1 badge badge-discount text-[10px] py-0.5">${discount}٪−</span>` : ''}
       </div>
       <div class="flex-1 min-w-0 py-0.5 flex flex-col">
@@ -1536,7 +1541,7 @@ function renderProductRow(p, i) {
         <div class="mt-auto pt-2 flex flex-col gap-2 sm:block">
           <div class="flex items-end justify-between gap-3 min-w-0">
             <div class="min-w-0">
-              ${p.original_price > p.price ? `<div class="text-white/35 text-[11px] line-through">${utils.formatPrice(p.original_price)}</div>` : ''}
+              ${p.original_price > p.price ? `<div class="text-white/45 text-[11px] line-through">${utils.formatPrice(p.original_price)}</div>` : ''}
               <div class="text-emerald-400 font-black text-sm sm:text-base">${utils.formatPrice(p.price)}<span class="text-[10px] font-normal text-white/50"> تومان</span></div>
             </div>
             <span class="text-[11px] ${inStock ? 'text-emerald-300/80' : 'text-rose-300/80'} inline-flex items-center gap-1 shrink-0">${aryIcon(inStock ? 'check' : 'x','w-3.5 h-3.5')}${inStock ? 'موجود' : 'ناموجود'}<\/span>
@@ -1635,7 +1640,7 @@ function renderShopProductsOnly() {
 
   return `
     <div class="glass ary-empty rounded-3xl p-12 sm:p-16 text-center">
-      <div class="mb-6 flex justify-center text-white/30">${aryIcon('search', 'w-20 h-20')}</div>
+      <div class="mb-6 flex justify-center text-white/45">${aryIcon('search', 'w-20 h-20')}</div>
       <h3 class="text-2xl font-bold mb-3">محصولی یافت نشد</h3>
       <p class="text-white/60 mb-6">فیلترهای جستجو را تغییر دهید</p>
       <button
@@ -2096,10 +2101,10 @@ function setReviewRating(formId, productId, value) {
     const v = Number(star.getAttribute('data-star'));
     if (v <= value) {
       star.classList.add('text-amber-400');
-      star.classList.remove('text-white/30');
+      star.classList.remove('text-white/45');
     } else {
       star.classList.remove('text-amber-400');
-      star.classList.add('text-white/30');
+      star.classList.add('text-white/45');
     }
   });
 }
@@ -2365,7 +2370,7 @@ function renderReviewRepliesModal(productId) {
               <div class="bg-white/5 rounded-2xl rounded-bl-sm px-3 py-2 text-xs sm:text-sm text-white/90 shadow-sm">
                 <div class="flex items-center justify-between gap-2 mb-1">
                   <span class="font-semibold text-[11px] sm:text-xs">${aryEsc(root.user_name)}</span>
-                  <span class="text-[10px] text-white/40">${utils.formatDateTime(root.created_at)}</span>
+                  <span class="text-[10px] text-white/55">${utils.formatDateTime(root.created_at)}</span>
                 </div>
                 ${
                   root.rating
@@ -2474,7 +2479,7 @@ function renderReviewItem(review, depth, productId, options) {
           </div>
           <div>
             <div class="text-sm font-semibold">${aryEsc(review.user_name)}</div>
-            <div class="text-[11px] text-white/40">${utils.formatDateTime(review.created_at)}</div>
+            <div class="text-[11px] text-white/55">${utils.formatDateTime(review.created_at)}</div>
           </div>
         </div>
 
@@ -2740,7 +2745,7 @@ function renderProductGalleryLightbox(product, gallery) {
               onerror="this.onerror=null; this.parentElement.innerHTML=(window.ARYA_BOX_SVG || '');"
             >
           ` : `
-            <div class="flex items-center justify-center text-white/30">${aryIcon('box', 'w-16 h-16')}</div>
+            <div class="flex items-center justify-center text-white/45">${aryIcon('box', 'w-16 h-16')}</div>
           `}
 
           ${gallery.length > 1 ? `
@@ -2895,7 +2900,7 @@ function renderProductVideos(product) {
               
               <div class="p-2">
                 <h3 class="font-semibold text-xs truncate">${aryEsc(videoTitle)}</h3>
-                <p class="text-white/40 text-[10px] mt-0.5">برای پخش کلیک کنید</p>
+                <p class="text-white/55 text-[10px] mt-0.5">برای پخش کلیک کنید</p>
               </div>
             </div>
           `;
@@ -2951,7 +2956,7 @@ function renderProductArticle(article) {
           <div class="h-2 bg-gradient-to-l from-blue-500 via-sky-500 to-pink-500"></div>
           
           <div class="p-6 lg:p-10">
-            <div class="flex items-center gap-3 mb-6 text-sm text-white/40 border-b border-white/10 pb-4">
+            <div class="flex items-center gap-3 mb-6 text-sm text-white/55 border-b border-white/10 pb-4">
               <span class="flex items-center gap-1">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -2981,7 +2986,7 @@ function renderProductArticle(article) {
             </div>
             
             <div class="mt-8 pt-6 border-t border-white/10 flex items-center justify-between">
-              <div class="flex items-center gap-2 text-sm text-white/40">
+              <div class="flex items-center gap-2 text-sm text-white/55">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
                 </svg>
@@ -3113,7 +3118,7 @@ function renderProductPage() {
                     class="w-full h-full object-contain"
                   >
                 `
-                : `<div class="text-white/25 flex justify-center" aria-hidden="true">${aryIcon('box','w-24 h-24 lg:w-32 lg:h-32')}</div>`
+                : `<div class="text-white/45 flex justify-center" aria-hidden="true">${aryIcon('box','w-24 h-24 lg:w-32 lg:h-32')}</div>`
             }
           </div>
 
@@ -3132,8 +3137,8 @@ function renderProductPage() {
                 >
                   ${
                     img
-                      ? `<img src="${img}" alt="${product.title}" class="w-full h-full object-cover">`
-                      : `<div class="w-full h-full flex items-center justify-center text-white/30">${aryIcon('box','w-6 h-6')}</div>`
+                      ? `<img src="${img}"${imgAttrsFor(img, '(max-width: 640px) 100vw, 50vw')} alt="${product.title}" class="w-full h-full object-cover">`
+                      : `<div class="w-full h-full flex items-center justify-center text-white/45">${aryIcon('box','w-6 h-6')}</div>`
                   }
                 </button>
               `
@@ -3180,7 +3185,7 @@ function renderProductPage() {
               ${utils.renderStars(Number(avgRating), 'text-base')}
               <span class="text-white/60 text-sm">(${avgRating})</span>
             </div>
-            <span class="text-white/40 text-xs">| ${filteredReviews.length} نظر</span>
+            <span class="text-white/55 text-xs">| ${filteredReviews.length} نظر</span>
             ${discount > 0 ? `
               <span class="text-xs px-2 py-1 rounded-full bg-rose-500/20 text-rose-300">
                 -${discount}% تخفیف
@@ -3375,7 +3380,7 @@ function renderProductPage() {
             ` : ''}
           ` : `
             <div class="glass ary-empty rounded-3xl p-10 sm:p-12 text-center">
-              <div class="mb-4 animate-float flex justify-center text-white/30">${aryIcon('chat', 'w-16 h-16')}</div>
+              <div class="mb-4 animate-float flex justify-center text-white/45">${aryIcon('chat', 'w-16 h-16')}</div>
               <h3 class="text-xl font-bold mb-2">هنوز نظری ثبت نشده است</h3>
               <p class="text-white/60 mb-6">شما می‌توانید اولین نفری باشید که نظر می‌دهید</p>
             </div>
@@ -3401,7 +3406,7 @@ function renderProductPage() {
                       data-star="${v}"
                       onclick="setReviewRating('${reviewFormId}', '${product.id}', ${v})"
                       class="text-2xl transition-all hover:scale-110 ${
-                        currentDraftRating >= v ? 'text-amber-400' : 'text-white/30'
+                        currentDraftRating >= v ? 'text-amber-400' : 'text-white/45'
                       }"
                     >
                       ${aryIcon('star', 'w-5 h-5 fill-amber-400/60 text-amber-400')}
@@ -3422,7 +3427,7 @@ function renderProductPage() {
                 ></textarea>
               </div>
 
-              <div class="flex items-center gap-2 text-xs text-white/40 bg-white/5 p-3 rounded-lg">
+              <div class="flex items-center gap-2 text-xs text-white/55 bg-white/5 p-3 rounded-lg">
                 <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
@@ -3479,8 +3484,8 @@ function renderProductPage() {
               <div class="w-full aspect-[4/3] rounded-xl overflow-hidden bg-black/30 mb-3 flex items-center justify-center">
                 ${
                   p.image || p.main_image
-                    ? `<img src="${p.image || p.main_image}" alt="${p.title}" class="w-full h-full object-contain">`
-                    : `<div class="flex justify-center text-white/30">${aryIcon('box', 'w-10 h-10')}</div>`
+                    ? `<img src="${p.image || p.main_image}"${imgAttrsFor(p.image || p.main_image, '(max-width: 640px) 100vw, 50vw')} alt="${p.title}" class="w-full h-full object-contain">`
+                    : `<div class="flex justify-center text-white/45">${aryIcon('box', 'w-10 h-10')}</div>`
                 }
               </div>
               <div class="text-xs text-white/70 line-clamp-2 mb-1">${p.title}</div>
@@ -4210,7 +4215,7 @@ function renderProductPage() {
         <div class="text-start space-y-2.5">
           <p class="text-xs text-white/60 leading-6">سفارش <span dir="ltr" class="font-mono">#${aryEsc(String(order.id).slice(-8))}</span> لغو می‌شود. مبلغ پرداختی (<b class="text-emerald-300">${amtTxt}</b>) پس از بررسی واحد مالی بازگردانده می‌شود. برای پیگیری، یک <b>تیکت «بازگشت وجه»</b> به‌صورت خودکار در همان پنل شما ثبت می‌شود و نتیجهٔ واریز یا رد فقط از طریق همان تیکت اعلام می‌شود.</p>
           <textarea id="cx-reason-text" rows="2" class="input-style w-full text-sm resize-none" placeholder="دلیل لغو (اختیاری) — مثلاً انصراف از خرید یا طولانی‌بودن زمان ارسال"></textarea>
-          <p class="text-[10px] text-white/40">نیازی به تماس جداگانه نیست — وضعیت بازگشت وجه را در تب «تیکت‌ها» پیگیری کنید.</p>
+          <p class="text-[10px] text-white/55">نیازی به تماس جداگانه نیست — وضعیت بازگشت وجه را در تب «تیکت‌ها» پیگیری کنید.</p>
         </div>`,
       confirmText: 'لغو سفارش و ثبت تیکت بازگشت وجه',
       confirmClass: 'bg-rose-600 hover:bg-rose-500 text-white',
@@ -4378,7 +4383,7 @@ function renderProductPage() {
 
         <!-- Hero Profile Card -->
         <div class="glass rounded-3xl p-5 sm:p-6 mb-6 relative overflow-hidden">
-          <div class="absolute inset-0 bg-gradient-to-br from-blue-500/8 to-sky-500/4 pointer-events-none"></div>
+          <div class="absolute inset-0 bg-gradient-to-br from-blue-500/10 to-sky-500/5 pointer-events-none"></div>
           <div class="relative flex flex-col sm:flex-row items-center sm:items-start gap-5">
             <div class="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden bg-gradient-to-br from-blue-500 to-sky-600 flex items-center justify-center text-4xl shadow-lg shadow-blue-500/25 flex-shrink-0">
               ${aryIcon('user', 'w-10 h-10 text-blue-200')}
@@ -4386,7 +4391,7 @@ function renderProductPage() {
             <div class="flex-1 min-w-0 text-center sm:text-right w-full">
               <h1 class="text-xl sm:text-2xl font-black mb-1 truncate">${user.name || 'کاربر'}</h1>
               <p class="text-white/50 text-sm font-mono mb-1 break-all">${user.email || ''}</p>
-              <p class="text-white/40 text-sm font-mono mb-3">${user.phone || ''}</p>
+              <p class="text-white/55 text-sm font-mono mb-3">${user.phone || ''}</p>
               <div class="flex flex-wrap gap-2 justify-center sm:justify-start">
                 <span class="glass px-3 py-1 rounded-full text-xs"><span class="text-blue-400 font-bold">${userOrders.length}</span> سفارش</span>
                 <span class="glass px-3 py-1 rounded-full text-xs"><span class="text-rose-400 font-bold">${wishlist.length}</span> علاقه‌مندی</span>
@@ -4433,17 +4438,17 @@ function renderProductPage() {
             <div>
               <label class="block text-sm text-white/70 mb-1">شماره موبایل *</label>
               <div class="glass rounded-xl p-3 flex items-center justify-between gap-2">
-                <span dir="ltr" class="font-mono text-sm ${user.phone ? '' : 'text-white/40'}">${user.phone || 'ثبت نشده'}</span>
+                <span dir="ltr" class="font-mono text-sm ${user.phone ? '' : 'text-white/55'}">${user.phone || 'ثبت نشده'}</span>
                 <button type="button" class="text-[11px] font-bold text-blue-300 hover:text-blue-200 transition" onclick="openContactChange('phone')">تغییر با کد احراز</button>
               </div>
             </div>
             <div class="md:col-span-2">
               <label class="block text-sm text-white/70 mb-1">ایمیل</label>
               <div class="glass rounded-xl p-3 flex items-center justify-between gap-2">
-                <span dir="ltr" class="font-mono text-sm ${user.email ? '' : 'text-white/40'}">${user.email || 'ثبت نشده'}</span>
+                <span dir="ltr" class="font-mono text-sm ${user.email ? '' : 'text-white/55'}">${user.email || 'ثبت نشده'}</span>
                 <button type="button" class="text-[11px] font-bold text-blue-300 hover:text-blue-200 transition" onclick="openContactChange('email')">تغییر با کد احراز</button>
               </div>
-              <p class="text-[11px] text-white/40 mt-1.5">تغییر موبایل و ایمیل برای امنیت، با ارسال کد احراز ۶ رقمی به مقصد جدید انجام می‌شود. ورود و بازیابی رمز عبور با همان اطلاعات تأییدشده است.</p>
+              <p class="text-[11px] text-white/55 mt-1.5">تغییر موبایل و ایمیل برای امنیت، با ارسال کد احراز ۶ رقمی به مقصد جدید انجام می‌شود. ورود و بازیابی رمز عبور با همان اطلاعات تأییدشده است.</p>
             </div>
             <div class="md:col-span-2">
               <button type="submit" class="btn-primary w-full py-3 rounded-xl font-bold">ذخیره تغییرات</button>
@@ -4471,7 +4476,7 @@ function renderProductPage() {
               <div>
                 <label class="block text-sm text-white/70 mb-1">کد پستی (۱۰ رقمی) *</label>
                 <input id="addr-postal" class="input-style w-full text-left" dir="ltr" inputmode="numeric" maxlength="10" placeholder="1234567890" oninput="numericMask(this, 10)">
-                <p class="text-xs text-white/40 mt-1">فقط عدد، دقیقاً ۱۰ رقم</p>
+                <p class="text-xs text-white/55 mt-1">فقط عدد، دقیقاً ۱۰ رقم</p>
               </div>
               <div class="grid grid-cols-2 gap-3">
                 <div>
@@ -4519,7 +4524,7 @@ function renderProductPage() {
                       <div class="flex items-center gap-2">
                         <span class="inline-flex">${aryIcon('percent', 'w-5 h-5')}</span>
                         <span class="font-bold line-clamp-1">${addr.title || autoTitle(i)}</span>
-                        <span class="text-white/40 text-xs md:ml-2">کد پستی: ${addr.postal || '—'}</span>
+                        <span class="text-white/55 text-xs md:ml-2">کد پستی: ${addr.postal || '—'}</span>
                       </div>
                       <div class="flex items-center gap-2">
                         <button class="btn-ghost px-3 py-1 rounded-lg" onclick="openEditAddressModal(${i})">ویرایش</button>
@@ -4595,7 +4600,7 @@ function renderProductPage() {
                             <span class="text-emerald-400 font-bold">${window.utils && utils.formatPrice ? utils.formatPrice(order.total) : (order.total || '')}</span>
                           </div>
                         </div>
-                        ${addrTxt ? `<p class="text-[11px] text-white/40 leading-5 flex items-start gap-1.5"><span class="mt-0.5 inline-flex text-blue-300/70">${aryIcon('pin', 'w-3.5 h-3.5')}</span><span class="min-w-0 break-words">${aryEsc(addrTxt)}</span></p>` : ''}
+                        ${addrTxt ? `<p class="text-[11px] text-white/55 leading-5 flex items-start gap-1.5"><span class="mt-0.5 inline-flex text-blue-300/70">${aryIcon('pin', 'w-3.5 h-3.5')}</span><span class="min-w-0 break-words">${aryEsc(addrTxt)}</span></p>` : ''}
                         ${st === 'canceled' && order.cancel_reason ? `<p class="text-[11px] text-rose-300/80">دلیل لغو: ${aryEsc(String(order.cancel_reason))}</p>` : ''}
                         ${(function () {
                           if (st === 'canceled') return '';
@@ -4607,7 +4612,7 @@ function renderProductPage() {
                           ${steps.map((sp, si) => `
                             <div class="flex items-center gap-1.5">
                               <span class="w-2 h-2 rounded-full shrink-0 ${si <= oi ? 'bg-blue-400' : 'bg-white/15'} ${si === oi ? 'ring-2 ring-blue-400/40' : ''}"></span>
-                              <span class="text-[10px] ${si === oi ? 'text-blue-300 font-bold' : si < oi ? 'text-white/60' : 'text-white/30'}">${sp[1]}</span>
+                              <span class="text-[10px] ${si === oi ? 'text-blue-300 font-bold' : si < oi ? 'text-white/60' : 'text-white/45'}">${sp[1]}</span>
                               ${si < 3 ? `<span class="w-3 h-px ${si < oi ? 'bg-blue-400/60' : 'bg-white/10'}"></span>` : ''}
                             </div>`).join('')}
                           ${trk ? `<span class="ms-auto inline-flex items-center gap-1.5">
@@ -4619,7 +4624,7 @@ function renderProductPage() {
                               if (meta && meta.search) return `<a href="${aryEsc(meta.search)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-[10px] font-bold text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 rounded-lg px-2 py-1 border border-sky-500/25 transition-all">صفحهٔ پیگیری ${aryEsc(meta.label)} ↗</a>`;
                               return '';
                             })()}
-                          </span>` : (st === 'shipped' || st === 'delivered' ? `<span class="ms-auto text-[10px] text-white/35">کد رهگیری به‌زودی ثبت می‌شود</span>` : '')}
+                          </span>` : (st === 'shipped' || st === 'delivered' ? `<span class="ms-auto text-[10px] text-white/45">کد رهگیری به‌زودی ثبت می‌شود</span>` : '')}
                         </div>`;
                         })()}
                         ${order.admin_note ? `<p class="text-[11px] text-amber-200/85 bg-amber-500/5 border border-amber-500/15 rounded-xl px-3 py-2 flex items-start gap-1.5"><span class="mt-0.5 inline-flex shrink-0">${aryIcon('info','w-3.5 h-3.5')}</span><span>یادداشت پشتیبانی: ${aryEsc(String(order.admin_note))}</span></p>` : ''}
@@ -4628,7 +4633,7 @@ function renderProductPage() {
                         <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-white/5">
                           ${canCancel ? `<button type="button" onclick="requestOrderCancel('${aryEsc(String(order.id))}')" class="text-xs px-3 py-1.5 rounded-lg bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 transition-colors inline-flex items-center gap-1.5">${aryIcon('x', 'w-3.5 h-3.5')}لغو سفارش و درخواست بازگشت وجه</button>` : ''}
                           ${canReturn ? `<button type="button" onclick="toggleOrderReturnForm('${aryEsc(String(order.id))}')" class="text-xs px-3 py-1.5 rounded-lg bg-sky-500/15 text-sky-300 hover:bg-sky-500/25 transition-colors inline-flex items-center gap-1.5">${aryIcon('return', 'w-3.5 h-3.5')}درخواست مرجوعی</button>` : ''}
-                          ${windowExpired ? `<span class="text-[10px] text-white/35">مهلت ${returnWindowDays()} روزه‌ی مرجوعی این سفارش به پایان رسیده است</span>` : ''}
+                          ${windowExpired ? `<span class="text-[10px] text-white/45">مهلت ${returnWindowDays()} روزه‌ی مرجوعی این سفارش به پایان رسیده است</span>` : ''}
                         </div>` : ''}
                         ${state.returnFormFor === String(order.id) ? `
                         <div class="rounded-xl border border-sky-500/25 bg-sky-500/5 p-3">
@@ -4670,7 +4675,7 @@ function renderProductPage() {
                     <button type="button" onclick="state.selectedProduct=state.products.find(p=>p.id==='${productId}'); if(state.selectedProduct)goTo('product')" class="flex-shrink-0">
                       ${wImg
                         ? `<img src="${wImg}" class="w-16 h-16 rounded-xl object-cover hover:opacity-80 transition-opacity">`
-                        : `<div class="w-16 h-16 rounded-xl bg-white/10 flex items-center justify-center text-white/40">${aryIcon('box', 'w-8 h-8')}</div>`
+                        : `<div class="w-16 h-16 rounded-xl bg-white/10 flex items-center justify-center text-white/55">${aryIcon('box', 'w-8 h-8')}</div>`
                       }
                     </button>
                     <div class="flex-1 min-w-0">
@@ -4736,7 +4741,7 @@ function renderProductPage() {
                       <div class="flex flex-wrap items-center gap-2 mb-2">
                         <span class="badge ${stBadge}">${stLabel}</span>
                         ${t.priority === 'urgent' ? `<span class="badge ${prBadge}">${prLabel}</span>` : ''}
-                        <span class="text-[11px] text-white/35 font-mono" dir="ltr">#${String(t.id || '').slice(-6)}</span>
+                        <span class="text-[11px] text-white/45 font-mono" dir="ltr">#${String(t.id || '').slice(-6)}</span>
                         ${(function () {
                           const isRf = String(t.type) === 'refund' || /بازگشت وجه/.test(String(t.subject || ''));
                           if (!isRf) return '';
@@ -4792,7 +4797,7 @@ function renderProductPage() {
                           <button class="btn-primary px-5 py-3 rounded-xl text-sm font-bold whitespace-nowrap" type="submit">ارسال پاسخ</button>
                         </form>
                       ` : `
-                        <p class="mt-4 text-[11px] text-white/40 flex items-center gap-2">${aryIcon('info','w-4 h-4')} این تیکت بسته شده است؛ در صورت نیاز یک تیکت جدید ارسال کنید.</p>
+                        <p class="mt-4 text-[11px] text-white/55 flex items-center gap-2">${aryIcon('info','w-4 h-4')} این تیکت بسته شده است؛ در صورت نیاز یک تیکت جدید ارسال کنید.</p>
                       `}
                     </div>` : ''}
                 </div>`;
@@ -4969,7 +4974,7 @@ function renderProductPage() {
             <!-- Address management -->
             <div class="glass rounded-2xl p-6">
               <h2 class="font-bold text-lg mb-5 flex items-center gap-2">
-                <span class="inline-flex text-sky-300">${aryIcon('pin', 'w-4.5 h-4.5 w-5 h-5')}</span> آدرس تحویل
+                <span class="inline-flex text-sky-300">${aryIcon('pin', 'w-5 h-5')}</span> آدرس تحویل
               </h2>
 
               ${user.addresses.length > 0 ? `
@@ -5040,7 +5045,7 @@ function renderProductPage() {
                     <span class="text-[11px] ${Number(o.extra_cost) > 0 ? 'text-amber-300/90' : 'text-emerald-300/80'}">${Number(o.extra_cost) > 0 ? 'هزینه اضافه: ' + utils.formatPrice(Number(o.extra_cost)) : 'بدون هزینه اضافه'}</span>
                   </label>`).join('')}
               </div>` : `<p class="text-sm text-amber-300/85">مدیر فروشگاه هنوز گزینهٔ زمانی تعریف نکرده است؛ سفارش با زمان‌بندی پیش‌فرض پردازش می‌شود.</p>`}
-              <p class="text-[11px] text-white/40 mt-3 inline-flex items-center gap-1"><span class="inline-flex "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:.9rem;height:.9rem;vertical-align:-2px"><circle cx="12" cy="14" r="7"/><path d="M12 11v3l2 2M9 2h6"/></svg></span> <span>زمان تحویل، روزهای کاری پس از تأیید پرداخت است. بازهٔ «۳ تا ۵ روزه» یعنی احتمال تحویل در هر روز این بازه.</p>
+              <p class="text-[11px] text-white/55 mt-3 inline-flex items-center gap-1"><span class="inline-flex "><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:.9rem;height:.9rem;vertical-align:-2px"><circle cx="12" cy="14" r="7"/><path d="M12 11v3l2 2M9 2h6"/></svg></span> <span>زمان تحویل، روزهای کاری پس از تأیید پرداخت است. بازهٔ «۳ تا ۵ روزه» یعنی احتمال تحویل در هر روز این بازه.</p>
             </div>
 
             <!-- Order summary -->
@@ -5053,9 +5058,9 @@ function renderProductPage() {
                 ${state.cart.map(item => `
                   <div class="flex items-center justify-between text-sm py-2 border-b border-white/5">
                     <div class="flex items-center gap-3">
-                      ${item.image ? `<img src="${item.image}" alt="" class="w-8 h-8 rounded-lg object-cover" loading="lazy">` : `<span class="text-white/40 inline-flex">${aryIcon('box','w-6 h-6')}</span>`}
+                      ${item.image ? `<img src="${item.image}" alt="" class="w-8 h-8 rounded-lg object-cover" loading="lazy">` : `<span class="text-white/55 inline-flex">${aryIcon('box','w-6 h-6')}</span>`}
                       <span class="text-white/80">${item.title}</span>
-                      <span class="text-white/40">× ${item.qty}</span>
+                      <span class="text-white/55">× ${item.qty}</span>
                     </div>
                     <span>${utils.formatPrice(item.price * item.qty)}</span>
                   </div>
@@ -5330,7 +5335,7 @@ function renderCartPage() {
       
       ${state.cart.length === 0 ? `
         <div class="glass ary-empty rounded-3xl p-12 sm:p-16 text-center animate-fade">
-          <div class="mb-6 animate-float text-white/25 flex justify-center">${aryIcon('cart','w-24 h-24')}</div>
+          <div class="mb-6 animate-float text-white/45 flex justify-center">${aryIcon('cart','w-24 h-24')}</div>
           <h2 class="text-2xl font-bold mb-3">سبد خرید شما خالی است</h2>
           <p class="text-white/60 mb-8">محصولات مورد علاقه خود را به سبد اضافه کنید</p>
           <div class="flex items-center justify-center gap-3">
@@ -5353,7 +5358,7 @@ function renderCartPage() {
 
               return `
                 <div class="glass rounded-2xl p-5 flex gap-4 animate-fade" style="animation-delay: ${i * 0.08}s">
-                  <div class="w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24 bg-white/5 rounded-xl flex items-center justify-center text-white/40 flex-shrink-0 overflow-hidden">
+                  <div class="w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24 bg-white/5 rounded-xl flex items-center justify-center text-white/55 flex-shrink-0 overflow-hidden">
                     ${item.image
                       ? `<img src="${item.image}" alt="" class="w-full h-full object-cover" loading="lazy">`
                       : aryIcon('box','w-8 h-8')}
@@ -5363,7 +5368,7 @@ function renderCartPage() {
                     <div class="flex items-center gap-2 mb-3">
                       <span class="text-emerald-400 font-bold">${utils.formatPrice(item.price)}</span>
                       ${item.original_price && item.original_price > item.price ? `
-                        <span class="text-white/40 line-through text-xs">${utils.formatPrice(item.original_price)}</span>
+                        <span class="text-white/55 line-through text-xs">${utils.formatPrice(item.original_price)}</span>
                       ` : ''}
                       ${itemDiscountPercent > 0 ? `<span class="badge badge-discount text-xs">${itemDiscountPercent}%</span>` : ''}
                     </div>
@@ -5376,7 +5381,7 @@ function renderCartPage() {
                         class="qty-btn w-9 h-9 glass rounded-xl flex items-center justify-center transition-all text-lg font-bold ${disablePlus ? 'opacity-50 cursor-not-allowed' : 'hover:bg-white/10'}"
                         ${disablePlus ? 'disabled' : ''}>+</button>
                     </div>
-                    ${product?.stock ? `<div class="mt-2 text-[11px] text-white/40">موجودی: ${product.stock} عدد</div>` : ''}
+                    ${product?.stock ? `<div class="mt-2 text-[11px] text-white/55">موجودی: ${product.stock} عدد</div>` : ''}
                   </div>
                   <div class="flex flex-col items-end justify-between">
                     <button onclick="removeFromCart('${aryEsc(String(item.id))}')" aria-label="حذف از سبد" class="p-2 text-rose-400 hover:bg-rose-500/20 rounded-xl transition-all">${aryIcon('trash','w-4 h-4')}</button>
@@ -5574,10 +5579,10 @@ function renderBlogPage() {
               <article class="glass card overflow-hidden group animate-fade" style="animation-delay:${i * 0.06}s">
                 <button type="button" class="block w-full text-right" onclick="aryOpenPost('${aryEsc(String(p.id))}')">
                   <div class="h-44 w-full overflow-hidden bg-gradient-to-br from-blue-600/30 to-sky-500/10 flex items-center justify-center">
-                    ${cover ? `<img loading="lazy" src="${aryEsc(cover)}" alt="" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.04]">` : `<span class="text-5xl font-black text-white/15">${aryEsc(String(p.title || 'آ').trim().charAt(0))}</span>`}
+                    ${cover ? `<img loading="lazy" src="${aryEsc(cover)}"${imgAttrsFor(cover, '(max-width: 768px) 100vw, 420px')} alt="" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.04]">` : `<span class="text-5xl font-black text-white/45">${aryEsc(String(p.title || 'آ').trim().charAt(0))}</span>`}
                   </div>
                   <div class="p-5 lg:p-6">
-                    <div class="flex items-center gap-2 text-[10px] text-white/40 mb-2">
+                    <div class="flex items-center gap-2 text-[10px] text-white/55 mb-2">
                       ${p.created_at ? `<span>${dt(p.created_at)}</span>` : ''}
                       ${p.author ? `<span>• ${aryEsc(p.author)}</span>` : ''}
                     </div>
@@ -5619,7 +5624,7 @@ function renderArticlePage() {
           ${tags.map(t => `<span class="px-2.5 py-1 rounded-full bg-blue-500/12 text-blue-300 border border-blue-400/20 font-bold">${aryEsc(t)}</span>`).join('')}
         </div>
       </header>
-      ${p.cover ? `<figure class="mb-7"><img loading="lazy" src="${aryEsc(p.cover)}" alt="" class="w-full max-h-[420px] object-cover rounded-3xl border border-white/10"></figure>` : ''}
+      ${p.cover ? `<figure class="mb-7"><img loading="lazy" src="${aryEsc(p.cover)}"${imgAttrsFor(p.cover, '(max-width: 768px) 100vw, 900px')} alt="" class="w-full max-h-[420px] object-cover rounded-3xl border border-white/10"></figure>` : ''}
       ${p.excerpt ? `<p class="text-sm lg:text-base text-white/70 leading-8 border-r-4 border-blue-500/70 pr-4 py-1 mb-7 bg-white/[0.03] rounded-l-xl">${aryEsc(p.excerpt)}</p>` : ''}
       <article class="prose-arya text-[15px] leading-8 text-white/85 [&_h2]:text-xl [&_h2]:font-black [&_h2]:mt-8 [&_h2]:mb-3 [&_h3]:text-base [&_h3]:font-bold [&_h3]:mt-6 [&_h3]:mb-2 [&_p]:mb-4 [&_ul]:list-disc [&_ul]:pr-5 [&_ul]:mb-4 [&_li]:mb-1.5 [&_img]:rounded-2xl [&_a]:text-blue-300 [&_a]:underline">${p.body || ''}</article>
       ${renderPostMedia(p.media)}
@@ -5630,7 +5635,7 @@ function renderArticlePage() {
             ${others.map(o => `
               <button type="button" onclick="aryOpenPost('${aryEsc(String(o.id))}')" class="glass rounded-2xl p-4 text-right hover:bg-white/10 transition-colors group">
                 <div class="font-bold text-sm group-hover:text-blue-300 transition-colors">${aryEsc(o.title)}</div>
-                <div class="text-[11px] text-white/40 mt-1 line-clamp-1">${aryEsc(o.excerpt || '')}</div>
+                <div class="text-[11px] text-white/55 mt-1 line-clamp-1">${aryEsc(o.excerpt || '')}</div>
               </button>`).join('')}
           </div>
         </section>` : ''}
@@ -5752,7 +5757,7 @@ function renderProfileSecurityTab(user) {
           </button>
         </div>
         ${pw.err ? `<div class="mt-3 rounded-xl px-4 py-2.5 border border-rose-500/30 bg-rose-500/10 text-rose-300 text-xs">${aryEsc(pw.err)}</div>` : ''}
-        ${online ? '' : `<p class="mt-3 text-[11px] text-white/40">در حالت آفلاین، کد احراز ارسال نمی‌شود و تغییر رمز محلی انجام می‌گیرد.</p>`}
+        ${online ? '' : `<p class="mt-3 text-[11px] text-white/55">در حالت آفلاین، کد احراز ارسال نمی‌شود و تغییر رمز محلی انجام می‌گیرد.</p>`}
         <form class="mt-4 space-y-4 ${online ? 'hidden' : ''}" onsubmit="event.preventDefault(); aryPwSubmit(this);">
           <div>
             <label class="block text-sm text-white/70 mb-1">رمز عبور فعلی *</label>
@@ -5849,7 +5854,7 @@ function aryLegalShell(title, subtitle, bodyHtml, opts) {
       <div class="glass rounded-2xl p-5 lg:p-7 space-y-4 text-sm leading-8 text-white/75">
         ${bodyHtml}
       </div>
-      <div class="mt-6 text-xs text-white/40 leading-7">
+      <div class="mt-6 text-xs text-white/55 leading-7">
         آخرین به‌روزرسانی اطلاعات: ${esc(si.display('legal_name'))} —
         <button type="button" class="underline hover:text-white/70" onclick="navigate('terms')">قوانین</button> ·
         <button type="button" class="underline hover:text-white/70" onclick="navigate('privacy')">حریم خصوصی</button> ·

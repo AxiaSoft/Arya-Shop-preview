@@ -823,6 +823,60 @@ window.aryBodyLock = function (key, on) {
   if (on) locks[key] = 1; else delete locks[key];
   try { document.body.style.overflow = Object.keys(locks).length ? 'hidden' : ''; } catch (e) {}
 };
+// ── تلهٔ فوکوس برای پنل‌های شناور (کشوی منو، پنل فیلتر) ──
+// تا وقتی پنل باز است، Tab بین کنترل‌های همان پنل می‌چرخد و با بسته‌شدن،
+// فوکوس به عنصری برمی‌گردد که پنل را باز کرده بود.
+window.aryFocusTrap = (function () {
+  var traps = {};
+  function items(el) {
+    if (!el) return [];
+    var sel = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    return Array.prototype.filter.call(el.querySelectorAll(sel), function (n) {
+      if (n.hasAttribute('disabled')) return false;
+      try {
+        var cs = window.getComputedStyle(n);
+        if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+      } catch (e) {}
+      return true;
+    });
+  }
+  function onKey(key, e) {
+    var t = traps[key];
+    if (!t) return;
+    if (e.key === 'Escape') { if (t.onEscape) t.onEscape(); return; }
+    if (e.key !== 'Tab') return;
+    var list = items(t.el);
+    if (!list.length) { e.preventDefault(); return; }
+    var first = list[0], last = list[list.length - 1], active = document.activeElement;
+    if (!t.el.contains(active)) { e.preventDefault(); first.focus(); return; }
+    if (e.shiftKey && active === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
+  }
+  return function (key, el, active, onEscape) {
+    var prev = traps[key];
+    if (active) {
+      if (prev) return;
+      var restore = document.activeElement;
+      var handler = function (e) { onKey(key, e); };
+      traps[key] = { el: el, restore: restore, onEscape: onEscape || null, handler: handler };
+      document.addEventListener('keydown', handler, true);
+    } else if (prev) {
+      document.removeEventListener('keydown', prev.handler, true);
+      delete traps[key];
+      try { if (prev.restore && prev.restore.focus) prev.restore.focus({ preventScroll: true }); } catch (e) {}
+    }
+  };
+})();
+// ── امضای تصویر: srcset/webp + ابعاد ثابت (جلوگیری از پرش چیدمان) ──
+// از نقشهٔ ARY_IMG_VARIANTS (img_variants.js) استفاده می‌کند؛ اگر نسخهٔ WebP
+// نبود، رشتهٔ خالی برمی‌گرداند و <img> همان src ساده را نگه می‌دارد.
+window.imgAttrsFor = function (src, sizes, eager) {
+  try {
+    if (!window.aryImgAttrs || !src) return '';
+    return window.aryImgAttrs(String(src), { sizes: sizes, eager: !!eager }) || '';
+  } catch (e) { return ''; }
+};
+
 // ── محتوای قابل‌ویرایش صفحهٔ اصلی (state.home + state.aboutBlocks) ──
 // نقشهٔ پیش‌فرض فوتر (اگر مدیر نقشه‌ای تنظیم نکند همین نمایش داده می‌شود)
 window.ARYA_DEFAULT_MAP_EMBED = 'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d809.7641054083018!2d51.503209039672846!3d35.72483089176731!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3f8e034310ea73a5%3A0xa0c3fb28da93acf6!2sSquare%202!5e0!3m2!1sen!2s!4v1769885074544!5m2!1sen!2s';
@@ -1057,3 +1111,19 @@ window.aryProductArticleHtml = function (html) {
   if (window.arySanitizeHtml) { try { h = arySanitizeHtml(h); } catch (e) {} }
   return h;
 };
+
+// ── پیوند «پرش به محتوای اصلی»: فوکوس را به اولین main داخل #app می‌برد ──
+try {
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('[data-ary-skip], .ary-skip-link') : null;
+    if (!a) return;
+    e.preventDefault();
+    var app = document.getElementById('app');
+    var target = (app && app.querySelector('main')) || app;
+    if (!target) return;
+    if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+    try { target.focus({ preventScroll: true }); } catch (err) {}
+    try { target.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (err) {}
+    if (history.replaceState) history.replaceState(null, '', '#main-content');
+  }, true);
+} catch (e) {}

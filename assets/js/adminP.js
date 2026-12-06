@@ -58,7 +58,7 @@ function renderAdminWelcome() {
             <h1 class="text-xl lg:text-2xl font-black truncate">خوش آمدید، ${escapeHtml(id.name)}</h1>
             <p class="text-[11px] text-white/55 mt-1.5 flex flex-wrap items-center gap-2">
               <span class="px-2 py-0.5 rounded-md bg-white/10 text-white/75 text-[10px] font-black">${escapeHtml(id.roleLabel)}</span>
-              ${id.email ? `<span dir="ltr" class="font-mono text-[10px] text-white/40">${escapeHtml(id.email)}</span>` : ''}
+              ${id.email ? `<span dir="ltr" class="font-mono text-[10px] text-white/55">${escapeHtml(id.email)}</span>` : ''}
               ${id.isDemo ? `<span class="text-[10px] text-amber-300/80">داده‌ها فقط در همین مرورگر ذخیره می‌شوند</span>` : ''}
             </p>
           </div>
@@ -147,7 +147,7 @@ function renderAdminDashboard() {
                     return `
                   <div class="rounded-xl p-3 sm:p-4 bg-white/[.04] border border-white/5">
                     <div class="flex items-center justify-between gap-3 min-w-0">
-                      <span class="text-sm font-medium truncate flex items-center gap-2 min-w-0"><span class="text-white/30 font-mono text-xs shrink-0">${bi + 1}</span><span class="truncate">${escapeHtml(p.title)}</span></span>
+                      <span class="text-sm font-medium truncate flex items-center gap-2 min-w-0"><span class="text-white/45 font-mono text-xs shrink-0">${bi + 1}</span><span class="truncate">${escapeHtml(p.title)}</span></span>
                       <span class="text-emerald-400 font-bold shrink-0 text-sm">${p.qty} عدد</span>
                     </div>
                     <div class="h-1.5 mt-2 rounded-full bg-white/5 overflow-hidden"><div class="h-full rounded-full bg-gradient-to-l from-emerald-400 to-teal-400" style="width:${pct}%"></div></div>
@@ -219,7 +219,7 @@ function dashboardStatCard(icon, label, value, gradient, hint) {
         <div class="min-w-0">
           <p class="text-white/55 text-[11px] sm:text-xs">${label}</p>
           <p class="text-lg sm:text-xl xl:text-[1.6rem] font-black leading-8 truncate tabular-nums" style="font-feature-settings:'tnum'">${value}</p>
-          ${hint ? `<p class="text-[10px] text-white/40 truncate">${hint}</p>` : ''}
+          ${hint ? `<p class="text-[10px] text-white/55 truncate">${hint}</p>` : ''}
         </div>
       </div>
     </div>
@@ -343,7 +343,7 @@ function renderSalesChart(orders) {
         </div>
       </div>
       ${_aryAreaChart(days, values, 'gArySales', '#4ade80', '#22c55e', v => utils.formatPrice(v))}
-      <p class="text-[10px] text-white/40 mt-2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:1.05rem;height:1.05rem;vertical-align:-0.15em" aria-hidden="true"><path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Zm7 10 .9 2.1L22 16l-2.1.9L19 19l-.9-2.1L16 16l2.1-.9L19 13Z"/></svg> برای دیدن جزئیات هر روز، روی نقطه/ستون کلیک کنید — اسکرول افقی ندارد</p>
+      <p class="text-[10px] text-white/55 mt-2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:1.05rem;height:1.05rem;vertical-align:-0.15em" aria-hidden="true"><path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Zm7 10 .9 2.1L22 16l-2.1.9L19 19l-.9-2.1L16 16l2.1-.9L19 13Z"/></svg> برای دیدن جزئیات هر روز، روی نقطه/ستون کلیک کنید — اسکرول افقی ندارد</p>
     </div>
   `;
 }
@@ -358,7 +358,7 @@ function renderOrdersChart(orders) {
         <span class="px-2 py-1 rounded-lg bg-sky-500/10 text-sky-300 text-[10px] sm:text-xs">مجموع: ${total}</span>
       </div>
       ${_aryBarsChart(days, values, 'gAryOrders', '#38bdf8', '#0ea5e9', v => v + ' سفارش')}
-      <p class="text-[10px] text-white/40 mt-2">تعداد سفارش هر روز — کلیک = فیلتر سفارشات همان روز</p>
+      <p class="text-[10px] text-white/55 mt-2">تعداد سفارش هر روز — کلیک = فیلتر سفارشات همان روز</p>
     </div>
   `;
 }
@@ -380,7 +380,7 @@ function renderMonthlyRevenueChart(orders) {
         <span class="px-2 py-1 rounded-lg bg-pink-500/10 text-pink-300 text-[10px] sm:text-xs">میانگین ماهانه: ${utils.formatPriceShort(values.reduce((a, b) => a + b, 0) / 12)}</span>
       </div>
       ${_aryBarsChart(months, values, 'gAryMonthly', '#f472b6', '#ec4899', v => utils.formatPrice(v), 'month')}
-      <p class="text-[10px] text-white/40 mt-2">کلیک روی هر ستون = فیلتر کل سفارشات آن ماه</p>
+      <p class="text-[10px] text-white/55 mt-2">کلیک روی هر ستون = فیلتر کل سفارشات آن ماه</p>
     </div>
   `;
 }
@@ -407,11 +407,11 @@ function renderStatusDonut(orders) {
   const legend = counts.map(([k, v], i) => `
     <div class="flex items-center justify-between gap-2 text-xs rounded-lg px-2 py-1 -mx-2 ary-donut-row" tabindex="0" role="button" title="فیلتر سفارشات ${defs[i][1]}" onclick="aryChartDrill('status','${k}')" onkeydown="if(event.key==='Enter'){aryChartDrill('status','${k}')}">
       <span class="flex items-center gap-2 text-white/70"><span class="block w-2.5 h-2.5 rounded-full shrink-0" style="background:${defs[i][2]}"></span>${defs[i][1]}</span>
-      <span class="font-bold tabular-nums">${v}<span class="text-white/40 font-normal mr-1">(${Math.round((v / total) * 100)}٪)</span></span>
+      <span class="font-bold tabular-nums">${v}<span class="text-white/55 font-normal mr-1">(${Math.round((v / total) * 100)}٪)</span></span>
     </div>`).join('');
   return `
     <div class="glass rounded-2xl p-4 sm:p-6 h-full flex flex-col">
-      <h2 class="font-bold text-sm sm:text-lg mb-4">توزیع وضعیت سفارش‌ها <span class="text-[9px] font-normal text-white/35 mr-1">کلیک = فیلتر</span></h2>
+      <h2 class="font-bold text-sm sm:text-lg mb-4">توزیع وضعیت سفارش‌ها <span class="text-[9px] font-normal text-white/45 mr-1">کلیک = فیلتر</span></h2>
       <div class="flex items-center gap-4 sm:gap-6 min-w-0">
         <div class="relative shrink-0 w-28 h-28 sm:w-32 sm:h-32">
           <svg viewBox="0 0 32 32" class="w-full h-full" style="transform:scaleX(-1)" aria-hidden="true">
@@ -491,7 +491,7 @@ function renderAdminOrders() {
           </button>
         </div>
         <div class="relative">
-          <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-white/35 inline-flex">${typeof aryIcon === 'function' ? aryIcon('search', 'w-4 h-4') : ''}</span>
+          <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-white/45 inline-flex">${typeof aryIcon === 'function' ? aryIcon('search', 'w-4 h-4') : ''}</span>
           <input id="admin-orders-search" type="search" placeholder="جستجو: شماره سفارش، موبایل یا نام مشتری…"
             class="input-style w-full pr-10 text-sm" value="${escapeHtml(state.orderFilter.q || '')}"
             oninput="state.orderFilter.q = this.value; updateAdminOrdersList()" autocomplete="off">
@@ -571,7 +571,7 @@ function renderAdminOrderCard(order, i) {
   const rows = items.slice(0, 6).map(it => `
       <div class="flex items-center justify-between gap-3 py-1.5 text-xs">
         <span class="text-white/85 truncate min-w-0 flex items-center gap-2">
-          <span class="shrink-0 w-7 h-7 rounded-lg bg-white/5 border border-white/10 overflow-hidden inline-flex items-center justify-center text-[9px] text-white/40">${it.image ? `<img src="${it.image}" class="w-full h-full object-cover" alt="">` : (it.title || '?').slice(0, 1)}</span>
+          <span class="shrink-0 w-7 h-7 rounded-lg bg-white/5 border border-white/10 overflow-hidden inline-flex items-center justify-center text-[9px] text-white/55">${it.image ? `<img src="${it.image}" class="w-full h-full object-cover" alt="">` : (it.title || '?').slice(0, 1)}</span>
           ${escapeHtml(it.title || it.name || 'محصول')}
         </span>
         <span class="shrink-0 text-white/55 font-mono" dir="ltr">${Number(it.qty || it.count || 1)} × ${utils.formatPrice(it.price || 0)}</span>
@@ -606,17 +606,17 @@ function renderAdminOrderCard(order, i) {
       })() : ''}
 
       <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <div class="rounded-xl bg-white/4 border border-white/8 p-3">
+        <div class="rounded-xl bg-white/5 border border-white/10 p-3">
           <p class="text-[10px] text-white/50 font-bold mb-1 flex items-center gap-1">${ai('user','w-3.5 h-3.5')} مشتری</p>
           <p class="text-xs font-bold truncate">${escapeHtml(order.user_name || 'بدون نام')}</p>
           <a href="tel:${escapeHtml(String(order.user_phone || ''))}" class="text-[11px] font-mono text-blue-300 hover:underline inline-flex items-center gap-1" dir="ltr">${escapeHtml(String(order.user_phone || '—'))}${order.user_phone ? `<button type="button" class="opacity-60 hover:opacity-100" onclick="event.preventDefault();event.stopPropagation();aryCopyText('${escapeHtml(String(order.user_phone))}')">${ai('copy','w-3 h-3')}</button>` : ''}</a>
         </div>
-        <div class="rounded-xl bg-white/4 border border-white/8 p-3">
+        <div class="rounded-xl bg-white/5 border border-white/10 p-3">
           <p class="text-[10px] text-white/50 font-bold mb-1 flex items-center gap-1">${ai('pin','w-3.5 h-3.5')} آدرس تحویل ${hasPt ? `<button type="button" class="mr-auto text-[9px] font-black px-1.5 py-0.5 rounded-md bg-sky-500/15 text-sky-300 hover:bg-sky-500/25 transition" onclick="aryShowOrderMap(${lat},${lng})">نقشه</button>` : ''}</p>
-          ${addrTxt ? `<p class="text-[11px] leading-5 text-white/80 max-h-14 overflow-y-auto">${escapeHtml(addrTxt)}</p>` : '<p class="text-[11px] text-white/35">—</p>'}
+          ${addrTxt ? `<p class="text-[11px] leading-5 text-white/80 max-h-14 overflow-y-auto">${escapeHtml(addrTxt)}</p>` : '<p class="text-[11px] text-white/45">—</p>'}
           ${order.postal ? `<p class="text-[10px] font-mono text-white/45 mt-1" dir="ltr">کدپستی: ${escapeHtml(String(order.postal))}</p>` : ''}
         </div>
-        <div class="rounded-xl bg-white/4 border border-white/8 p-3">
+        <div class="rounded-xl bg-white/5 border border-white/10 p-3">
           <p class="text-[10px] text-white/50 font-bold mb-1 flex items-center gap-1">${ai('truck','w-3.5 h-3.5')} ارسال${slot ? ` <span class="mr-auto text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-sky-500/12 text-sky-300">${escapeHtml(slot)}</span>` : ''}</p>
           <p class="text-[11px] text-white/75">${ship > 0 ? utils.formatPrice(ship) + ' تومان' : '<span class="text-emerald-300 font-bold">رایگان</span>'}</p>
           <div class="mt-2 pt-2 border-t border-white/5 space-y-1.5">
@@ -638,18 +638,18 @@ function renderAdminOrderCard(order, i) {
             </div>
           </div>
         </div>
-        <div class="rounded-xl bg-white/4 border border-white/8 p-3">
+        <div class="rounded-xl bg-white/5 border border-white/10 p-3">
           <p class="text-[10px] text-white/50 font-bold mb-1">مالی</p>
           <p class="text-sm font-black ${canceled ? 'text-rose-300 line-through decoration-2' : 'text-emerald-400'}">${utils.formatPrice(total)} <span class="text-[9px] font-normal text-white/50">تومان</span></p>
           <p class="text-[10px] text-white/50">${items.length} کالا${disc > 0 ? ` · <span class="text-emerald-300">تخفیف ${utils.formatPrice(disc)}</span>` : ''}${order.coupon_code ? ` <span class="font-mono px-1 rounded bg-emerald-500/15 text-emerald-300">${escapeHtml(String(order.coupon_code))}</span>` : ''}</p>
         </div>
       </div>
 
-      <div class="mt-3 rounded-xl bg-black/20 border border-white/6 px-3 py-1.5">
+      <div class="mt-3 rounded-xl bg-black/20 border border-white/10 px-3 py-1.5">
         <button type="button" class="w-full flex items-center justify-between py-1 text-[11px] font-bold text-white/60 hover:text-white transition" onclick="var b=document.getElementById('ord-items-${oid}');b.style.display=b.style.display==='none'?'block':'none';this.querySelector('.oc').style.transform=b.style.display==='none'?'':'rotate(90deg)'">
           <span>کالاهای سفارش (${items.length})</span><span class="oc transition-transform inline-flex">${ai('chevron','w-4 h-4')}</span>
         </button>
-        <div id="ord-items-${oid}" style="display:none" class="pb-2 divide-y divide-white/5">${items.length ? rows : '<p class="text-[11px] text-white/35 py-1">—</p>'}${items.length > 6 ? `<p class="text-[10px] text-white/40 py-1">+${items.length - 6} قلم دیگر…</p>` : ''}</div>
+        <div id="ord-items-${oid}" style="display:none" class="pb-2 divide-y divide-white/5">${items.length ? rows : '<p class="text-[11px] text-white/45 py-1">—</p>'}${items.length > 6 ? `<p class="text-[10px] text-white/55 py-1">+${items.length - 6} قلم دیگر…</p>` : ''}</div>
       </div>
     </div>`;
 }
@@ -912,7 +912,7 @@ function renderAdminPanel() {
                 </span>
                 <span class="font-medium truncate">${tab.label}</span>
                 ${tab.id === 'orders' && (tabCounts.orders || 0) > 0
-                  ? `<span class="text-[10px] text-white/40 shrink-0">${tabCounts.orders} در انتظار</span>` : ''}
+                  ? `<span class="text-[10px] text-white/55 shrink-0">${tabCounts.orders} در انتظار</span>` : ''}
               </div>
             </button>
           `
@@ -1237,7 +1237,7 @@ function renderAdminShopSettings() {
           <span class="text-[11px] font-bold text-white/60">موتور نقشه:</span>
           <label class="inline-flex items-center gap-2 text-xs cursor-pointer"><input type="radio" name="shop-map-provider" value="osm" ${cfg.map_provider !== 'google' ? 'checked' : ''} onchange="document.getElementById('shop-gmaps-key-box').classList.toggle('opacity-50', this.value!=='google'); if(this.value==='google'&&document.getElementById('shop-gmaps-key')&&!document.getElementById('shop-gmaps-key').value.trim())document.getElementById('shop-gmaps-key').focus();"><span>مسیر باز — OSM/Leaflet</span></label>
           <label class="inline-flex items-center gap-2 text-xs cursor-pointer"><input type="radio" name="shop-map-provider" value="google" ${cfg.map_provider === 'google' ? 'checked' : ''}><span>Google Maps</span></label>
-          <span class="text-[10px] text-white/40">(با گوگل، «موقعیت کنونی» و جستجو با Geocoder فارسی گوگل انجام می‌شود؛ بدون کلید معتبر خودکار به OSM برمی‌گردد)</span>
+          <span class="text-[10px] text-white/55">(با گوگل، «موقعیت کنونی» و جستجو با Geocoder فارسی گوگل انجام می‌شود؛ بدون کلید معتبر خودکار به OSM برمی‌گردد)</span>
         </div>
         <div id="shop-gmaps-key-box" class="${cfg.map_provider === 'google' ? '' : 'opacity-50'} mb-2">
           <label class="block text-[10px] text-white/50 mb-1">کلید API گوگل (Maps JavaScript API)</label>
@@ -1246,7 +1246,7 @@ function renderAdminShopSettings() {
         <div id="ary-origin-map" class="ary-map rounded-xl border border-white/10 mb-2"></div>
         <div class="flex flex-wrap gap-2">
           <button type="button" class="text-[11px] px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-white/70 transition" onclick="aryAdminShopLocate()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:1.05rem;height:1.05rem;vertical-align:-0.15em" aria-hidden="true"><path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/></svg> استفاده از موقعیت فعلی من</button>
-          <span class="text-[10px] text-white/40 self-center">برای ثبت مبدأ، روی نقشه کلیک کنید.</span>
+          <span class="text-[10px] text-white/55 self-center">برای ثبت مبدأ، روی نقشه کلیک کنید.</span>
         </div>
       </div>
     </div>`;
@@ -1460,7 +1460,7 @@ function renderAdminSiteInfo() {
         </div>
       </div>
 
-      <p class="text-[11px] text-white/40 leading-6">
+      <p class="text-[11px] text-white/55 leading-6">
         این اطلاعات همان چیزی است که مشتری در فوتر، صفحهٔ تماس و صفحه‌های «قوانین»، «حریم خصوصی»، «بازگشت کالا» و «درباره ما» می‌بیند.
         تا وقتی نام رسمی، ایمیل، تلفن و نشانی پر نشده، سایت آن‌ها را «در حال تکمیل» نشان می‌دهد.
       </p>
@@ -1608,7 +1608,7 @@ function renderAdminEmail() {
             </select>
           </div>
           <div class="col-span-2"><label class="block text-[11px] text-white/55 mb-1.5">نام کاربری</label><input id="em-username" dir="ltr" class="input-style w-full text-sm" value="${esc(s.username)}" autocomplete="off"></div>
-          <div class="col-span-2"><label class="block text-[11px] text-white/55 mb-1.5">رمز عبور ${s.hasPassword ? `— ذخیره‌شده: <span dir="ltr" class="text-white/40">${esc(s.passwordPreview)}</span>` : '— ذخیره نشده'}</label>
+          <div class="col-span-2"><label class="block text-[11px] text-white/55 mb-1.5">رمز عبور ${s.hasPassword ? `— ذخیره‌شده: <span dir="ltr" class="text-white/55">${esc(s.passwordPreview)}</span>` : '— ذخیره نشده'}</label>
             <input id="em-password" type="password" dir="ltr" class="input-style w-full text-sm" value="" autocomplete="new-password" placeholder="${s.hasPassword ? 'برای تغییر، رمز تازه را بنویسید' : 'رمز SMTP'}">
             ${s.hasPassword ? `<label class="inline-flex items-center gap-2 text-[11px] text-white/45 mt-1.5 cursor-pointer"><input id="em-clear-password" type="checkbox" class="accent-rose-500"> رمز ذخیره‌شده پاک شود</label>` : ''}
           </div>
@@ -1629,7 +1629,7 @@ function renderAdminEmail() {
 
       <div class="glass rounded-2xl p-4 lg:p-5">
         <h2 class="font-bold text-sm mb-3 text-white/80">آخرین تلاش‌ها</h2>
-        ${log.length === 0 ? '<p class="text-xs text-white/40">هنوز ایمیلی ثبت نشده است.</p>' : `
+        ${log.length === 0 ? '<p class="text-xs text-white/55">هنوز ایمیلی ثبت نشده است.</p>' : `
           <div class="overflow-x-auto">
             <table class="w-full text-xs">
               <thead class="text-white/45"><tr><th class="text-right py-1.5">زمان</th><th class="text-right">رویداد</th><th class="text-right">گیرنده</th><th class="text-right">وضعیت</th><th class="text-right">جزئیات</th></tr></thead>
@@ -1645,7 +1645,7 @@ function renderAdminEmail() {
             </table>
           </div>`}
       </div>
-      <p class="text-[11px] text-white/40 leading-6 mt-3">رمز SMTP رمزنگاری‌شده ذخیره می‌شود و هرگز به مرورگر برنمی‌گردد؛ در این صفحه فقط پیش‌نمایش ماسک‌شده دیده می‌شود. پیام آزمایشی به ایمیل حساب مدیرِ واردشده ارسال می‌شود.</p>
+      <p class="text-[11px] text-white/55 leading-6 mt-3">رمز SMTP رمزنگاری‌شده ذخیره می‌شود و هرگز به مرورگر برنمی‌گردد؛ در این صفحه فقط پیش‌نمایش ماسک‌شده دیده می‌شود. پیام آزمایشی به ایمیل حساب مدیرِ واردشده ارسال می‌شود.</p>
     </div>`;
 }
 
@@ -1791,7 +1791,7 @@ function renderAdminSms() {
         </div>
 
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div class="col-span-2"><label class="block text-[11px] text-white/55 mb-1.5">کلید API ${s.hasKey ? `— ذخیره‌شده: <span dir="ltr" class="text-white/40">${esc(s.keyPreview)}</span>` : '— ذخیره نشده'}</label>
+          <div class="col-span-2"><label class="block text-[11px] text-white/55 mb-1.5">کلید API ${s.hasKey ? `— ذخیره‌شده: <span dir="ltr" class="text-white/55">${esc(s.keyPreview)}</span>` : '— ذخیره نشده'}</label>
             <input id="sms-api-key" dir="ltr" class="input-style w-full text-sm" value="" autocomplete="off" placeholder="${s.hasKey ? 'برای تغییر، کلید تازه را بنویسید' : 'کلید سرویس'}">
             ${s.hasKey ? `<label class="inline-flex items-center gap-2 text-[11px] text-white/45 mt-1.5 cursor-pointer"><input id="sms-clear-key" type="checkbox" class="accent-rose-500"> کلید ذخیره‌شده پاک شود</label>` : ''}
           </div>
@@ -1812,7 +1812,7 @@ function renderAdminSms() {
               <div class="h-full rounded-full ${budgetFull ? 'bg-rose-400' : 'bg-emerald-400'}" style="width:${pct}%"></div>
             </div>
             ${budgetFull ? '<p class="text-[11px] text-rose-300 mt-1.5">سقف بودجه تکمیل شده است؛ سرور ارسال را متوقف می‌کند تا بودجه را بالا ببرید.</p>' : ''}
-          </div>` : '<p class="text-[11px] text-white/40">سقف بودجه ۰ یعنی بی‌نهایت — تا وقتی عدد بگذارید، هیچ سقفی اعمال نمی‌شود.</p>'}
+          </div>` : '<p class="text-[11px] text-white/55">سقف بودجه ۰ یعنی بی‌نهایت — تا وقتی عدد بگذارید، هیچ سقفی اعمال نمی‌شود.</p>'}
 
         <div>
           <p class="text-[11px] text-white/55 mb-2">چه پیامک‌هایی ارسال شوند؟</p>
@@ -1827,7 +1827,7 @@ function renderAdminSms() {
 
       <div class="glass rounded-2xl p-4 lg:p-5">
         <h2 class="font-bold text-sm mb-3 text-white/80">آخرین ارسال‌ها</h2>
-        ${log.length === 0 ? '<p class="text-xs text-white/40">هنوز پیامکی ثبت نشده است.</p>' : `
+        ${log.length === 0 ? '<p class="text-xs text-white/55">هنوز پیامکی ثبت نشده است.</p>' : `
           <div class="overflow-x-auto">
             <table class="w-full text-xs">
               <thead class="text-white/45"><tr><th class="text-right py-1.5">زمان</th><th class="text-right">رویداد</th><th class="text-right">شماره</th><th class="text-right">بخش/هزینه</th><th class="text-right">وضعیت</th></tr></thead>
@@ -1843,7 +1843,7 @@ function renderAdminSms() {
             </table>
           </div>`}
       </div>
-      <p class="text-[11px] text-white/40 leading-6 mt-3">کلید API رمزنگاری‌شده ذخیره می‌شود و فقط پیش‌نمایش ماسک‌شده به مرورگر می‌آید. سقف بودجه سمت سرور اعمال می‌شود، نه فقط در این صفحه — حتی اگر کسی درخواست را دستی بفرستد، پنل اجازهٔ عبور از سقف را نمی‌دهد.</p>
+      <p class="text-[11px] text-white/55 leading-6 mt-3">کلید API رمزنگاری‌شده ذخیره می‌شود و فقط پیش‌نمایش ماسک‌شده به مرورگر می‌آید. سقف بودجه سمت سرور اعمال می‌شود، نه فقط در این صفحه — حتی اگر کسی درخواست را دستی بفرستد، پنل اجازهٔ عبور از سقف را نمی‌دهد.</p>
     </div>`;
 }
 
@@ -2025,13 +2025,13 @@ function renderAdminPay() {
               ${certOnes.map(x => `<option value="${esc(x.id)}" disabled>${esc(x.label)}</option>`).join('')}
             </optgroup>
           </select>
-          ${g ? `<p class="text-[11px] text-white/40 mt-1.5 leading-5">${esc(g.note)}</p>` : ''}
+          ${g ? `<p class="text-[11px] text-white/55 mt-1.5 leading-5">${esc(g.note)}</p>` : ''}
         </div>
         <div>
           <label class="text-[11px] text-white/50 block mb-1.5">آدرس پایهٔ سایت (برای برگشت از درگاه)</label>
           <input id="pay-callback-base" value="${esc(s.callbackBase || '')}" placeholder="https://shop.example.com"
                  class="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm" dir="ltr">
-          <p class="text-[11px] text-white/40 mt-1.5" dir="ltr">${esc((s.callbackBase || 'https://…') + '/Db.php?action=pay_callback')}</p>
+          <p class="text-[11px] text-white/55 mt-1.5" dir="ltr">${esc((s.callbackBase || 'https://…') + '/Db.php?action=pay_callback')}</p>
         </div>
       </div>
 
@@ -2067,7 +2067,7 @@ function renderAdminPay() {
       <div class="flex flex-wrap items-center gap-2 mt-5">
         <button type="button" onclick="aryAdminPaySave()" class="btn-primary text-xs px-4 py-2 rounded-xl">ذخیرهٔ تنظیمات</button>
         <button type="button" onclick="aryAdminPayCheck()" class="glass text-xs px-4 py-2 rounded-xl hover:bg-white/10">بررسی وضعیت</button>
-        <span class="text-[11px] text-white/35 mr-auto">${s.updatedAt ? 'آخرین ذخیره: ' + esc(String(s.updatedAt).slice(0, 10)) : 'هنوز ذخیره نشده'}</span>
+        <span class="text-[11px] text-white/45 mr-auto">${s.updatedAt ? 'آخرین ذخیره: ' + esc(String(s.updatedAt).slice(0, 10)) : 'هنوز ذخیره نشده'}</span>
       </div>
     </div>
 
@@ -2076,10 +2076,10 @@ function renderAdminPay() {
         <div class="font-black text-sm">آخرین تراکنش‌ها</div>
         <button type="button" onclick="aryAdminPayLoad(true)" class="text-[11px] text-blue-300 hover:text-blue-200">به‌روزرسانی</button>
       </div>
-      ${log.length === 0 ? `<div class="text-xs text-white/40 py-6 text-center">تراکنشی ثبت نشده است.</div>` : `
+      ${log.length === 0 ? `<div class="text-xs text-white/55 py-6 text-center">تراکنشی ثبت نشده است.</div>` : `
       <div class="overflow-x-auto">
         <table class="w-full text-[11px]">
-          <thead class="text-white/40"><tr>
+          <thead class="text-white/55"><tr>
             <th class="text-right font-normal pb-2">سفارش</th>
             <th class="text-right font-normal pb-2">درگاه</th>
             <th class="text-right font-normal pb-2">مبلغ</th>
@@ -2097,13 +2097,13 @@ function renderAdminPay() {
                 <td class="py-2">${esc(aryAdminPayMoney(r.amount))}</td>
                 <td class="py-2 ${cls}">${esc(label)}</td>
                 <td class="py-2" dir="ltr">${esc(r.refId || '—')}</td>
-                <td class="py-2 text-white/40">${esc(String(r.createdAt || '').slice(0, 16).replace('T', ' '))}</td>
+                <td class="py-2 text-white/55">${esc(String(r.createdAt || '').slice(0, 16).replace('T', ' '))}</td>
               </tr>`;
             }).join('')}
           </tbody>
         </table>
       </div>`}
-      ${certOnes.length ? `<p class="text-[11px] text-white/30 leading-6 mt-4">
+      ${certOnes.length ? `<p class="text-[11px] text-white/45 leading-6 mt-4">
         درگاه‌های ${certOnes.map(x => esc(x.label)).join('، ')} به گواهی/امضای دیجیتال نیاز دارند و در این نسخه فعال نمی‌شوند؛
         برای فعال‌سازی، کلید و گواهی را روی سرور قرار دهید.
       </p>` : ''}
@@ -2343,7 +2343,7 @@ function renderCategoryModal() {
             <div class="flex gap-3 overflow-x-auto pb-2">
               ${
                 uncategorized.length === 0
-                  ? `<p class="text-white/40 text-sm">محصول بدون دسته وجود ندارد</p>`
+                  ? `<p class="text-white/55 text-sm">محصول بدون دسته وجود ندارد</p>`
                   : uncategorized
                       .filter(p => !String(m.q || '').trim() || String(p.title || '').toLowerCase().includes(String(m.q).trim().toLowerCase()))
                       .map(
@@ -2446,7 +2446,7 @@ function renderAdminCategoriesEditor() {
             0.05}s">
             <div>
               <div class="font-semibold flex items-center gap-2">${c.icon ? `<span class="text-lg leading-none">${escapeHtml(String(c.icon).slice(0, 6))}</span>` : ""}<span>${c.title}</span></div>
-              <div class="text-xs text-white/40">${c.id}</div>
+              <div class="text-xs text-white/55">${c.id}</div>
             </div>
             <div class="flex gap-2">
               <button class="p-2 glass rounded-xl text-blue-200 hover:bg-blue-500/15" type="button" title="ویرایش دسته" aria-label="ویرایش دسته" onclick="openCategoryModal('edit', '${c.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:1rem;height:1rem;vertical-align:-0.15em" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
@@ -2637,7 +2637,7 @@ function renderAdminReviews() {
             }
           </div>
           <div class="relative mb-3">
-            <span class="absolute right-3 top-1/2 -translate-y-1/2 text-white/35 inline-flex">${typeof aryIcon === 'function' ? aryIcon('search', 'w-3.5 h-3.5') : ''}</span>
+            <span class="absolute right-3 top-1/2 -translate-y-1/2 text-white/45 inline-flex">${typeof aryIcon === 'function' ? aryIcon('search', 'w-3.5 h-3.5') : ''}</span>
             <input id="admin-reviews-search" type="search" placeholder="جستجوی محصول یا متن نظر…" class="input-style w-full pr-9 text-xs"
               value="${escapeHtml(_rq)}" oninput="state.adminReviewsFilter.q = this.value; updateAdminReviewsAside()" autocomplete="off">
           </div>
@@ -2727,7 +2727,7 @@ function renderAdminReviews() {
                             <div class="text-[11px] text-white/50">${utils.formatDateTime(created)}</div>
                           </div>
                           <div class="text-xs text-amber-300 font-mono">
-                            <span class="text-base">${stars}<span class="text-white/20">${emptyStars}</span></span>
+                            <span class="text-base">${stars}<span class="text-white/45">${emptyStars}</span></span>
                             ${rating ? `<span class="ml-1 text-[11px] text-white/60">(${rating}/5)</span>` : ''}
                           </div>
                         </div>
@@ -3032,7 +3032,7 @@ window.aryAdminRefundStart = function (tid, mode) {
       <div class="text-start space-y-2.5">
         <textarea id="ary-refund-note" rows="2" class="input-style w-full text-sm resize-none" placeholder="${rej ? 'دلیل رد (از همان تیکت برای کاربر قابل مشاهده است)' : 'توضیح / تاریخ و مرجع حواله (اختیاری)'}"></textarea>
         ${rej ? '' : '<input id="ary-refund-ref" dir="ltr" class="input-style w-full text-xs" placeholder="شماره پیگیری/حواله (اختیاری)">'}
-        <p class="text-[10px] text-white/40">متن به‌عنوان پاسخ پشتیبانی در همین تیکت ثبت می‌شود${rej ? ' — در صورت رد، سفارش «لغوشده» باقی می‌ماند' : ''}.</p>
+        <p class="text-[10px] text-white/55">متن به‌عنوان پاسخ پشتیبانی در همین تیکت ثبت می‌شود${rej ? ' — در صورت رد، سفارش «لغوشده» باقی می‌ماند' : ''}.</p>
       </div>`,
     confirmText: rej ? 'ثبت رد و ارسال پاسخ' : 'ثبت واریز و ارسال پاسخ',
     confirmClass: rej ? 'bg-rose-600 hover:bg-rose-500 text-white' : 'bg-emerald-600 hover:bg-emerald-500 text-white',
@@ -4335,7 +4335,7 @@ function renderAdminProductsEditor() {
 
       <div class="glass rounded-2xl p-3 lg:p-4 mb-4 flex flex-wrap items-center gap-2">
         <div class="relative flex-1 min-w-[220px]">
-          <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-white/35 inline-flex">${typeof aryIcon === 'function' ? aryIcon('search', 'w-4 h-4') : ''}</span>
+          <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-white/45 inline-flex">${typeof aryIcon === 'function' ? aryIcon('search', 'w-4 h-4') : ''}</span>
           <input id="admin-products-search" type="search" placeholder="جستجوی محصول: نام، اسلاگ یا دسته…"
             class="input-style w-full pr-10 text-sm" value="${escapeHtml(state.productSearchQ || '')}"
             oninput="state.productSearchQ = this.value; updateAdminProductsList()" autocomplete="off">
@@ -4373,7 +4373,7 @@ function adminProductsListHtml(filteredProducts) {
                 <div class="flex-1 min-w-0">
                   <h3 class="font-bold leading-6 break-words">${escapeHtml(String(product.title || 'بدون نام'))}</h3>
                   <p class="text-white/60 text-sm truncate">${escapeHtml(state.categories.find(c => c.id === product.category)?.title || 'بدون دسته')}</p>
-                  ${product.slug ? `<p class="text-white/40 text-xs mt-1 break-all line-clamp-1">/${escapeHtml(String(product.slug))}</p>` : ''}
+                  ${product.slug ? `<p class="text-white/55 text-xs mt-1 break-all line-clamp-1">/${escapeHtml(String(product.slug))}</p>` : ''}
                   ${(() => { const vids = adminProductVideos(product); if (!vids.length) return ''; return `<button type="button" class="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-1 rounded-lg bg-blue-500/10 text-blue-300 hover:bg-blue-500/25 border border-blue-500/20 transition-all" onclick="aryAdminPlayProductVideos('${product.id}', 0)">${typeof aryIcon === 'function' ? aryIcon('play', 'w-3 h-3') : '▶'} <bdi dir="rtl">${vids.length} ویدیوی محصول${vids[0] ? '' : ''}</bdi></button>`; })()}
                 </div>
 
@@ -4399,7 +4399,7 @@ function adminProductsListHtml(filteredProducts) {
         </div>
       ` : `
         <div class="glass rounded-3xl p-16 text-center">
-          <div class="mb-6 animate-float flex items-center justify-center text-white/25">
+          <div class="mb-6 animate-float flex items-center justify-center text-white/45">
             ${typeof aryIcon === 'function' ? aryIcon('box', 'w-20 h-20') : '<span class="text-7xl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:3.2rem;height:3.2rem;vertical-align:-0.15em" aria-hidden="true"><path d="m21 8-9-5-9 5v8l9 5 9-5V8Zm-9 5L3 8m18 0-9 5m-6-9 9 5 9-5m-9 13V13"/></svg></span>'}
           </div>
           <h3 class="text-2xl font-bold mb-4">محصولی ثبت نشده است</h3>
@@ -4461,7 +4461,7 @@ function renderProductModal() {
                   onfocus="if(this.value == 0) this.value=''"
                   onblur="if(this.value === '') { this.value = ''; state.productDraft.original_price = ''; }"
                   oninput="state.productDraft.original_price = Number(this.value)">
-                ${ hasDiscount ? `<p class="text-xs text-emerald-400 mt-1">${discountPercent}% تخفیف</p>` : `<p class="text-xs text-white/40 mt-1">در صورت وارد کردن قیمت اصلی بالاتر، تخفیف محاسبه می‌شود.</p>` }
+                ${ hasDiscount ? `<p class="text-xs text-emerald-400 mt-1">${discountPercent}% تخفیف</p>` : `<p class="text-xs text-white/55 mt-1">در صورت وارد کردن قیمت اصلی بالاتر، تخفیف محاسبه می‌شود.</p>` }
               </div>
             </div>
 
@@ -4499,7 +4499,7 @@ function renderProductModal() {
             <div>
               <label class="block text-sm text-white/70 mb-2">گالری تصاویر</label>
               <div class="flex gap-3 overflow-x-auto pb-2">
-                ${ d.gallery.length === 0 ? `<p class="text-white/40 text-sm">هنوز تصویری اضافه نشده.</p>` : d.gallery.map((img, i) => `
+                ${ d.gallery.length === 0 ? `<p class="text-white/55 text-sm">هنوز تصویری اضافه نشده.</p>` : d.gallery.map((img, i) => `
                   <div class="glass rounded-xl p-2 flex-shrink-0 w-32">
                     <div class="w-full h-24 rounded-lg overflow-hidden mb-2"><img src="${img}" class="w-full h-full object-cover"></div>
                     <div class="flex items-center justify-between gap-1">
@@ -4516,15 +4516,15 @@ function renderProductModal() {
             </div>
 
             <div>
-              <label class="block text-sm text-white/70 mb-2">مقالهٔ خودِ محصول <span class="text-[10px] text-white/40 font-normal">(فقط در صفحهٔ همین محصول — مستقل از تب بلاگ)</span></label>
+              <label class="block text-sm text-white/70 mb-2">مقالهٔ خودِ محصول <span class="text-[10px] text-white/55 font-normal">(فقط در صفحهٔ همین محصول — مستقل از تب بلاگ)</span></label>
               <button type="button" onclick="openArticleEditor()" class="btn-primary w-full py-3 rounded-xl font-semibold flex items-center justify-center gap-2">${window.aryWpIco ? aryWpIco('edit-line') : '<span></span>'}<span>${d.article ? 'ویرایش مقالهٔ محصول' : 'نوشتن مقالهٔ محصول'}</span></button>
-              ${ d.article ? `<p class="text-xs text-emerald-400 mt-2 truncate">مقاله ثبت شده ✔</p>` : `<p class="text-xs text-white/40 mt-2">مقاله‌ای ثبت نشده.</p>` }
+              ${ d.article ? `<p class="text-xs text-emerald-400 mt-2 truncate">مقاله ثبت شده ✔</p>` : `<p class="text-xs text-white/55 mt-2">مقاله‌ای ثبت نشده.</p>` }
             </div>
 
             <div>
               <label class="block text-sm text-white/70 mb-2">ویدیوهای محصول</label>
               <div class="flex flex-col gap-3">
-                ${ d.videos.length === 0 ? `<p class="text-white/40 text-sm">ویدیویی اضافه نشده.</p>` : d.videos.map((vid, i) => `
+                ${ d.videos.length === 0 ? `<p class="text-white/55 text-sm">ویدیویی اضافه نشده.</p>` : d.videos.map((vid, i) => `
                   <div class="glass rounded-xl p-3 flex items-center justify-between gap-3">
                     <div class="flex items-center gap-3 min-w-0 flex-1 cursor-pointer group" onclick="openAdminVideoPreview(${i})" title="پیش‌نمایش و پخش">
                       ${(() => { const u = typeof vid === 'string' ? vid : (vid && (vid.url || vid.src || vid.link)) || ''; return u
@@ -5145,12 +5145,12 @@ function renderArticleEditor() {
                 <div>
                   <label class="block text-xs text-white/70 mb-1">عنوان سئو (Title)</label>
                   <input type="text" class="input-style w-full text-sm" value="${escapeHtml(seo.title || '')}" placeholder="حداکثر ۶۰ کاراکتر" maxlength="60" oninput="updateSeoField('title', this.value)">
-                  <p class="text-[10px] text-white/40 mt-1">${(seo.title || '').length}/60 کاراکتر</p>
+                  <p class="text-[10px] text-white/55 mt-1">${(seo.title || '').length}/60 کاراکتر</p>
                 </div>
                 <div>
                   <label class="block text-xs text-white/70 mb-1">توضیحات متا (Meta Description)</label>
                   <textarea class="input-style w-full text-sm" rows="2" placeholder="حداکثر ۱۶۰ کاراکتر" maxlength="160" oninput="updateSeoField('description', this.value)">${escapeHtml(seo.description || '')}</textarea>
-                  <p class="text-[10px] text-white/40 mt-1">${(seo.description || '').length}/160 کاراکتر</p>
+                  <p class="text-[10px] text-white/55 mt-1">${(seo.description || '').length}/160 کاراکتر</p>
                 </div>
                 <div>
                   <label class="block text-xs text-white/70 mb-1">کلمات کلیدی (Keywords)</label>
@@ -5227,7 +5227,7 @@ function renderArticleEditor() {
                 <div>
                   <label class="block text-xs text-white/70 mb-1">ریدایرکت ۳۰۱ (آدرس قدیمی)</label>
                   <input type="url" class="input-style w-full text-sm" value="${escapeHtml(seo.redirect_old_url || '')}" placeholder="/old-product" dir="ltr" oninput="updateSeoField('redirect_old_url', this.value)">
-                  <p class="text-[10px] text-white/40 mt-1">آدرس قدیمی به این آدرس جدید هدایت می‌شود</p>
+                  <p class="text-[10px] text-white/55 mt-1">آدرس قدیمی به این آدرس جدید هدایت می‌شود</p>
                 </div>
                 <div>
                   <label class="block text-xs text-white/70 mb-1">اسکیمای JSON-LD (تولید خودکار)</label>
@@ -5345,7 +5345,7 @@ function renderAdminDatabasePage() {
       <div class="glass rounded-2xl p-5 mb-4" style="background:rgba(59,130,246,.07);border-color:rgba(59,130,246,.25)">
         <div class="font-bold mb-2 flex items-center gap-2"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:1.05rem;height:1.05rem;vertical-align:-0.15em" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l2.5-2.5a5 5 0 0 0-7-7L11.5 6.5"/><path d="M14 11a5 5 0 0 0-7.5-.5L4 13a5 5 0 0 0 7 7l2.5-2.5"/></svg></span><span>وضعیت سرور و دیتابیس</span></div>
         <div id="sys-status-box" class="text-xs text-white/60">در حال دریافت…</div>
-        <p class="text-[11px] text-white/40 mt-2 leading-relaxed">
+        <p class="text-[11px] text-white/55 mt-2 leading-relaxed">
           اتصال از طریق ویزارد نصب صفحه اصلی انجام می‌شود (MySQL/MariaDB، PostgreSQL، SQLite، SQL Server — و راهنمای سریع XAMPP/phpMyAdmin)
           و پشتیبانی از پنل‌های cPanel/DirectAdmin/Plesk برای ساخت خودکار دیتابیس.
           نمونه تنظیمات دستی: <code class="text-blue-300">config.sample.php</code>
@@ -5464,7 +5464,7 @@ function renderAdminBlogTab() {
                 <span class="px-2.5 py-1 rounded-lg text-[10px] font-bold ${p.status === 'published' ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25' : 'bg-amber-500/15 text-amber-300 border border-amber-500/25'}">${p.status === 'published' ? 'منتشر ✓' : 'پیش‌نویس'}</span>
                 <div class="min-w-0 flex-1">
                   <div class="font-bold text-sm truncate">${escapeHtml(p.title || '(بدون عنوان)')}</div>
-                  <div class="text-[11px] text-white/40 mt-0.5">${p.created_at ? fmt(p.created_at) : ''}${p.author ? ' • ' + escapeHtml(p.author) : ''} • ${aryBlogParseMedia(p.media).length} رسانه</div>
+                  <div class="text-[11px] text-white/55 mt-0.5">${p.created_at ? fmt(p.created_at) : ''}${p.author ? ' • ' + escapeHtml(p.author) : ''} • ${aryBlogParseMedia(p.media).length} رسانه</div>
                 </div>
                 <div class="flex items-center gap-2">
                   <button type="button" class="p-2 glass rounded-xl text-sm text-blue-200 hover:bg-blue-500/15" title="ویرایش" aria-label="ویرایش مقاله" onclick="aryAdminBlogEdit('${escapeHtml(String(p.id))}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:1rem;height:1rem;vertical-align:-0.15em" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
@@ -5510,7 +5510,7 @@ function renderAdminBlogEditor() {
           <span class="ary-wp-doctitle">${isProd ? 'ویرایش مقالهٔ محصول' : (m.id ? 'ویرایش مقاله' : 'مقالهٔ تازه')}</span>
           <span class="ary-wp-saved mr-auto hidden sm:inline" id="ary-wp-saved">${hasDraft ? 'پیش‌نویس خودکار بازیابی‌شدنی است' : ''}</span>
           <span class="text-[10px] tabular-nums text-white/45" id="ary-wp-wcount">—</span>
-          <span class="text-[10px] tabular-nums text-white/30" id="ary-wp-ccount"></span>
+          <span class="text-[10px] tabular-nums text-white/45" id="ary-wp-ccount"></span>
           ${m.id ? '' : (hasDraft ? '<button type="button" class="btn-ghost !py-1.5 px-3 rounded-lg text-[11px] font-bold whitespace-nowrap" onclick="aryBlogWpRecoverDraft()">⟳ بازیابی پیش‌نویس</button>' : '')}
           <button type="button" class="btn-primary !py-1.5 px-3.5 rounded-lg text-[11px] font-black whitespace-nowrap inline-flex items-center gap-1.5" onclick="aryBlogWpSave()">${ico('save-line')}<span>ذخیره</span></button>
         </div>
@@ -5580,13 +5580,13 @@ function renderAdminBlogEditor() {
                   <button type="button" class="text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-blue-500/10 text-blue-300 border border-blue-500/20 hover:bg-blue-500/20 transition" onclick="aryAdminBlogMediaAdd('embed')">+ iframe</button>
                 </span>
               </div>
-              ${mediaRows ? `<div class="space-y-2.5">${mediaRows}</div>` : `<div class="text-[11px] text-white/40 glass rounded-xl px-4 py-3">${isProd ? 'فعلاً بلوک رسانه‌ای ندارید — افزودن تصویر، مقاله را زنده می‌کند.' : 'فعلاً بلوک رسانه‌ای ندارید — تصویر یا ویدیوی درشت، مقاله را زنده می‌کند. بلوک ویدیو را با کشیدن یا دکمه‌های ↑↓ روی همان بلوک، جابه‌جا کنید.'}</div>`}
+              ${mediaRows ? `<div class="space-y-2.5">${mediaRows}</div>` : `<div class="text-[11px] text-white/55 glass rounded-xl px-4 py-3">${isProd ? 'فعلاً بلوک رسانه‌ای ندارید — افزودن تصویر، مقاله را زنده می‌کند.' : 'فعلاً بلوک رسانه‌ای ندارید — تصویر یا ویدیوی درشت، مقاله را زنده می‌کند. بلوک ویدیو را با کشیدن یا دکمه‌های ↑↓ روی همان بلوک، جابه‌جا کنید.'}</div>`}
             </div>
           </details>
           <div class="flex flex-wrap items-center gap-3 pt-1 pb-2">
             <button type="button" class="btn-primary px-6 py-3 rounded-xl font-bold text-sm" onclick="aryBlogWpSave()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:1.05rem;height:1.05rem;vertical-align:-0.15em" aria-hidden="true"><path d="M5 4h11l3 3v13H5Z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></svg> ذخیرهٔ مقاله</button>
             <button type="button" class="btn-ghost px-4 py-3 rounded-xl text-sm whitespace-nowrap" onclick="aryBlogWpCancel()">انصراف</button>
-            <span class="text-[11px] text-white/40 mr-auto">${isProd ? ('مقالهٔ «' + escAttr(prodTitle.slice(0, 40)) + '»') : (m.id ? 'ویرایش «' + escAttr((m.title || '').slice(0, 40)) + '»' : 'مقالهٔ تازه')} — Ctrl+S ذخیره می‌کند</span>
+            <span class="text-[11px] text-white/55 mr-auto">${isProd ? ('مقالهٔ «' + escAttr(prodTitle.slice(0, 40)) + '»') : (m.id ? 'ویرایش «' + escAttr((m.title || '').slice(0, 40)) + '»' : 'مقالهٔ تازه')} — Ctrl+S ذخیره می‌کند</span>
           </div>
         </div>
       </div>
@@ -6517,7 +6517,7 @@ function renderAdminCouponModal() {
           ${m.type !== 'shipping' ? `<div class="grid grid-cols-2 gap-4"><div><label class="block text-xs text-white/60 mb-1.5 font-bold">${m.type === 'percent' ? 'درصد (۱ تا ۹۵)' : 'مبلغ تخفیف (تومان)'}</label><input type="number" min="1" class="input-style w-full" value="${m.value}" oninput="state.adminCouponModal.value=this.value"></div>${m.type === 'percent' ? `<div><label class="block text-xs text-white/60 mb-1.5 font-bold">سقف تخفیف (اختیاری)</label><input type="number" min="0" class="input-style w-full" value="${m.max_discount}" oninput="state.adminCouponModal.max_discount=this.value"></div>` : '<div></div>'}</div>` : ''}
           <div><label class="block text-xs text-white/60 mb-1.5 font-bold">شامل چه چیزهایی شود؟</label><div class="grid grid-cols-2 md:grid-cols-4 gap-2">${[['all','کل سبد'],['category','دسته خاص'],['products','محصولات خاص'],['shipping','هزینه ارسال']].map(x => `<button type="button" class="py-2 rounded-xl text-[11px] font-black transition ${m.scope === x[0] ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/30' : 'glass text-white/60 hover:bg-white/10'}" onclick="state.adminCouponModal.scope='${x[0]}'; render()">${x[1]}</button>`).join('')}</div></div>
           ${m.scope === 'category' ? `<div><label class="block text-xs text-white/60 mb-1.5 font-bold">دسته</label><select class="input-style w-full" onchange="state.adminCouponModal.categoryId=this.value">${cats.map(c => `<option value="${escapeHtml(String(c.id))}" ${String(m.categoryId) === String(c.id) ? 'selected' : ''}>${escapeHtml(c.title)}</option>`).join('')}</select></div>` : ''}
-          ${m.scope === 'products' ? `<div><div class="flex items-center justify-between gap-2 mb-1.5"><label class="text-xs text-white/60 font-bold">محصولات (${(m.productIds || []).length} انتخاب‌شده)</label><input class="input-style !py-1.5 w-36 text-xs" placeholder="جست‌وجو…" value="${escapeHtml(m.q || '')}" oninput="state.adminCouponModal.q=this.value; render()"></div><div class="max-h-44 overflow-y-auto rounded-xl border border-white/10 bg-black/20 p-2 grid grid-cols-1 gap-1">${prods.map(p => `<label class="flex items-center gap-2 text-[11px] px-2 py-1.5 rounded-lg hover:bg-white/5 cursor-pointer ${m.productIds.includes(p.id) ? 'bg-blue-500/10 text-blue-200' : 'text-white/70'}"><input type="checkbox" ${m.productIds.includes(p.id) ? 'checked' : ''} onchange="if(this.checked){if(!state.adminCouponModal.productIds.includes('${p.id}'))state.adminCouponModal.productIds.push('${p.id}')}else{state.adminCouponModal.productIds=state.adminCouponModal.productIds.filter(x=>String(x)!=='${p.id}');} render()"><span class="truncate">${escapeHtml(p.title)}</span></label>`).join('') || '<p class="text-[11px] text-white/40 p-2">محصولی نیست</p>'}</div></div>` : ''}
+          ${m.scope === 'products' ? `<div><div class="flex items-center justify-between gap-2 mb-1.5"><label class="text-xs text-white/60 font-bold">محصولات (${(m.productIds || []).length} انتخاب‌شده)</label><input class="input-style !py-1.5 w-36 text-xs" placeholder="جست‌وجو…" value="${escapeHtml(m.q || '')}" oninput="state.adminCouponModal.q=this.value; render()"></div><div class="max-h-44 overflow-y-auto rounded-xl border border-white/10 bg-black/20 p-2 grid grid-cols-1 gap-1">${prods.map(p => `<label class="flex items-center gap-2 text-[11px] px-2 py-1.5 rounded-lg hover:bg-white/5 cursor-pointer ${m.productIds.includes(p.id) ? 'bg-blue-500/10 text-blue-200' : 'text-white/70'}"><input type="checkbox" ${m.productIds.includes(p.id) ? 'checked' : ''} onchange="if(this.checked){if(!state.adminCouponModal.productIds.includes('${p.id}'))state.adminCouponModal.productIds.push('${p.id}')}else{state.adminCouponModal.productIds=state.adminCouponModal.productIds.filter(x=>String(x)!=='${p.id}');} render()"><span class="truncate">${escapeHtml(p.title)}</span></label>`).join('') || '<p class="text-[11px] text-white/55 p-2">محصولی نیست</p>'}</div></div>` : ''}
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div><label class="block text-xs text-white/60 mb-1.5 font-bold">حداقل سبد</label><input type="number" min="0" class="input-style w-full" value="${m.min_cart}" oninput="state.adminCouponModal.min_cart=this.value"></div>
             <div><label class="block text-xs text-white/60 mb-1.5 font-bold">انقضا</label><input type="date" dir="ltr" class="input-style w-full" value="${m.expires_at}" onchange="state.adminCouponModal.expires_at=this.value"></div>
@@ -6636,7 +6636,7 @@ function renderAdminBulkImport() {
         <div class="mt-3 rounded-2xl border ${m.image||m.video||m.article||b.mediaOpen ? 'border-blue-400/30 bg-blue-500/5' : 'border-white/10 bg-black/15'} p-3 sm:p-4">
           <button type="button" class="w-full flex items-center justify-between gap-2 text-xs font-black" onclick="state.adminBulk.mediaOpen=!state.adminBulk.mediaOpen; render()">
             <span class="inline-flex items-center gap-2">${ico('sparkles','w-4 h-4 text-blue-300')} پیش‌فرض مشترک: تصویر / ویدیو / مقاله</span>
-            <span class="text-[10px] text-white/40 inline-flex items-center gap-1">${(m.image||m.video||m.article) ? 'فعال · ' : ''}${b.mediaOpen ? 'بستن ▲' : 'بازکردن ▼'}</span>
+            <span class="text-[10px] text-white/55 inline-flex items-center gap-1">${(m.image||m.video||m.article) ? 'فعال · ' : ''}${b.mediaOpen ? 'بستن ▲' : 'بازکردن ▼'}</span>
           </button>
           ${b.mediaOpen ? `<div class="grid sm:grid-cols-2 gap-3 mt-3 text-start">
             <div class="sm:col-span-2">
@@ -6658,7 +6658,7 @@ function renderAdminBulkImport() {
 
         ${b.tab !== 'url' ? `<div class="mt-3 flex items-center gap-3"><button type="button" class="btn-ghost h-9 px-4 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap" onclick="aryBulkParse()">${ico('search','w-3.5 h-3.5')}<span>پیش‌نمایش و اعتبارسنجی</span></button>${pvN ? `<span class="text-[11px] text-emerald-300 font-bold inline-flex items-center gap-1">${ico('check','w-3.5 h-3.5')} ${pvN} ردیف آماده</span>` : ''}</div>` : ''}
         ${b.err ? `<p class="mt-2 text-[11px] text-rose-300 font-bold">${escapeHtml(b.err)}</p>` : ''}
-        ${pvN ? `<div class="mt-3 rounded-xl border border-white/10 bg-black/20 max-h-40 overflow-y-auto divide-y divide-white/5">${b.preview.slice(0, 25).map(p => `<div class="flex items-center justify-between gap-2 px-3 py-1.5 text-[11px]"><span class="truncate inline-flex items-center gap-2 min-w-0">${p.image ? `<img src="${String(p.image).slice(0,300)}" class="w-6 h-6 rounded-md object-cover bg-white/5 shrink-0" alt="" onerror="this.style.visibility='hidden'">` : `<span class="w-6 h-6 rounded-md bg-white/5 shrink-0 inline-flex items-center justify-center text-white/25">${ico('image','w-3.5 h-3.5')}</span>`}<span class="truncate">${escapeHtml(p.title)}</span></span><span class="text-emerald-400 font-mono shrink-0" dir="ltr">${utils.formatPrice(p.price)}</span></div>`).join('')}${pvN > 25 ? `<p class="text-[10px] text-white/40 px-3 py-1.5">+${pvN - 25} ردیف دیگر…</p>` : ''}</div>` : ''}
+        ${pvN ? `<div class="mt-3 rounded-xl border border-white/10 bg-black/20 max-h-40 overflow-y-auto divide-y divide-white/5">${b.preview.slice(0, 25).map(p => `<div class="flex items-center justify-between gap-2 px-3 py-1.5 text-[11px]"><span class="truncate inline-flex items-center gap-2 min-w-0">${p.image ? `<img src="${String(p.image).slice(0,300)}" class="w-6 h-6 rounded-md object-cover bg-white/5 shrink-0" alt="" onerror="this.style.visibility='hidden'">` : `<span class="w-6 h-6 rounded-md bg-white/5 shrink-0 inline-flex items-center justify-center text-white/45">${ico('image','w-3.5 h-3.5')}</span>`}<span class="truncate">${escapeHtml(p.title)}</span></span><span class="text-emerald-400 font-mono shrink-0" dir="ltr">${utils.formatPrice(p.price)}</span></div>`).join('')}${pvN > 25 ? `<p class="text-[10px] text-white/55 px-3 py-1.5">+${pvN - 25} ردیف دیگر…</p>` : ''}</div>` : ''}
         <div class="flex flex-col-reverse sm:flex-row gap-2 sm:gap-3 mt-5"><button type="button" class="btn-ghost w-full sm:flex-1 h-11 sm:h-10 rounded-xl text-sm font-bold whitespace-nowrap" onclick="closeAryaBulkImport()">انصراف</button><button type="button" class="btn-primary w-full sm:flex-[2] h-11 sm:h-10 rounded-xl text-sm font-bold whitespace-nowrap inline-flex items-center justify-center gap-2 disabled:opacity-40" ${pvN ? '' : 'disabled'} onclick="aryBulkApply()">${ico('plus','w-4 h-4')}<span>افزودن ${pvN || ''} محصول</span></button></div>
       </div>
     </div>`;
@@ -6964,7 +6964,7 @@ function aryHomeImgPicker(o) {
   var ico = function (n, c) { return (typeof aryIcon === 'function') ? aryIcon(n, c) : ''; };
   var thumb = val
     ? '<span class="w-16 h-10 rounded-lg overflow-hidden bg-white/5 border border-white/10 shrink-0"><img src="' + escapeHtml(val) + '" alt="" class="w-full h-full object-cover" onerror="this.style.visibility=\'hidden\'"></span>'
-    : '<span class="w-16 h-10 rounded-lg bg-white/5 border border-white/10 shrink-0 grid place-items-center text-white/30">' + ico('image', 'w-4 h-4') + '</span>';
+    : '<span class="w-16 h-10 rounded-lg bg-white/5 border border-white/10 shrink-0 grid place-items-center text-white/45">' + ico('image', 'w-4 h-4') + '</span>';
   var pick = '<label class="btn-ghost h-9 px-3 rounded-xl text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap">'
     + ico('upload', 'w-3.5 h-3.5') + '<span>' + (val ? 'تغییر تصویر' : 'انتخاب تصویر') + '</span>'
     + '<input type="file" accept="image/*" class="hidden" onchange="' + String(o.onPick || '') + '"></label>';
@@ -6974,10 +6974,10 @@ function aryHomeImgPicker(o) {
   var urlBtn = o.hideUrl ? '' : '<button type="button" class="ms-auto h-9 px-2.5 rounded-xl text-[10px] font-bold text-white/45 hover:text-white/80 hover:bg-white/5 border border-transparent whitespace-nowrap" onclick="aryHomeUrlToggle(\'' + key + '\')">' + (open ? 'بستن آدرس' : 'یا آدرس تصویر') + '</button>';
   var urlRow = (!o.hideUrl && open)
     ? '<input class="input-style w-full text-sm font-mono mt-2" dir="ltr" placeholder="https://… یا assets/img/photo/about1.jpg" value="' + (isData ? '' : escapeHtml(val)) + '" oninput="' + String(o.onType || '') + '">'
-      + '<p class="text-[10px] text-white/35 mt-1">تصویر آپلودی داخل همین مرورگر ذخیره می‌شود؛ آدرس برای تصاویر بیرونی است.</p>'
+      + '<p class="text-[10px] text-white/45 mt-1">تصویر آپلودی داخل همین مرورگر ذخیره می‌شود؛ آدرس برای تصاویر بیرونی است.</p>'
     : '';
   var meta = val
-    ? '<p class="text-[10px] text-white/35 mt-2 truncate">' + (isData ? 'تصویر آپلودشده — ' + Math.round(val.length / 1024) + ' کیلوبایت' : escapeHtml(val.slice(0, 90))) + '</p>'
+    ? '<p class="text-[10px] text-white/45 mt-2 truncate">' + (isData ? 'تصویر آپلودشده — ' + Math.round(val.length / 1024) + ' کیلوبایت' : escapeHtml(val.slice(0, 90))) + '</p>'
     : '';
   return '<div class="rounded-xl border border-dashed border-white/15 hover:border-blue-400/60 transition-colors p-3">'
     + '<div class="flex items-center gap-2 flex-wrap">' + thumb + pick + clear + urlBtn + '</div>'
@@ -6997,7 +6997,7 @@ function renderAdminHomeEditor() {
   if (!slides.length) slides = (window.aryHeroSlides || []).map(function (sl) { return { img: String((sl && sl.img) || ''), link: (sl && sl.link) || 'shop' }; });
   var slideRow = function (sl, i) {
     return `<div class="rounded-xl border border-white/10 bg-black/20 p-3 flex items-center gap-3">
-      <span class="w-6 h-6 rounded-lg bg-white/5 text-white/40 text-[10px] font-black grid place-items-center shrink-0">${i + 1}</span>
+      <span class="w-6 h-6 rounded-lg bg-white/5 text-white/55 text-[10px] font-black grid place-items-center shrink-0">${i + 1}</span>
       <div class="flex-1 min-w-0">${aryHomeImgPicker({ key: 'slide' + i, value: sl.img, onPick: `aryHomeSlideImg(${i}, this)`, onClear: `aryHomeSlideDel(${i})`, clearLabel: 'حذف اسلاید', hideUrl: true })}</div>
     </div>`;
   };
@@ -7037,7 +7037,7 @@ function renderAdminHomeEditor() {
           </div>
         </div>
         <p class="text-[11px] text-white/45 mb-4 leading-6">تصاویر پس‌زمینهٔ هیرو که هر ۶ ثانیه عوض می‌شوند — همین‌جا آپلود کنید.${slidesCustom ? '' : ' الان اسلایدهای پیش‌فرض سایت فعال‌اند؛ با انتخاب تصویر، همین فهرست جایگزین می‌شود.'}</p>
-        <div class="space-y-3">${slides.map(slideRow).join('') || '<p class="text-[11px] text-white/40">اسلایدی نیست — اسلایدر پیش‌فرض سایت نمایش داده می‌شود.</p>'}</div>
+        <div class="space-y-3">${slides.map(slideRow).join('') || '<p class="text-[11px] text-white/55">اسلایدی نیست — اسلایدر پیش‌فرض سایت نمایش داده می‌شود.</p>'}</div>
       </section>
 
       <section class="glass rounded-2xl p-5 mb-5">
@@ -7087,7 +7087,7 @@ function renderAdminHomeEditor() {
           <div>
             <label class="block text-[11px] text-white/50 mb-1 font-bold">متن کنار لوگو</label>
             <input class="input-style w-full text-sm" value="${escapeHtml(h.brand.text)}" placeholder="${escapeHtml(config.store_name)}" oninput="aryHomeBrandType({text: this.value})">
-            <p class="text-[10px] text-white/35 mt-1">خالی = نام فروشگاه (${escapeHtml(config.store_name)})</p>
+            <p class="text-[10px] text-white/45 mt-1">خالی = نام فروشگاه (${escapeHtml(config.store_name)})</p>
           </div>
           <div>
             <label class="block text-[11px] text-white/50 mb-1 font-bold">رنگ متن</label>
@@ -7096,7 +7096,7 @@ function renderAdminHomeEditor() {
               <span class="text-[11px] font-mono text-white/55" dir="ltr">${h.brand.color ? escapeHtml(h.brand.color) : 'خودکار'}</span>
               <button type="button" class="ms-auto h-9 px-3 rounded-xl text-[10px] font-black bg-white/5 text-white/55 hover:bg-white/10 transition" onclick="aryHomeBrandReset()">خودکار</button>
             </div>
-            <p class="text-[10px] text-white/35 mt-1">بدون رنگ: در دارک‌مود سفید و در لایت‌مود مشکی</p>
+            <p class="text-[10px] text-white/45 mt-1">بدون رنگ: در دارک‌مود سفید و در لایت‌مود مشکی</p>
           </div>
         </div>
         <div class="grid sm:grid-cols-2 gap-4">
@@ -7129,10 +7129,10 @@ function renderAdminHomeEditor() {
           </div>
           <button type="button" class="h-10 px-3 rounded-xl text-[11px] font-bold bg-white/5 text-white/70 hover:bg-white/10 transition whitespace-nowrap" onclick="aryHomeMapBuild()">ساخت نقشه از مختصات</button>
         </div>
-        ${mapPreview ? `<div class="mt-3 rounded-xl overflow-hidden border border-white/10" style="height:140px"><iframe title="پیش‌نمایش نقشه" src="${mapPreview}" width="100%" height="100%" style="border:0" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe></div>` : '<p class="text-[10px] text-white/35 mt-3">هنوز نقشهٔ سفارشی ثبت نشده — نقشهٔ پیش‌فرض سایت نمایش داده می‌شود.</p>'}
+        ${mapPreview ? `<div class="mt-3 rounded-xl overflow-hidden border border-white/10" style="height:140px"><iframe title="پیش‌نمایش نقشه" src="${mapPreview}" width="100%" height="100%" style="border:0" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe></div>` : '<p class="text-[10px] text-white/45 mt-3">هنوز نقشهٔ سفارشی ثبت نشده — نقشهٔ پیش‌فرض سایت نمایش داده می‌شود.</p>'}
       </section>
 
-      <p class="text-[10px] text-white/40 mt-4 text-center">همهٔ تغییرات بلافاصله در سایت اعمال می‌شود — تصویرها هنگام انتخاب خودکار فشرده می‌شوند (حداکثر ۱۶۰۰ پیکسل، JPEG) و نیازی به آوردن لینک نیست.</p>
+      <p class="text-[10px] text-white/55 mt-4 text-center">همهٔ تغییرات بلافاصله در سایت اعمال می‌شود — تصویرها هنگام انتخاب خودکار فشرده می‌شوند (حداکثر ۱۶۰۰ پیکسل، JPEG) و نیازی به آوردن لینک نیست.</p>
     </div>`;
 }
 
