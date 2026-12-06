@@ -3,6 +3,76 @@
 // File: assets/js/admin dashboard.js
 // ═════════════════════════════════════════════════════════════════
 
+// ═════════════════════════════════════════════════════════════════
+// هویت مدیر واردشده — برای پیام خوشامدگویی داشبورد
+// state.user را admin.html بعد از ورود (یا بازیابی سشن) پر می‌کند:
+// { name, email, phone, role }. حساب دمو هم از همین مسیر می‌آید.
+// ═════════════════════════════════════════════════════════════════
+function aryAdminIdentity() {
+  var u = null;
+  try { u = (typeof state !== 'undefined') ? (state.user || state.currentUser || null) : null; } catch (e) { u = null; }
+  var email = String((u && u.email) || '');
+  var phone = String((u && u.phone) || '');
+  var name = String((u && u.name) || '').trim();
+  var role = String((u && u.role) || '').toLowerCase();
+  var isDemo = /^demo@arya\.local$/i.test(email.trim());
+  if (!role) role = isDemo ? 'demo' : 'admin';
+  var roleLabel = (isDemo || role === 'demo') ? 'حساب نمایشی'
+    : (role === 'superadmin' || role === 'owner') ? 'مالک / مدیر اصلی'
+    : 'مدیر';
+  return {
+    name: name || (isDemo ? 'مدیر دمو' : 'مدیر'),
+    email: email, phone: phone, role: role, roleLabel: roleLabel, isDemo: isDemo || role === 'demo'
+  };
+}
+window.aryAdminIdentity = aryAdminIdentity;
+
+function aryAdminGreeting() {
+  var h = new Date().getHours();
+  if (h >= 5 && h < 12) return 'صبح بخیر';
+  if (h >= 12 && h < 17) return 'بعدازظهر بخیر';
+  if (h >= 17 && h < 20) return 'عصر بخیر';
+  return 'شب بخیر';
+}
+
+function aryAdminTodayFa() {
+  // «یکشنبه ۱۵ آذر» — سال حذف شد تا در یک خط جا شود و ترتیب RTL به‌هم نریزد
+  try { return new Date().toLocaleDateString('fa-IR', { weekday: 'long', day: 'numeric', month: 'long' }); }
+  catch (e) { return ''; }
+}
+
+function renderAdminWelcome() {
+  var id = aryAdminIdentity();
+  var ico = function (n, c) { return (typeof aryIcon === 'function') ? aryIcon(n, c) : ''; };
+  var today = aryAdminTodayFa();
+  var quick = function (tab, icon, label) {
+    return '<button type="button" class="h-9 px-3 rounded-xl text-[11px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap bg-white/[.06] hover:bg-white/[.12] border border-white/10 text-white/75 transition-colors" onclick="state.adminTab=\'' + tab + '\'; if (typeof render === \'function\') render()">' + ico(icon, 'w-3.5 h-3.5') + '<span>' + label + '</span></button>';
+  };
+  return `
+    <section class="glass rounded-2xl p-4 sm:p-5 mb-6 lg:mb-8 animate-fade" aria-label="خوشامدگویی">
+      <div class="flex flex-col sm:flex-row sm:items-center gap-4">
+        <div class="flex items-center gap-3 min-w-0 flex-1">
+          <span class="w-11 h-11 rounded-2xl shrink-0 grid place-items-center text-white bg-gradient-to-br from-blue-500 to-cyan-500 shadow-lg shadow-blue-500/25" aria-hidden="true">${ico('user', 'w-5 h-5')}</span>
+          <div class="min-w-0">
+            <p class="text-[11px] font-bold text-white/45 mb-1 truncate">${escapeHtml(aryAdminGreeting())}${today ? ' — ' + escapeHtml(today) : ''}</p>
+            <h1 class="text-xl lg:text-2xl font-black truncate">خوش آمدید، ${escapeHtml(id.name)}</h1>
+            <p class="text-[11px] text-white/55 mt-1.5 flex flex-wrap items-center gap-2">
+              <span class="px-2 py-0.5 rounded-md bg-white/10 text-white/75 text-[10px] font-black">${escapeHtml(id.roleLabel)}</span>
+              ${id.email ? `<span dir="ltr" class="font-mono text-[10px] text-white/40">${escapeHtml(id.email)}</span>` : ''}
+              ${id.isDemo ? `<span class="text-[10px] text-amber-300/80">داده‌ها فقط در همین مرورگر ذخیره می‌شوند</span>` : ''}
+            </p>
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-2 sm:justify-end shrink-0">
+          ${quick('orders', 'cart', 'سفارش‌ها')}
+          ${quick('products', 'box', 'محصولات')}
+          ${quick('home', 'home', 'ویرایش صفحهٔ اصلی')}
+        </div>
+      </div>
+    </section>`;
+}
+window.renderAdminWelcome = renderAdminWelcome;
+
 function renderAdminDashboard() {
   const orders = Array.isArray(state.orders) ? state.orders : [];
   const products = Array.isArray(state.products) ? state.products : [];
@@ -41,7 +111,7 @@ function renderAdminDashboard() {
   return `
     <div class="animate-fade">
 
-      <h1 class="text-2xl lg:text-3xl font-black mb-8">داشبورد مدیریت</h1>
+      ${renderAdminWelcome()}
 
       <!-- Stats -->
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
@@ -6612,6 +6682,117 @@ function aryHomeReset() {
   state.confirmModal = { title: 'بازگشت هوم به حالت اولیه', message: 'همهٔ تغییرات محتوای صفحهٔ اصلی (هیرو/شگفت‌انگیز/معرفی) حذف و پیش‌فرض‌ها بازنشانی شوند؟', icon: '', confirmText: 'بازنشانی', confirmClass: 'btn-danger', onConfirm: function () { state.home = null; state.aboutBlocks = null; state.confirmModal = null; try { if (window.AppState) AppState.set({ home: null, aboutBlocks: null }); } catch (e) {} if (window.toast) toast('محتوای هوم به پیش‌فرض برگشت', 'info'); render(); } };
   render();
 }
+// ── آپلود تصویر در ویرایشگر صفحهٔ اصلی ─────────────────────────────
+// پیش از ذخیره، تصویر در مرورگر کوچک می‌شود (حداکثر ۱۶۰۰ پیکسل، JPEG)
+// تا هم صفحه سبک بماند و هم در حافظهٔ محلی جا شود.
+var ARYA_HOME_IMG = { maxW: 1600, maxH: 1600, quality: 0.8, maxMB: 12 };
+var aryHomeUrlOpen = {};
+
+function aryHomeImgCheck(file) {
+  if (!file) return 'فایلی انتخاب نشد.';
+  if (!/^image\//i.test(String(file.type || ''))) return 'فقط فایل تصویری مجاز است (JPG، PNG یا WebP).';
+  if (Number(file.size || 0) > ARYA_HOME_IMG.maxMB * 1024 * 1024) return 'حجم تصویر بیش از ' + ARYA_HOME_IMG.maxMB + ' مگابایت است؛ آن را کوچک‌تر کنید.';
+  return '';
+}
+
+function aryHomeImgEncode(file) {
+  return new Promise(function (resolve, reject) {
+    var err = aryHomeImgCheck(file);
+    if (err) return reject(new Error(err));
+    var reader = new FileReader();
+    reader.onerror = function () { reject(new Error('خواندن فایل تصویر ناموفق بود.')); };
+    reader.onload = function () {
+      var raw = String(reader.result || '');
+      if (!raw) return reject(new Error('فایل تصویر خالی است.'));
+      var done = function (out) { resolve(String(out || raw)); };
+      try {
+        var img = new Image();
+        img.onload = function () {
+          try {
+            var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+            if (!w || !h) return done(raw);
+            var scale = Math.min(1, ARYA_HOME_IMG.maxW / w, ARYA_HOME_IMG.maxH / h);
+            if (scale >= 1 && raw.length < 350 * 1024) return done(raw);
+            var cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+            var canvas = document.createElement('canvas');
+            canvas.width = cw; canvas.height = ch;
+            var ctx = canvas.getContext && canvas.getContext('2d');
+            if (!ctx) return done(raw);
+            ctx.drawImage(img, 0, 0, cw, ch);
+            var out = '';
+            try { out = canvas.toDataURL('image/jpeg', ARYA_HOME_IMG.quality); } catch (e) { out = ''; }
+            done(out || raw);
+          } catch (e) { done(raw); }
+        };
+        img.onerror = function () { done(raw); };
+        img.src = raw;
+      } catch (e) { done(raw); }
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function aryHomeUrlToggle(key) {
+  aryHomeUrlOpen[String(key || 'hero')] = !aryHomeUrlOpen[String(key || 'hero')];
+  render();
+}
+window.aryHomeUrlToggle = aryHomeUrlToggle;
+
+function aryHomeHeroImg(input) {
+  var file = input && input.files && input.files[0];
+  if (!file) return;
+  aryHomeImgEncode(file).then(function (dataUrl) {
+    aryHomeSet({ hero: { image: dataUrl } });
+    if (window.toast) toast('تصویر هیرو انتخاب شد — روی سایت اعمال شد', 'success');
+  }).catch(function (e) {
+    if (window.toast) toast(e.message || 'بارگذاری تصویر ناموفق بود', 'error');
+  }).then(function () { if (input) input.value = ''; });
+}
+window.aryHomeHeroImg = aryHomeHeroImg;
+
+function aryHomeBlkImg(i, input) {
+  var file = input && input.files && input.files[0];
+  if (!file) return;
+  aryHomeImgEncode(file).then(function (dataUrl) {
+    aryHomeBlk(i, 'image', dataUrl);
+    if (window.toast) toast('تصویر بلوک انتخاب شد — روی سایت اعمال شد', 'success');
+  }).catch(function (e) {
+    if (window.toast) toast(e.message || 'بارگذاری تصویر ناموفق بود', 'error');
+  }).then(function () { if (input) input.value = ''; });
+}
+window.aryHomeBlkImg = aryHomeBlkImg;
+
+// انتخاب‌گر مشترک تصویر: پیش‌نمایش + آپلود + حذف + (اختیاری) آدرس
+function aryHomeImgPicker(o) {
+  o = o || {};
+  var val = String(o.value || '');
+  var key = String(o.key || 'hero');
+  var open = !!aryHomeUrlOpen[key];
+  var isData = /^data:/i.test(val);
+  var ico = function (n, c) { return (typeof aryIcon === 'function') ? aryIcon(n, c) : ''; };
+  var thumb = val
+    ? '<span class="w-16 h-10 rounded-lg overflow-hidden bg-white/5 border border-white/10 shrink-0"><img src="' + escapeHtml(val) + '" alt="" class="w-full h-full object-cover" onerror="this.style.visibility=\'hidden\'"></span>'
+    : '<span class="w-16 h-10 rounded-lg bg-white/5 border border-white/10 shrink-0 grid place-items-center text-white/30">' + ico('image', 'w-4 h-4') + '</span>';
+  var pick = '<label class="btn-ghost h-9 px-3 rounded-xl text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap">'
+    + ico('upload', 'w-3.5 h-3.5') + '<span>' + (val ? 'تغییر تصویر' : 'انتخاب تصویر') + '</span>'
+    + '<input type="file" accept="image/*" class="hidden" onchange="' + String(o.onPick || '') + '"></label>';
+  var clear = val
+    ? '<button type="button" class="h-9 px-3 rounded-xl text-[11px] font-bold inline-flex items-center gap-1.5 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 border border-rose-500/20 whitespace-nowrap" onclick="' + String(o.onClear || '') + '">' + ico('x', 'w-3.5 h-3.5') + '<span>حذف تصویر</span></button>'
+    : '';
+  var urlBtn = '<button type="button" class="ms-auto h-9 px-2.5 rounded-xl text-[10px] font-bold text-white/45 hover:text-white/80 hover:bg-white/5 border border-transparent whitespace-nowrap" onclick="aryHomeUrlToggle(\'' + key + '\')">' + (open ? 'بستن آدرس' : 'یا آدرس تصویر') + '</button>';
+  var urlRow = open
+    ? '<input class="input-style w-full text-sm font-mono mt-2" dir="ltr" placeholder="https://… یا assets/img/photo/about1.jpg" value="' + (isData ? '' : escapeHtml(val)) + '" oninput="' + String(o.onType || '') + '">'
+      + '<p class="text-[10px] text-white/35 mt-1">تصویر آپلودی داخل همین مرورگر ذخیره می‌شود؛ آدرس برای تصاویر بیرونی است.</p>'
+    : '';
+  var meta = val
+    ? '<p class="text-[10px] text-white/35 mt-2 truncate">' + (isData ? 'تصویر آپلودشده — ' + Math.round(val.length / 1024) + ' کیلوبایت' : escapeHtml(val.slice(0, 90))) + '</p>'
+    : '';
+  return '<div class="rounded-xl border border-dashed border-white/15 hover:border-blue-400/60 transition-colors p-3">'
+    + '<div class="flex items-center gap-2 flex-wrap">' + thumb + pick + clear + urlBtn + '</div>'
+    + urlRow + meta + '</div>';
+}
+window.aryHomeImgPicker = aryHomeImgPicker;
+
 function renderAdminHomeEditor() {
   var h = aryHome();
   var ai = function (n, c) { return (typeof aryIcon === 'function') ? aryIcon(n, c) : ''; };
@@ -6634,7 +6815,10 @@ function renderAdminHomeEditor() {
           <div><label class="block text-xs text-white/60 mb-1.5 font-bold">مقصد دکمه</label><select class="input-style w-full text-sm" onchange="aryHomeSet({hero:{ ctaPage: this.value }})">${[['shop','فروشگاه'],['blog','بلاگ'],['contact','تماس'],['offers','پیشنهادها']].map(function (x) { return `<option value="${x[0]}" ${h.hero.ctaPage === x[0] ? 'selected' : ''}>${x[1]}</option>`; }).join('')}</select></div>
           <div><label class="block text-xs text-white/60 mb-1.5 font-bold">تاریکی روکش: <b data-ovl>${h.hero.overlay}</b>٪</label><input type="range" min="0" max="85" value="${Number(h.hero.overlay) || 55}" oninput="this.previousElementSibling.querySelector('[data-ovl]').textContent=this.value; aryHomeSet({hero:{ overlay: Number(this.value) }})"></div>
         </div>
-        <div class="mt-3"><label class="block text-xs text-white/60 mb-1.5 font-bold">آدرس تصویر پس‌زمینه (اختیاری — خالی = گرادیان)</label><input class="input-style w-full text-sm font-mono" dir="ltr" placeholder="https://…/hero.jpg" value="${escapeHtml(h.hero.image)}" oninput="aryHomeSet({hero:{ image: this.value }})"></div>
+        <div class="mt-3">
+          <label class="block text-xs text-white/60 mb-1.5 font-bold">تصویر پس‌زمینه (اختیاری — خالی = گرادیان)</label>
+          ${aryHomeImgPicker({ key: 'hero', value: h.hero.image, onPick: 'aryHomeHeroImg(this)', onClear: `aryHomeSet({hero:{image:''}})`, onType: 'aryHomeSet({hero:{image:this.value}})' })}
+        </div>
         <div class="mt-3 rounded-xl overflow-hidden border border-white/10 relative h-32 bg-gradient-to-l from-blue-900 to-slate-900">${h.hero.image ? `<img src="${escapeHtml(h.hero.image)}" class="absolute inset-0 w-full h-full object-cover">` : ''}<div class="absolute inset-0 flex flex-col items-center justify-center text-center p-3" style="background:rgba(4,10,26,${(Number(h.hero.overlay) || 55) / 100})"><b class="text-white text-sm">${escapeHtml(h.hero.title)}</b><span class="text-white/60 text-[10px] mt-1">${escapeHtml(h.hero.badge)} · ${escapeHtml(h.hero.cta)}</span></div></div>
       </section>
 
@@ -6655,7 +6839,10 @@ function renderAdminHomeEditor() {
           <div class="flex items-center justify-between mb-3"><b class="text-[11px] text-white/60">بلوک ${bi + 1}</b><button type="button" class="text-[10px] font-black px-2 py-1 rounded-lg text-rose-300 hover:bg-rose-500/15 transition" onclick="aryHomeBlkDel(${bi})">حذف</button></div>
           <div class="grid sm:grid-cols-2 gap-3">
             <input class="input-style text-sm" value="${escapeHtml(b.title || '')}" placeholder="عنوان بلوک" oninput="aryHomeBlk(${bi},'title',this.value)">
-            <input class="input-style text-sm font-mono" dir="ltr" value="${escapeHtml(b.image || '')}" placeholder="about3.jpg یا https://…" oninput="aryHomeBlk(${bi},'image',this.value)">
+            <div class="sm:col-span-2">
+              <label class="block text-[11px] text-white/50 mb-1 font-bold">تصویر بلوک</label>
+              ${aryHomeImgPicker({ key: 'blk' + bi, value: b.image || '', onPick: `aryHomeBlkImg(${bi}, this)`, onClear: `aryHomeBlk(${bi},'image','')`, onType: `aryHomeBlk(${bi},'image',this.value)` })}
+            </div>
             <textarea class="input-style text-sm sm:col-span-2" rows="2" placeholder="متن" oninput="aryHomeBlk(${bi},'text',this.value)">${escapeHtml(b.text || '')}</textarea>
             <input class="input-style text-sm" value="${escapeHtml(b.stat_n || '')}" placeholder="عدد شاخص (۱۲+)" oninput="aryHomeBlk(${bi},'stat_n',this.value)">
             <input class="input-style text-sm" value="${escapeHtml(b.stat_l || '')}" placeholder="برچسب شاخص" oninput="aryHomeBlk(${bi},'stat_l',this.value)">
@@ -6663,7 +6850,7 @@ function renderAdminHomeEditor() {
         </div>`; }).join('')}
         </div>
       </section>
-      <p class="text-[10px] text-white/40 mt-4 text-center">همهٔ تغییرات بلافاصله در سایت اعمال می‌شود — تصویر هیرو ۱۶:۹ و کمتر از ۵۰۰KB پیشنهاد می‌شود.</p>
+      <p class="text-[10px] text-white/40 mt-4 text-center">همهٔ تغییرات بلافاصله در سایت اعمال می‌شود — تصویرها هنگام انتخاب خودکار فشرده می‌شوند (حداکثر ۱۶۰۰ پیکسل، JPEG) و نیازی به آوردن لینک نیست.</p>
     </div>`;
 }
 

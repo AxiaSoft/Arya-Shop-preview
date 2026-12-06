@@ -15,7 +15,11 @@
     'productFilter',
     'productView',
     'userSettings',
-    'notifications'
+    'notifications',
+    // محتوای صفحهٔ اصلی (هیرو/شگفت‌انگیزها/معرفی) — حالا تصویر آپلودی هم دارد،
+    // پس باید مثل بقیهٔ تنظیمات بعد از رفرش بماند.
+    'home',
+    'aboutBlocks'
   ];
 
   const LS_KEY = 'premium_store_state_v1';
@@ -148,10 +152,21 @@
     return restored;
   };
 
+  let quotaWarned = false;
   const savePersisted = (state) => {
     const data = {};
     PERSIST_KEYS.forEach((k) => { data[k] = state[k]; });
-    try { localStorage.setItem(LS_KEY, JSON.stringify(data)); } catch {}
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify(data));
+      quotaWarned = false;
+    } catch (e) {
+      // معمولاً یعنی حافظهٔ مرورگر پر شده (تصویر آپلودی بزرگ). یک‌بار خبر بده،
+      // نه در هر تغییر state.
+      if (!quotaWarned) {
+        quotaWarned = true;
+        try { if (typeof toast === 'function') toast('حافظهٔ مرورگر برای ذخیره پر شد — تصویرهای آپلودی را کوچک‌تر کنید.', 'error', 5000); } catch (_) {}
+      }
+    }
   };
 
   const saveThrottled = (() => {

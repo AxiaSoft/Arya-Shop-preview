@@ -166,6 +166,20 @@ These are real features of the other line, kept in `git log` (commits `9d96947`,
     `tests/node/pages_routing.test.mjs` (9, jsdom: base detection, hash mode on static hosts, path mode
     on PHP hosts, `#/article/<id>` survives a reload).
 
+## Ported in the ninth pass
+
+22. **Home images are uploaded, not pasted** — the «صفحه اصلی» tab used to ask for an image URL; it now
+    takes a file from the device (hero + every «معرفی مجموعه» block), shows a preview, and offers
+    change/remove. Files are validated (image MIME, 12 MB cap) and downscaled to 1600 px JPEG (quality
+    0.8) before they enter `state.home` / `state.aboutBlocks`, so the page does not carry a 4 MB photo.
+    A URL field is still reachable behind «یا آدرس تصویر» for remote images. Home content is now part of
+    the persisted state, so an uploaded hero survives a refresh, and a full quota shows a clear message
+    instead of silently dropping the edit.
+23. **Dashboard welcomes the signed-in person** — the plain «داشبورد مدیریت» heading became a greeting
+    card: «خوش آمدید، <name>» with the role chip (مالک / مدیر اصلی, مدیر, or حساب نمایشی), the e-mail, the
+    Persian date, and shortcuts to orders/products/home editor. Identity comes from the admin session
+    (`state.user`, filled by `admin.html` on login or session restore) with a safe fallback when absent.
+
 ## What is left
 
 Final numbers and the full list are in `AUDIT_REPORT.md` §27 (EN) and ۲۷ (FA): weighted **81**, holistic
@@ -180,7 +194,8 @@ TOTP second factor.
 `tests/php/shop_identity_test.php` 43 · `tests/php/mailer_test.php` 56 · `tests/php/sms_test.php` 64 ·
 `identity_site` 33 · `identity_admin` 22 · `pagination` 19 · `images` 18 · `email_admin` 31 ·
 `sms_admin` 31 · `routing` 21 · `seo` 28 · `payments` 111 · `payments_admin` 39 · `invoice` 72 · `invoice_ui` 12 · `shipping` 28 · `sitemap` 19 · `seo_ld` 27 · `carriers_ui` 27 → **701 checks**, plus main's `tests/aria-regression.test.js` (r40→r46 ALL GREEN),
-`php -l` on 22 files, and the Node suites `tests/node/pages_assets.test.mjs` (6) + `tests/node/pages_routing.test.mjs` (9).
+`php -l` on 22 files, and the Node suites `tests/node/pages_assets.test.mjs` (6) + `tests/node/pages_routing.test.mjs` (10)
++ `tests/node/admin_home_upload.test.mjs` (8).
 
 ## Persian summary
 
