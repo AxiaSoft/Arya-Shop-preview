@@ -227,6 +227,18 @@ so baseline/leading no longer pushes single icons off-centre — deliberately *n
 `display`, so the `md:hidden` hamburger still hides on desktop. New test:
 `tests/node/mobile_menu_icons.test.mjs` (10).
 
+## Overlay scrim and the shop filter panel
+
+The drawer is translucent (a gradient at 84–90% alpha), so the strip beside it was the only darkened area and
+the page showed through the panel itself. The scrim is now its own absolutely positioned layer (`inset:0`)
+underneath the drawer (z-index 1), so the whole page behind is dimmed regardless of the panel's alpha.
+
+The shop filter panel now opens and closes exactly like the drawer: same 420 ms `cubic-bezier(.22,.9,.3,1)`
+slide off the right edge, a delayed `visibility` transition so the exit animation is visible (it used to vanish
+instantly), body scroll lock, focus moved into the panel, `aria-hidden` / `aria-expanded`, and `Esc` to close.
+Scroll locking is shared through `window.aryBodyLock(key, on)`, so closing one overlay keeps the other's lock.
+New test: `tests/node/filter_panel.test.mjs` (5).
+
 ## What is left
 
 Final numbers and the full list are in `AUDIT_REPORT.md` §27 (EN) and ۲۷ (FA): weighted **81**, holistic
@@ -242,7 +254,7 @@ TOTP second factor.
 `identity_site` 33 · `identity_admin` 22 · `pagination` 19 · `images` 18 · `email_admin` 31 ·
 `sms_admin` 31 · `routing` 21 · `seo` 28 · `payments` 111 · `payments_admin` 39 · `invoice` 72 · `invoice_ui` 12 · `shipping` 28 · `sitemap` 19 · `seo_ld` 27 · `carriers_ui` 27 → **701 checks**, plus main's `tests/aria-regression.test.js` (r40→r46 ALL GREEN),
 `php -l` on 22 files, and the Node suites `tests/node/pages_assets.test.mjs` (6) + `tests/node/pages_routing.test.mjs` (10)
-+ `tests/node/admin_home_upload.test.mjs` (11) + `tests/node/home_media_customize.test.mjs` (6) + `tests/node/brand_map.test.mjs` (14) + `tests/node/about_editor.test.mjs` (11) + `tests/node/mobile_menu_icons.test.mjs` (10).
++ `tests/node/admin_home_upload.test.mjs` (11) + `tests/node/home_media_customize.test.mjs` (6) + `tests/node/brand_map.test.mjs` (14) + `tests/node/about_editor.test.mjs` (11) + `tests/node/mobile_menu_icons.test.mjs` (10) + `tests/node/filter_panel.test.mjs` (5).
 
 ## Persian summary
 

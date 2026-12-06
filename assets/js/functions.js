@@ -816,6 +816,13 @@ function aryClearCoupon() {
   state.appliedCoupon = null;
   try { if (window.AppState) AppState.set({ appliedCoupon: null }); else if (window.render) render(); } catch (e) { if (window.render) render(); }
 }
+// ── قفل اسکرول صفحه با «مالک» (کشوی منو و پنل فیلتر هر دو از این استفاده می‌کنند) ──
+// وقتی یکی بسته می‌شود، اگر دیگری باز باشد صفحه همچنان قفل می‌ماند.
+window.aryBodyLock = function (key, on) {
+  var locks = window.__aryBodyLocks || (window.__aryBodyLocks = {});
+  if (on) locks[key] = 1; else delete locks[key];
+  try { document.body.style.overflow = Object.keys(locks).length ? 'hidden' : ''; } catch (e) {}
+};
 // ── محتوای قابل‌ویرایش صفحهٔ اصلی (state.home + state.aboutBlocks) ──
 // نقشهٔ پیش‌فرض فوتر (اگر مدیر نقشه‌ای تنظیم نکند همین نمایش داده می‌شود)
 window.ARYA_DEFAULT_MAP_EMBED = 'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d809.7641054083018!2d51.503209039672846!3d35.72483089176731!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3f8e034310ea73a5%3A0xa0c3fb28da93acf6!2sSquare%202!5e0!3m2!1sen!2s!4v1769885074544!5m2!1sen!2s';

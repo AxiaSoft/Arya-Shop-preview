@@ -273,6 +273,7 @@ window.aryCatIcon = function (cat, extra) {
         transition-delay: 0s;
       }
       .mobile-menu .gpt5-drawer {
+        position: relative; z-index: 1;
         transform: translate3d(100%, 0, 0);
         transition: transform 420ms cubic-bezier(.22,.9,.3,1);
         will-change: transform;
@@ -280,14 +281,16 @@ window.aryCatIcon = function (cat, extra) {
       .mobile-menu.open .gpt5-drawer {
         transform: translate3d(0, 0, 0);
       }
-      /* پردهٔ پشت کشو: فقط خودش fade می‌شود تا کشو لغزنده بماند */
-      #mobileMenu > button.bg-black\\/40 {
-        opacity: 0;
-        transition: opacity 260ms ease;
+      /* پردهٔ پشت کشو: کل صفحهٔ پشت را می‌پوشاند (قبلاً فقط نوار کنارِ کشو
+         تیره می‌شد و باقی صفحه — که از پشتِ کشوی نیمه‌شفاف دیده می‌شد — تیره
+         نبود). فقط خودش fade می‌شود تا کشو لغزنده بماند. */
+      .mobile-menu > .mobile-scrim {
+        position: absolute; inset: 0; width: 100%; height: 100%;
+        border: 0; padding: 0; margin: 0; cursor: pointer;
+        background: rgba(3,10,24,.55);
+        opacity: 0; transition: opacity 260ms ease;
       }
-      #mobileMenu.open > button.bg-black\\/40 {
-        opacity: 1;
-      }
+      .mobile-menu.open > .mobile-scrim { opacity: 1; }
 
       @media (max-width:640px){
         .gpt5-search-input{
@@ -325,7 +328,7 @@ window.aryCatIcon = function (cat, extra) {
     const open = (typeof force === 'boolean') ? force : !menu.classList.contains('open');
     menu.classList.toggle('open', open);
     menu.setAttribute('aria-hidden', open ? 'false' : 'true');
-    try { document.body.style.overflow = open ? 'hidden' : ''; } catch (e) {}
+    try { (window.aryBodyLock || function (k, on) { document.body.style.overflow = on ? 'hidden' : ''; })('menu', open); } catch (e) {}
     if (open) {
       const firstLink = menu.querySelector('.gpt5-drawer-link');
       if (firstLink) setTimeout(function () { try { firstLink.focus({ preventScroll: true }); } catch (e) {} }, 120);
@@ -587,6 +590,7 @@ window.aryCatIcon = function (cat, extra) {
 
       <!-- Mobile/Tablet Sidebar (همیشه در DOM، فقط کلاس open) -->
       <div id="mobileMenu" class="mobile-menu" aria-hidden="true">
+        <button type="button" class="mobile-scrim" onclick="toggleMenu(false)" aria-label="بستن منو" tabindex="-1"></button>
         <div class="gpt5-drawer gpt5-drawer-w h-full flex flex-col" role="dialog" aria-modal="true" aria-label="منوی اصلی">
           <div class="ary-dh">
             <div class="min-w-0">
@@ -628,7 +632,7 @@ window.aryCatIcon = function (cat, extra) {
           </div>
         </div>
 
-        <button onclick="toggleMenu()" class="flex-1 bg-black/40" aria-label="بستن" type="button"></button>
+
       </div>
     `;
 
