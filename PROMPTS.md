@@ -8,9 +8,10 @@
 
 | سطح | نام محصول | کلید داخلی | پرامپت |
 |---|---|---|---|
-| حرفه‌ای | **هما / Homa** | `pro` | پرامپت ۱ |
-| میان‌رده | **ارشا / Ersha** | `standard` | پرامپت ۲ |
-| اقتصادی | **مینو / Mino** | `lite` | پرامپت ۳ |
+| پیشرفته | **آریا / Aria** | `aria` | — *(همین ریپو، نقطهٔ شروع)* |
+| حرفه‌ای | **هما / Homa** | `homa` | پرامپت ۱ |
+| میان‌رده | **ارشا / Ersha** | `ersha` | پرامپت ۲ |
+| اقتصادی | **مینو / Mino** | `mino` | پرامپت ۳ |
 
 ## پیش‌نیاز مشترک (یک‌بار)
 
@@ -32,8 +33,8 @@
 You are working in the repo AxiaSoft/Arya-Shop-preview — a Persian (RTL) e-commerce storefront built with vanilla JavaScript (no framework) and a single-entry PHP backend (Db.php + includes/).
 
 TASK
-Build the "Homa" edition (product name: هما) — the Professional level — by trimming the current "Advanced" edition.
-The product/edition name is "Homa": use it in docs, labels and any user-facing edition name. Keep the internal edition key as `pro`. The shared edition flag already exists (assets/js/edition.js exposes window.ARY_EDITION and window.aryHas(feature)), and the admin sidebar tabs are filtered with it.
+Build the "Homa" edition (product name: هما) — the Professional level — by trimming the current "Aria" edition (the Advanced level — the repo as it is today).
+The product/edition name is "Homa": use it in docs, labels and any user-facing edition name. Keep the internal edition key as `homa`. The shared edition flag already exists (assets/js/edition.js exposes window.ARY_EDITION and window.aryHas(feature)), and the admin sidebar tabs are filtered with it.
 
 TARGET ADMIN TABS (12)
 Dashboard, Products, Orders, Categories, Reviews, Support, Shipping Settings, Payment Gateway, Blog, Coupons, Home Page, Settings (sub-sections: brand/contact, email, SMS, admin users).
@@ -51,7 +52,7 @@ WORK ITEMS
 4. Roles: cap at two (full admin, order operator). Remove any UI for custom roles/permission matrices.
 5. Blog editor: replace the heavyweight rich-text editor (wp_editor) with a textarea plus a minimal toolbar (paragraph, heading, list, link, image) while keeping the same stored HTML and the same save path.
 6. Keep the "Database" tab but it must only offer MySQL/SQLite (no auto-provisioning).
-7. Gate every change behind aryHas() so the Advanced edition can still be restored.
+7. Gate every change behind aryHas() so the Aria edition can still be restored.
 
 HARD CONSTRAINTS (violation = task rejected)
 - Do NOT change checkout behaviour, the customer account panel, invoices, coupons, returns/cancellations, shipping settings (base cost, free-over threshold, delivery slots), reviews in the storefront, blog in the storefront, support tickets, wishlist, PWA/service worker, accessibility (skip link, AA contrast, focus trap) or API security.
@@ -72,7 +73,7 @@ You are working in the repo AxiaSoft/Arya-Shop-preview — a Persian (RTL) e-com
 
 TASK
 Build the "Ersha" edition (product name: ارشا) — the Standard level — from the current codebase.
-The product/edition name is "Ersha": use it in docs, labels and any user-facing edition name. Keep the internal edition key as `standard`. The goal is maximum savings in content and payment-configuration modules while the purchase path and basic support stay intact.
+The product/edition name is "Ersha": use it in docs, labels and any user-facing edition name. Keep the internal edition key as `ersha`. The goal is maximum savings in content and payment-configuration modules while the purchase path and basic support stay intact.
 
 TARGET ADMIN TABS (7)
 Dashboard, Orders, Products, Categories, Reviews, Coupons, Settings (shipping settings, SMS, one payment gateway, brand).
@@ -87,7 +88,7 @@ WORK ITEMS (real removal, never hidden UI)
 7. Dashboard: keep the same single dashboard design, but do not render cards for modules that no longer exist (blog, tickets).
 
 HARD CONSTRAINTS (violation = task rejected)
-- Checkout must stay IDENTICAL to the Advanced edition: saved addresses (up to 10), pick-on-map address, delivery slots with extra cost, coupon line, single gateway, confirm modal, order created before payment, retry payment from "My orders".
+- Checkout must stay IDENTICAL to the Aria edition: saved addresses (up to 10), pick-on-map address, delivery slots with extra cost, coupon line, single gateway, confirm modal, order created before payment, retry payment from "My orders".
 - Do NOT change the customer account panel (orders, addresses, profile, wishlist, return/cancel requests), invoices (printable), coupons, returns, shipping settings, PWA/offline, accessibility or API security.
 - The admin panel must stay a separate app; no panel code on the storefront.
 
@@ -104,8 +105,8 @@ DELIVERABLES
 You are working in the repo AxiaSoft/Arya-Shop-preview — a Persian (RTL) e-commerce storefront in vanilla JS with a single-entry PHP backend (Db.php + includes/). The shared edition flag (assets/js/edition.js, window.aryHas()) already exists.
 
 TASK
-Build the "Mino" edition (product name: مینو) — the Lite level. The internal edition key stays `lite`.
-This is the most sensitive edition: checkout must remain byte-for-byte equivalent in behaviour to the Advanced edition, so the savings come from content/configuration modules only.
+Build the "Mino" edition (product name: مینو) — the Lite level. The internal edition key stays `mino`.
+This is the most sensitive edition: checkout must remain byte-for-byte equivalent in behaviour to the Aria edition, so the savings come from content/configuration modules only.
 
 TARGET ADMIN TABS (7)
 Dashboard, Orders, Products, Categories, Customers, Coupons, Shipping Settings.
@@ -121,12 +122,12 @@ WORK ITEMS
 8. Storefront trims: remove blog, article, standalone About and Contact pages (contact lives in the footer), product reviews, and advanced shop filters (keep search + category only).
 
 HARD CONSTRAINTS (violation = task rejected)
-- Checkout stays IDENTICAL to Advanced: buyer info, saved addresses with pick-on-map, delivery slots with extra cost, coupon line, order-vs-payment separation (order is created even if payment fails), retry payment, invoice access afterwards.
+- Checkout stays IDENTICAL to Aria (the Advanced level): buyer info, saved addresses with pick-on-map, delivery slots with extra cost, coupon line, order-vs-payment separation (order is created even if payment fails), retry payment, invoice access afterwards.
 - Do NOT change: customer account panel, guest order tracking, invoice + print, coupons, returns/cancellations, wishlist (guest list must still merge into the account after login), shipping settings, PWA/offline, self-hosted font, accessibility (AA contrast, skip link, focus trap), API security, CSRF and rate limiting.
 - The admin panel stays a separate app with its own login; no panel code on the storefront.
 
 VERIFICATION
-1. Prove checkout parity: diff the field list of the checkout form and the values produced by aryCartPricing() (subtotal, shipping, discount, total) between Advanced and Lite for the same cart fixtures; paste both sides.
+1. Prove checkout parity: diff the field list of the checkout form and the values produced by aryCartPricing() (subtotal, shipping, discount, total) between Aria and Mino for the same cart fixtures; paste both sides.
 2. node --check on changed JS, npm run build:css, npm test, npm run check, npm run lint:php. Bump the asset stamp in index.html and admin.html.
 
 DELIVERABLES
@@ -142,16 +143,20 @@ You are working in the repo AxiaSoft/Arya-Shop-preview. Add the edition-flag fou
 
 WORK ITEMS
 1. Create assets/js/edition.js exposing:
-   - window.ARY_EDITION = read from (a) window.ARYA_EDITION if already set, (b) the data-edition attribute on <html>, default "pro"; allowed values: pro | standard | lite.
+   - window.ARY_EDITION = read from (a) window.ARYA_EDITION if already set, (b) the data-edition attribute on <html>, default "aria"; allowed values: aria | homa | ersha | mino (Advanced / Professional / Standard / Lite).
    - window.aryHas(feature) backed by a feature map with at least: dashboard, shippingSettings, coupons, invoice, returns, wishlist, reviews, blog, tickets, email, homeEditor, multipleGateways, multipleDrivers, databaseTab, roles, customersTab.
-     Rules: pro = everything true; standard = blog true, reviews true, tickets false, email false, multipleGateways false, multipleDrivers false, roles false, customersTab false; lite = only dashboard, shippingSettings, coupons, invoice, returns, wishlist (and customersTab).
-2. Load edition.js before every other project script in index.html and admin.html, and set data-edition on <html> in both files (default "pro").
+     Rules:
+       aria  = everything true (the current repo behaviour).
+       homa  = same as aria except multipleDrivers false (MySQL + SQLite only) and databaseTab keeps no auto-provisioning.
+       ersha = blog false, tickets false, email false, multipleGateways false, multipleDrivers false, databaseTab false, roles false, customersTab false; homeEditor limited to the hero; reviews true without moderation.
+       mino  = only dashboard, shippingSettings, coupons, invoice, returns, wishlist, customersTab; everything else false.
+2. Load edition.js before every other project script in index.html and admin.html, and set data-edition on <html> in both files (default "aria").
 3. In adminP.js filter the `const tabs = [...]` array with aryHas so a disabled tab is never rendered (not hidden with CSS). In pages.js, block the storefront routes of disabled modules and redirect to home.
 4. Make tests edition-aware: in tests/node, wrap blog/reviews/tickets/database test files in a conditional skip based on process.env.ARYA_EDITION. Do not delete any test.
-5. Add tools/checks/edition.mjs asserting: every panel tab is aryHas-gated; for each of the three edition values the resulting tab list matches the table in TIERS.md; edition.js is loaded before pages.js and adminP.js in both HTML files.
+5. Add tools/checks/edition.mjs asserting: every panel tab is aryHas-gated; for each of the four edition values the resulting tab list matches the table in TIERS.md; edition.js is loaded before pages.js and adminP.js in both HTML files.
 
 HARD CONSTRAINTS
-- Zero behaviour change for edition "pro". Checkout, customer panel, invoices, coupons, returns, shipping settings, wishlist and PWA must be untouched.
+- Zero behaviour change for edition "aria". Checkout, customer panel, invoices, coupons, returns, shipping settings, wishlist and PWA must be untouched.
 - node --check, npm run build:css, npm test, npm run check, npm run lint:php must pass. Bump the asset stamp.
 
 DELIVERABLES
